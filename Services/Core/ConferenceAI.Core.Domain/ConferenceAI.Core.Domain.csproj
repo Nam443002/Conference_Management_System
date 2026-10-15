@@ -1,0 +1,14 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Library\ConferenceAI.EntitiesBase\ConferenceAI.EntitiesBase.csproj" />
+    <ProjectReference Include="..\..\Shared\ConferenceAI.Constants\ConferenceAI.Constants.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+</Project>

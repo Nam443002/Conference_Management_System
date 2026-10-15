@@ -1,0 +1,19 @@
+services:
+  postgres:
+    image: postgres:17
+    container_name: conference-postgres
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_DB: conference_ai
+      POSTGRES_USER: conference_user
+      POSTGRES_PASSWORD: conference_password
+
+    ports:
+      - "5433:5432"
+
+    volumes:
+      - conference_postgres_data:/var/lib/postgresql/data
+
+volumes:
+  conference_postgres_data:

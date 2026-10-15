@@ -1,0 +1,155 @@
+# ============================================
+# .NET build output
+# ============================================
+
+**/bin/
+**/obj/
+artifacts/
+.artifacts/
+[Dd]ebug/
+[Rr]elease/
+
+# ============================================
+# Visual Studio / Rider / VS Code
+# ============================================
+
+.vs/
+.idea/
+.vscode/*
+
+!.vscode/extensions.json
+!.vscode/settings.example.json
+
+*.user
+*.suo
+*.rsuser
+*.userosscache
+*.sln.docstates
+*.DotSettings.user
+*.csproj.user
+*.pidb
+*.userprefs
+_ReSharper*/
+*.resharper
+
+# ============================================
+# Test results and coverage
+# ============================================
+
+TestResults/
+[Tt]est[Rr]esult*/
+*.trx
+*.coverage
+*.coveragexml
+coverage/
+coverage*.json
+coverage*.xml
+coverage*.info
+BenchmarkDotNet.Artifacts/
+
+# ============================================
+# Logs and temporary files
+# ============================================
+
+*.log
+logs/
+[Ll]og/
+[Ll]ogs/
+*.tmp
+*.temp
+*.bak
+*.cache
+
+# ============================================
+# Local configuration and secrets
+# ============================================
+
+.env
+.env.*
+!.env.example
+
+appsettings.Local.json
+appsettings.*.Local.json
+appsettings.Secrets.json
+
+secrets.json
+*.secrets.json
+
+*.pfx
+*.p12
+*.pem
+*.key
+
+# ============================================
+# Uploaded files and temporary storage
+# ============================================
+
+storage/papers/*
+storage/temp/*
+storage/uploads/*
+
+!storage/papers/.gitkeep
+!storage/temp/.gitkeep
+!storage/uploads/.gitkeep
+
+**/storage/papers/*
+**/storage/temp/*
+**/storage/uploads/*
+
+!**/storage/papers/.gitkeep
+!**/storage/temp/.gitkeep
+!**/storage/uploads/.gitkeep
+
+# ============================================
+# React / Vite / Node.js
+# ============================================
+
+**/node_modules/
+**/dist/
+**/.vite/
+**/.cache/
+**/*.tsbuildinfo
+
+**/npm-debug.log*
+**/yarn-debug.log*
+**/yarn-error.log*
+**/pnpm-debug.log*
+
+FE/.env
+FE/.env.*
+!FE/.env.example
+
+# ============================================
+# Operating system
+# ============================================
+
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# ============================================
+# Docker local data
+# ============================================
+
+docker-data/
+postgres-data/
+.pgdata/
+
+# ============================================
+# NuGet generated files
+# ============================================
+
+*.nupkg
+*.snupkg
+.nuget/packages/
+
+# ============================================
+# Files that must remain tracked
+# ============================================
+
+!Directory.Build.props
+!Directory.Build.targets
+!Directory.Build.rsp
+!dotnet-tools.json
+!.config/dotnet-tools.json
+``
