@@ -1,0 +1,52 @@
+name: Backend CI
+
+on:
+  pull_request:
+    paths:
+      - "Library/**"
+      - "Services/**"
+      - "Tests/**"
+      - "*.sln"
+      - "Directory.Build.props"
+      - "dotnet-tools.json"
+
+  push:
+    branches:
+      - main
+      - develop
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Restore local tools
+        run: dotnet tool restore
+
+      - name: Restore dependencies
+        run: dotnet restore HuceConference.sln
+
+      - name: Build
+        run: >
+          dotnet build HuceConference.sln
+          --configuration Release
+          --no-restore
+
+      - name: Test
+        env:
+          Jwt__Issuer: ConferenceAI.Tests
+          Jwt__Audience: ConferenceAI.Tests.Web
+          Jwt__SecretKey: test_secret_key_that_has_more_than_32_characters
+          Jwt__ExpirationMinutes: 60
+        run: >
+          dotnet test HuceConference.sln
+          --configuration Release
+          --no-build

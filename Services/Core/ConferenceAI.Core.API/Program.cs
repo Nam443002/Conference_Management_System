@@ -34,7 +34,7 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
-// Đặt sớm để bắt lỗi từ những middleware và controller phía sau.
+// Đặt sớm để bắt lỗi từ middleware và controller phía sau.
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 
 // Integration Test chạy HTTP nội bộ nên không chuyển hướng HTTPS.
@@ -45,14 +45,13 @@ if (!app.Environment.IsEnvironment("Test"))
 
 app.UseCors("Frontend");
 
-// Chỉ bật khi đã đăng ký Authentication/JWT.
-// app.UseAuthentication();
-
+// Authentication phải đứng trước Authorization.
+app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
 
-// Test không được tự động migrate hoặc seed database thật.
+// Test không tự động migrate hoặc seed database thật.
 if (!app.Environment.IsEnvironment("Test"))
 {
     using var scope = app.Services.CreateScope();
