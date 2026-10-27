@@ -12,7 +12,8 @@ builder.Services.AddOpenApi();
 builder.Services.AddCoreApplication();
 
 builder.Services.AddCoreInfrastructure(
-    builder.Configuration);
+    builder.Configuration,
+    builder.Environment);
 
 builder.Services.AddCors(options =>
 {
