@@ -3,6 +3,8 @@
   <ItemGroup>
     <ProjectReference Include="..\ConferenceAI.Core.Domain\ConferenceAI.Core.Domain.csproj" />
     <ProjectReference Include="..\..\..\Library\ConferenceAI.ApplicationBase\ConferenceAI.ApplicationBase.csproj" />
+    <ProjectReference Include="..\..\..\Library\ConferenceAI.Utilities\ConferenceAI.Utilities.csproj" />
+    <ProjectReference Include="..\..\Shared\ConferenceAI.Constants\ConferenceAI.Constants.csproj" />
   </ItemGroup>
 
   <ItemGroup>
