@@ -43,9 +43,14 @@ public class EmailVerification : BaseEntity
 
     public DateTime? UsedAt { get; private set; }
 
+    public int FailedAttempts { get; private set; }
+
     public bool IsValid =>
         UsedAt == null &&
-        ExpiresAt > DateTime.UtcNow;
+        ExpiresAt > DateTime.UtcNow &&
+        FailedAttempts < 5;
+
+    public void RecordFailedAttempt() => FailedAttempts++;
 
     public void MarkAsUsed()
     {
