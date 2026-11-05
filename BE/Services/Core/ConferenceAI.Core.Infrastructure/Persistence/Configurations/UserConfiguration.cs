@@ -37,6 +37,25 @@ public class UserConfiguration :
             .HasMaxLength(100)
             .IsRequired();
 
+        // UC-11: Extended profile fields
+        builder.Property(x => x.AcademicTitle)
+            .HasMaxLength(100);
+
+        builder.Property(x => x.Department)
+            .HasMaxLength(300);
+
+        builder.Property(x => x.PhoneNumber)
+            .HasMaxLength(30);
+
+        builder.Property(x => x.Orcid)
+            .HasMaxLength(50);
+
+        builder.Property(x => x.ResearchFields)
+            .HasMaxLength(1000);
+
+        builder.Property(x => x.ProfileUrl)
+            .HasMaxLength(500);
+
         builder.Property(x => x.Status)
             .HasConversion<int>()
             .IsRequired();

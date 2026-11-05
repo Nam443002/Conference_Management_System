@@ -1,0 +1,981 @@
+<!DOCTYPE html>
+<html lang="vi" class="h-full bg-[#F8FAFC]">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ConferenceAI - Principal Redesign Preview (9 Core Screens)</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
+    
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background-color: #F8FAFC;
+      color: #0F172A;
+    }
+
+    .font-mono-code {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* High-Craft Surface: Hairline border & ultra-subtle shadow */
+    .craft-surface {
+      background-color: #FFFFFF;
+      border: 1px solid rgba(226, 232, 240, 0.85);
+      border-radius: 12px;
+      box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03);
+    }
+
+    /* Subtle Hero Radial Mesh Pattern */
+    .hero-mesh-pattern {
+      background-color: #FFFFFF;
+      background-image: 
+        radial-gradient(circle at 50% 0%, rgba(30, 64, 175, 0.06) 0%, transparent 70%),
+        linear-gradient(to right, rgba(226, 232, 240, 0.4) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(226, 232, 240, 0.4) 1px, transparent 1px);
+      background-size: 100% 100%, 32px 32px, 32px 32px;
+    }
+
+    .custom-scrollbar::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+      background: #CBD5E1;
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body class="h-full flex flex-col antialiased overflow-hidden text-slate-900 bg-[#F8FAFC]">
+
+  <!-- TOP BAR: PRINCIPAL DESIGN CONTROLLER & SCREEN SWITCHER -->
+  <header class="bg-white border-b border-slate-200/80 shrink-0 z-40 sticky top-0">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      
+      <!-- Logo & Architecture Tag -->
+      <div class="flex items-center gap-3">
+        <div class="w-8 h-8 rounded-lg bg-[#1E40AF] flex items-center justify-center font-bold text-white text-base shadow-sm">
+          C
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="font-bold tracking-tight text-slate-900 text-sm sm:text-base">ConferenceAI</span>
+            <span class="text-[11px] font-semibold tracking-wide px-2 py-0.5 rounded bg-blue-50 text-[#1E40AF] border border-blue-200/70">
+              Principal UI/UX Review
+            </span>
+          </div>
+          <div class="text-[11px] text-slate-500 hidden sm:block">
+            Nâng cấp toàn diện 9 màn hình • Impeccable Design System
+          </div>
+        </div>
+      </div>
+
+      <!-- Quick Screen Selector Dropdown -->
+      <div class="flex items-center gap-2">
+        <label for="screen-select" class="text-xs font-semibold text-slate-500 hidden md:block">Chọn màn hình:</label>
+        <select id="screen-select" onchange="switchScreen(this.value)" 
+          class="px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-900 focus:ring-1 focus:ring-[#1E40AF] outline-none">
+          <optgroup label="Cổng thông tin & Landing">
+            <option value="landing">1. Cổng thông tin Landing Page (Hero Mesh & Cards)</option>
+          </optgroup>
+          <optgroup label="Dashboard & Báo cáo">
+            <option value="admin-dash">2. Dashboard Tổng quan Hệ thống (Max 4 KPI + Charts)</option>
+            <option value="partner-dash" selected>3. Dashboard Ban tổ chức (Tối ưu 4 KPI & Biểu đồ phẳng)</option>
+          </optgroup>
+          <optgroup label="Bảng dữ liệu & Phân quyền">
+            <option value="users-table">4. Quản lý Tài khoản (Single-row Filter, Dot 6px, 52px)</option>
+            <option value="submissions-table">5. Quản lý Bài gửi (11 trạng thái, Bulk action)</option>
+          </optgroup>
+          <optgroup label="Biểu mẫu đa bước & Chi tiết">
+            <option value="create-conference">6. Form Tạo Hội thảo (Stepper nối liền 6 bước, 70/30)</option>
+            <option value="create-paper">7. Form Tạo Bài gửi (Stepper 4 bước, 70/30)</option>
+            <option value="create-partner">8. Form Tạo Tài khoản Partner (Layout 70/30 sticky)</option>
+            <option value="paper-detail">9. Chi tiết Hội thảo & Bài báo VCAI 2026 (Subtle Banners)</option>
+          </optgroup>
+        </select>
+      </div>
+
+      <!-- Compliance Signals -->
+      <div class="flex items-center gap-2">
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+          4px/8px Grid • Tabular-Nums
+        </span>
+      </div>
+
+    </div>
+  </header>
+
+  <!-- WORKSPACE BODY WITH DUAL VIEW: MAIN CANVAS + SIDEBAR INSPECTOR -->
+  <div class="flex-1 flex overflow-hidden">
+    
+    <!-- LEFT NAVIGATION THUMBNAILS FOR 9 SCREENS -->
+    <aside class="w-64 bg-white border-r border-slate-200/80 flex flex-col shrink-0 justify-between">
+      <div class="p-3 space-y-4 overflow-y-auto custom-scrollbar">
+        <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-2">
+          9 Màn hình Cốt lõi
+        </div>
+
+        <div class="space-y-1" id="nav-screen-list">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+
+      <!-- Quick Principles Reminder -->
+      <div class="p-3.5 border-t border-slate-200/70 bg-slate-50/50 text-[11px] text-slate-600 space-y-1">
+        <div class="font-bold text-slate-900">✨ Impeccable Principles:</div>
+        <div>• Tối đa 4 thẻ KPI/hàng</div>
+        <div>• Bảng row 48px-56px + dot 6px</div>
+        <div>• Stepper nối liền + layout 70/30</div>
+        <div>• Không lồng card trong card</div>
+      </div>
+    </aside>
+
+    <!-- MAIN VIEWPORT CANVAS -->
+    <main class="flex-1 overflow-y-auto custom-scrollbar p-6 bg-[#F8FAFC]">
+      <div class="max-w-7xl mx-auto space-y-6" id="preview-viewport">
+        <!-- Rendered by JS -->
+      </div>
+    </main>
+  </div>
+
+  <script>
+    // 9 Screens Metadata
+    const screens = [
+      { id: 'landing', num: '1', title: 'Cổng thông tin Landing Page', group: 'Landing', desc: 'Hero radial mesh, search trung tâm, cards nổi bật' },
+      { id: 'admin-dash', num: '2', title: 'Dashboard Tổng quan Hệ thống', group: 'Dashboard', desc: '4 KPI chính gộp chỉ số phụ, biểu đồ không gridlines' },
+      { id: 'partner-dash', num: '3', title: 'Dashboard Ban tổ chức', group: 'Dashboard', desc: 'Gom 8 thẻ thành 4 metric, tiến độ tuần đồng nhất' },
+      { id: 'users-table', num: '4', title: 'Quản lý Tài khoản', group: 'Table', desc: 'Filter hàng đơn, row 52px, dot indicator 6px' },
+      { id: 'submissions-table', num: '5', title: 'Quản lý Bài gửi', group: 'Table', desc: 'Lọc gọn gàng, 11 nhãn trạng thái, bulk action' },
+      { id: 'create-conference', num: '6', title: 'Tạo Hội thảo Mới', group: 'Wizard', desc: 'Stepper ngang 6 bước, bố cục 70/30 sticky sidebar' },
+      { id: 'create-paper', num: '7', title: 'Tạo Bài gửi Mới', group: 'Wizard', desc: 'Stepper 4 bước, tải PDF, sticky hướng dẫn' },
+      { id: 'create-partner', num: '8', title: 'Tạo Tài khoản Partner', group: 'Form', desc: 'Phân bổ hạn mức, layout 70/30, inline banner' },
+      { id: 'paper-detail', num: '9', title: 'Chi tiết Bài báo VCAI 2026', group: 'Detail', desc: 'Tiến trình phản biện, thay thế empty state nét đứt' }
+    ];
+
+    let currentScreen = 'partner-dash';
+
+    function switchScreen(id) {
+      currentScreen = id;
+      document.getElementById('screen-select').value = id;
+      renderNav();
+      renderContent();
+    }
+
+    function renderNav() {
+      const container = document.getElementById('nav-screen-list');
+      container.innerHTML = screens.map(s => {
+        const isActive = s.id === currentScreen;
+        return `
+          <button onclick="switchScreen('${s.id}')"
+            class="w-full text-left p-2.5 rounded-lg text-xs transition-all flex flex-col gap-0.5 ${
+              isActive 
+                ? 'bg-blue-50/90 text-[#1E40AF] font-bold border border-blue-200/70 shadow-sm' 
+                : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+            }">
+            <div class="flex items-center justify-between">
+              <span class="truncate">${s.num}. ${s.title}</span>
+              <span class="text-[9px] uppercase px-1.5 py-0.2 rounded font-mono-code ${
+                isActive ? 'bg-blue-100 text-[#1E40AF]' : 'bg-slate-100 text-slate-500'
+              }">${s.group}</span>
+            </div>
+            <div class="text-[10px] text-slate-500 font-normal truncate">${s.desc}</div>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function renderContent() {
+      const viewport = document.getElementById('preview-viewport');
+      if (currentScreen === 'landing') viewport.innerHTML = renderScreenLanding();
+      else if (currentScreen === 'admin-dash') viewport.innerHTML = renderScreenAdminDash();
+      else if (currentScreen === 'partner-dash') viewport.innerHTML = renderScreenPartnerDash();
+      else if (currentScreen === 'users-table') viewport.innerHTML = renderScreenUsersTable();
+      else if (currentScreen === 'submissions-table') viewport.innerHTML = renderScreenSubmissionsTable();
+      else if (currentScreen === 'create-conference') viewport.innerHTML = renderScreenCreateConference();
+      else if (currentScreen === 'create-paper') viewport.innerHTML = renderScreenCreatePaper();
+      else if (currentScreen === 'create-partner') viewport.innerHTML = renderScreenCreatePartner();
+      else if (currentScreen === 'paper-detail') viewport.innerHTML = renderScreenPaperDetail();
+    }
+
+    // ==========================================
+    // 1. CỔNG THÔNG TIN LANDING PAGE (HERO MESH & EDITORIAL CARDS)
+    // ==========================================
+    function renderScreenLanding() {
+      return `
+        <!-- HERO SECTION WITH SUBTLE RADIAL MESH PATTERN -->
+        <div class="craft-surface hero-mesh-pattern p-8 sm:p-12 relative overflow-hidden border border-slate-200/80 space-y-8">
+          <div class="max-w-3xl space-y-4">
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50/90 border border-blue-200/70 text-[#1E40AF] text-xs font-semibold">
+              <span class="w-1.5 h-1.5 rounded-full bg-[#1E40AF]"></span> Nền tảng Học thuật Số hóa Toàn trình
+            </div>
+            <h1 class="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight leading-tight">
+              Tìm hội thảo phù hợp.<br>Đưa nghiên cứu tiến xa hơn.
+            </h1>
+            <p class="text-sm text-slate-600 leading-relaxed max-w-2xl">
+              Khám phá các hội thảo khoa học uy tín, nộp bài báo theo chuẩn quốc tế, bảo vệ bản thảo với Dynamic Forensic Watermark và khai thác trợ lý AI hỗ trợ tóm tắt, phản biện.
+            </p>
+          </div>
+
+          <!-- PROMINENT CENTRAL SEARCH BAR & STATS CLUSTER -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+            
+            <!-- Search & Filter Bar (8 cols) -->
+            <div class="lg:col-span-8 bg-white p-2 rounded-xl border border-slate-200 shadow-sm flex flex-col sm:flex-row items-center gap-2">
+              <div class="flex-1 flex items-center gap-2 px-3 w-full">
+                <svg class="w-4 h-4 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                </svg>
+                <input type="text" placeholder="Tìm tên hội thảo, chủ đề AI, đơn vị tổ chức (HUCE, VAST)..." 
+                  class="w-full text-xs text-slate-800 placeholder-slate-400 outline-none py-1 bg-transparent">
+              </div>
+              <div class="h-6 w-px bg-slate-200 hidden sm:block"></div>
+              <select class="text-xs text-slate-700 bg-transparent px-3 py-1.5 outline-none font-medium">
+                <option>Tất cả lĩnh vực</option>
+                <option>Trí tuệ nhân tạo (AI/ML)</option>
+                <option>Kỹ thuật Xây dựng & Đô thị</option>
+                <option>An toàn thông tin</option>
+              </select>
+              <button class="w-full sm:w-auto px-5 py-2 rounded-lg bg-[#1E40AF] hover:bg-[#1D4ED8] text-white font-semibold text-xs shadow-sm shrink-0">
+                Tìm kiếm
+              </button>
+            </div>
+
+            <!-- Stats Cluster (4 cols) -->
+            <div class="lg:col-span-4 flex items-center justify-around bg-slate-50/70 p-3 rounded-xl border border-slate-200/60 text-center">
+              <div>
+                <div class="text-lg font-bold text-slate-900 tabular-nums">48+</div>
+                <div class="text-[11px] text-slate-500">Hội thảo mở</div>
+              </div>
+              <div class="h-6 w-px bg-slate-200"></div>
+              <div>
+                <div class="text-lg font-bold text-slate-900 tabular-nums">2,840</div>
+                <div class="text-[11px] text-slate-500">Nhà khoa học</div>
+              </div>
+              <div class="h-6 w-px bg-slate-200"></div>
+              <div>
+                <div class="text-lg font-bold text-emerald-700 tabular-nums">100%</div>
+                <div class="text-[11px] text-slate-500">Bảo mật Watermark</div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+        <!-- FEATURED CONFERENCES & NEW RESEARCH (EDITORIAL CARDS WITH HOVER LIFT) -->
+        <div class="space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-[#1E40AF]"></span>
+                Hội thảo Khoa học Nổi bật
+              </h2>
+              <p class="text-xs text-slate-500">Các hội thảo đang trong đợt tiếp nhận bài nộp chính thức.</p>
+            </div>
+            <a href="#" class="text-xs font-semibold text-[#1E40AF] hover:underline">Xem tất cả 48 hội thảo →</a>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+            
+            <!-- Card 1 -->
+            <div class="craft-surface p-5 space-y-4 hover:border-blue-600/40 hover:-translate-y-0.5 transition-all duration-200 cursor-pointer">
+              <div class="flex items-center justify-between">
+                <span class="px-2.5 py-0.5 rounded text-[11px] font-bold font-mono-code bg-blue-50 text-[#1E40AF] border border-blue-200/70">
+                  VCAI 2026
+                </span>
+                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#ECFDF5] text-[#065F46] border border-emerald-200">
+                  <span class="w-1.5 h-1.5 rounded-full bg-[#10B981]"></span> Đang nhận bài
+                </span>
+              </div>
+              <div>
+                <h3 class="font-semibold text-slate-900 text-sm line-clamp-2 leading-snug">
+                  Hội nghị Trí tuệ Nhân tạo & Thị giác Máy tính Quốc gia 2026
+                </h3>
+                <p class="text-xs text-slate-500 mt-1">Chủ trì: Đại học Xây dựng Hà Nội (HUCE)</p>
+              </div>
+              <div class="pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+                <span class="tabular-nums">Hạn nộp: <strong class="text-rose-600">15/11/2026</strong></span>
+                <span class="text-slate-400">Hà Nội • Offline</span>
+              </div>
+            </div>
+
+            <!-- Card 2 -->
+            <div class="craft-surface p-5 space-y-4 hover:border-blue-600/40 hover:-translate-y-0.5 transition-all duration-200 cursor-pointer">
+              <div class="flex items-center justify-between">
+                <span class="px-2.5 py-0.5 rounded text-[11px] font-bold font-mono-code bg-purple-50 text-purple-700 border border-purple-200/70">
+                  SECURECONF 2026
+                </span>
+                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#FFFBEB] text-[#92400E] border border-amber-200">
+                  <span class="w-1.5 h-1.5 rounded-full bg-[#F59E0B]"></span> Thư mời (Invite)
+                </span>
+              </div>
+              <div>
+                <h3 class="font-semibold text-slate-900 text-sm line-clamp-2 leading-snug">
+                  Hội nghị An toàn Thông tin & Mật mã Ứng dụng Quốc tế
+                </h3>
+                <p class="text-xs text-slate-500 mt-1">Chủ trì: Viện Hàn lâm Khoa học và Công nghệ Việt Nam</p>
+              </div>
+              <div class="pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+                <span class="tabular-nums">Hạn nộp: <strong class="text-slate-700">30/12/2026</strong></span>
+                <span class="text-slate-400">Đà Nẵng • Hybrid</span>
+              </div>
+            </div>
+
+            <!-- Card 3 -->
+            <div class="craft-surface p-5 space-y-4 hover:border-blue-600/40 hover:-translate-y-0.5 transition-all duration-200 cursor-pointer">
+              <div class="flex items-center justify-between">
+                <span class="px-2.5 py-0.5 rounded text-[11px] font-bold font-mono-code bg-slate-100 text-slate-700 border border-slate-200">
+                  SMARTCIVIL 2026
+                </span>
+                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#ECFDF5] text-[#065F46] border border-emerald-200">
+                  <span class="w-1.5 h-1.5 rounded-full bg-[#10B981]"></span> Đang nhận bài
+                </span>
+              </div>
+              <div>
+                <h3 class="font-semibold text-slate-900 text-sm line-clamp-2 leading-snug">
+                  Vật liệu Mới & Kết cấu Công trình Thông minh Thích ứng Khí hậu
+                </h3>
+                <p class="text-xs text-slate-500 mt-1">Chủ trì: Tổng hội Xây dựng Việt Nam</p>
+              </div>
+              <div class="pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+                <span class="tabular-nums">Hạn nộp: <strong class="text-rose-600">20/11/2026</strong></span>
+                <span class="text-slate-400">TP. Hồ Chí Minh</span>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      `;
+    }
+
+    // ==========================================
+    // 2. DASHBOARD TỔNG QUAN HỆ THỐNG (SUPER ADMIN)
+    // ==========================================
+    function renderScreenAdminDash() {
+      return `
+        <div class="space-y-6">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h1 class="text-xl font-bold text-slate-900 tracking-tight">Tổng quan Hệ thống (Super Admin)</h1>
+              <p class="text-xs text-slate-500 mt-0.5">Giám sát toàn diện tài khoản, các đơn vị tổ chức, hội thảo và tài nguyên AI.</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold shadow-sm">
+                Xuất báo cáo hệ thống
+              </button>
+            </div>
+          </div>
+
+          <!-- RESTRUCTURED: EXACTLY 4 METRIC CARDS MERGING SECONDARY STATS -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            
+            <!-- Metric 1: Tài khoản -->
+            <div class="craft-surface p-5 space-y-2">
+              <div class="flex items-center justify-between text-xs text-slate-500">
+                <span>Tài khoản người dùng</span>
+                <span class="text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 tabular-nums">
+                  +12.4% tháng này
+                </span>
+              </div>
+              <div class="text-3xl font-bold text-slate-900 tabular-nums tracking-tight">2,840</div>
+              <div class="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
+                <span>Partner: <strong class="text-slate-800 tabular-nums">48</strong></span>
+                <span>•</span>
+                <span>Tác giả: <strong class="text-slate-800 tabular-nums">1,920</strong></span>
+                <span>•</span>
+                <span>Khóa: <strong class="text-rose-600 tabular-nums">14</strong></span>
+              </div>
+            </div>
+
+            <!-- Metric 2: Hội thảo -->
+            <div class="craft-surface p-5 space-y-2">
+              <div class="flex items-center justify-between text-xs text-slate-500">
+                <span>Hội thảo trực thuộc</span>
+                <span class="text-[11px] font-semibold text-[#1E40AF] bg-blue-50 px-2 py-0.5 rounded border border-blue-200">
+                  19 đang nhận bài
+                </span>
+              </div>
+              <div class="text-3xl font-bold text-slate-900 tabular-nums tracking-tight">32</div>
+              <div class="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
+                <span>Đã công bố: <strong class="text-slate-800 tabular-nums">8</strong></span>
+                <span>•</span>
+                <span>Đang phản biện: <strong class="text-slate-800 tabular-nums">5</strong></span>
+              </div>
+            </div>
+
+            <!-- Metric 3: Bài báo -->
+            <div class="craft-surface p-5 space-y-2">
+              <div class="flex items-center justify-between text-xs text-slate-500">
+                <span>Tổng bài báo nộp</span>
+                <span class="text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 tabular-nums">
+                  +142 tuần này
+                </span>
+              </div>
+              <div class="text-3xl font-bold text-slate-900 tabular-nums tracking-tight">1,420</div>
+              <div class="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
+                <span>Chấp nhận: <strong class="text-emerald-700 tabular-nums">28.1%</strong></span>
+                <span>•</span>
+                <span>Đã xuất bản: <strong class="text-slate-800 tabular-nums">398</strong></span>
+              </div>
+            </div>
+
+            <!-- Metric 4: AI & Lưu trữ -->
+            <div class="craft-surface p-5 space-y-2">
+              <div class="flex items-center justify-between text-xs text-slate-500">
+                <span>AI Quota & Lưu trữ</span>
+                <span class="text-[11px] font-semibold text-purple-700 bg-purple-50 px-2 py-0.5 rounded border border-purple-200">
+                  Claude 3.5 Sonnet
+                </span>
+              </div>
+              <div class="text-3xl font-bold text-purple-700 tabular-nums tracking-tight">1.42M <span class="text-xs font-normal text-slate-500">tok</span></div>
+              <div class="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
+                <span>Dung lượng: <strong class="text-slate-800 tabular-nums">162.4 GB / 500 GB</strong></span>
+              </div>
+            </div>
+
+          </div>
+
+          <!-- REFINED CHARTS ROW: THICK INTENTIONAL BARS, NO CLUTTERED GRIDLINES, 24px GAP -->
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            
+            <!-- Chart 1: Trạng thái hội thảo -->
+            <div class="craft-surface p-5 space-y-4">
+              <div class="flex items-center justify-between">
+                <h3 class="text-xs font-bold text-slate-900 uppercase tracking-wider">Phân bổ Trạng thái Hội thảo</h3>
+                <span class="text-[11px] text-slate-500 tabular-nums">Tổng 32 hội thảo</span>
+              </div>
+              
+              <!-- Clean flat bar chart without gridlines -->
+              <div class="space-y-3 pt-2">
+                <div class="space-y-1">
+                  <div class="flex justify-between text-xs font-medium text-slate-700">
+                    <span>Đang mở nộp bài (SubmissionOpen)</span>
+                    <span class="tabular-nums font-bold text-slate-900">19 hội thảo (59.4%)</span>
+                  </div>
+                  <div class="w-full bg-slate-100 h-3 rounded-full overflow-hidden">
+                    <div class="bg-[#1E40AF] h-full rounded-full" style="width: 59.4%"></div>
+                  </div>
+                </div>
+
+                <div class="space-y-1">
+                  <div class="flex justify-between text-xs font-medium text-slate-700">
+                    <span>Đã xuất bản (Published)</span>
+                    <span class="tabular-nums font-bold text-slate-900">8 hội thảo (25.0%)</span>
+                  </div>
+                  <div class="w-full bg-slate-100 h-3 rounded-full overflow-hidden">
+                    <div class="bg-emerald-600 h-full rounded-full" style="width: 25.0%"></div>
+                  </div>
+                </div>
+
+                <div class="space-y-1">
+                  <div class="flex justify-between text-xs font-medium text-slate-700">
+                    <span>Đang phản biện kín (Reviewing)</span>
+                    <span class="tabular-nums font-bold text-slate-900">5 hội thảo (15.6%)</span>
+                  </div>
+                  <div class="w-full bg-slate-100 h-3 rounded-full overflow-hidden">
+                    <div class="bg-amber-500 h-full rounded-full" style="width: 15.6%"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Chart 2: Bài công bố theo tháng -->
+            <div class="craft-surface p-5 space-y-4">
+              <div class="flex items-center justify-between">
+                <h3 class="text-xs font-bold text-slate-900 uppercase tracking-wider">Bài công bố theo tháng (2026)</h3>
+                <span class="text-[11px] text-emerald-700 font-semibold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">Xu hướng tăng</span>
+              </div>
+
+              <!-- Thick bar histogram, zero gridlines -->
+              <div class="h-44 flex items-end justify-between gap-3 pt-4 px-2">
+                <div class="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
+                  <span class="text-[10px] font-bold text-slate-700 tabular-nums">42</span>
+                  <div class="w-full max-w-[36px] bg-blue-100 rounded-t-md hover:bg-[#1E40AF] transition-colors" style="height: 35%"></div>
+                  <span class="text-[10px] font-medium text-slate-500">T7</span>
+                </div>
+                <div class="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
+                  <span class="text-[10px] font-bold text-slate-700 tabular-nums">68</span>
+                  <div class="w-full max-w-[36px] bg-blue-200 rounded-t-md hover:bg-[#1E40AF] transition-colors" style="height: 52%"></div>
+                  <span class="text-[10px] font-medium text-slate-500">T8</span>
+                </div>
+                <div class="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
+                  <span class="text-[10px] font-bold text-slate-700 tabular-nums">94</span>
+                  <div class="w-full max-w-[36px] bg-blue-300 rounded-t-md hover:bg-[#1E40AF] transition-colors" style="height: 70%"></div>
+                  <span class="text-[10px] font-medium text-slate-500">T9</span>
+                </div>
+                <div class="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
+                  <span class="text-[10px] font-bold text-[#1E40AF] tabular-nums">138</span>
+                  <div class="w-full max-w-[36px] bg-[#1E40AF] rounded-t-md shadow-sm" style="height: 95%"></div>
+                  <span class="text-[10px] font-bold text-[#1E40AF]">T10</span>
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      `;
+    }
+
+    // ==========================================
+    // 3. DASHBOARD TỔNG QUAN BAN TỔ CHỨC (PARTNER)
+    // ==========================================
+    function renderScreenPartnerDash() {
+      return `
+        <div class="space-y-6">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <div class="flex items-center gap-2 text-xs text-slate-500 mb-0.5">
+                <span>Hội thảo ICAIDS 2026</span>
+                <span>/</span>
+                <span class="text-slate-800 font-semibold">Bàn làm việc Ban tổ chức</span>
+              </div>
+              <h1 class="text-xl font-bold text-slate-900 tracking-tight">Tổng quan Tiến độ Hội thảo</h1>
+            </div>
+            <div class="flex items-center gap-2">
+              <button class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-sm">
+                Xuất Kỷ yếu
+              </button>
+              <button onclick="switchScreen('create-paper')" class="px-3.5 py-1.5 rounded-lg bg-[#1E40AF] hover:bg-[#1D4ED8] text-white text-xs font-semibold shadow-sm">
+                + Thêm bài nộp
+              </button>
+            </div>
+          </div>
+
+          <!-- 4 CARDS: CONSOLIDATING 8 CARDS INTO 4 -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            
+            <div class="craft-surface p-5 space-y-2">
+              <div class="flex items-center justify-between text-xs text-slate-500">
+                <span>Tổng bản thảo nhận</span>
+                <span class="text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 tabular-nums">
+                  +14% tuần này
+                </span>
+              </div>
+              <div class="text-3xl font-bold text-slate-900 tabular-nums tracking-tight">142</div>
+              <div class="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
+                <span>Đã screening: <strong class="text-slate-800 tabular-nums">128</strong></span>
+                <span>•</span>
+                <span>Chờ duyệt: <strong class="text-amber-600 tabular-nums">14</strong></span>
+              </div>
+            </div>
+
+            <div class="craft-surface p-5 space-y-2">
+              <div class="flex items-center justify-between text-xs text-slate-500">
+                <span>Đang phản biện kín</span>
+                <span class="text-[11px] font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
+                  Double-blind
+                </span>
+              </div>
+              <div class="text-3xl font-bold text-slate-900 tabular-nums tracking-tight">56</div>
+              <div class="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
+                <span>Đã trả kết quả: <strong class="text-emerald-700 tabular-nums">84/112 (75%)</strong></span>
+              </div>
+            </div>
+
+            <div class="craft-surface p-5 space-y-2">
+              <div class="flex items-center justify-between text-xs text-slate-500">
+                <span>Đã chấp nhận (Accept)</span>
+                <span class="text-[11px] font-semibold text-[#1E40AF] bg-blue-50 px-2 py-0.5 rounded border border-blue-200 tabular-nums">
+                  Tỷ lệ 28.1%
+                </span>
+              </div>
+              <div class="text-3xl font-bold text-slate-900 tabular-nums tracking-tight">40</div>
+              <div class="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
+                <span>Sửa đổi (Revision): <strong class="text-amber-600 tabular-nums">18</strong></span>
+                <span>•</span>
+                <span>Từ chối: <strong class="text-rose-600 tabular-nums">46</strong></span>
+              </div>
+            </div>
+
+            <div class="craft-surface p-5 space-y-2">
+              <div class="flex items-center justify-between text-xs text-slate-500">
+                <span>Thời hạn còn lại</span>
+                <span class="text-[11px] font-semibold text-rose-700 bg-rose-50 px-2 py-0.5 rounded border border-rose-200">
+                  Khóa nộp bài
+                </span>
+              </div>
+              <div class="text-3xl font-bold text-slate-900 tabular-nums tracking-tight">13 <span class="text-xs font-normal text-slate-500">ngày</span></div>
+              <div class="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
+                <span>Hạn chót: <strong class="text-slate-800 tabular-nums">15/11/2026</strong></span>
+              </div>
+            </div>
+
+          </div>
+
+          <!-- REFINED CHARTS ROW -->
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            
+            <div class="craft-surface p-5 space-y-4">
+              <div class="flex items-center justify-between">
+                <h3 class="text-xs font-bold text-slate-900 uppercase tracking-wider">Tiến độ Phản biện theo tuần</h3>
+                <span class="text-[11px] text-slate-500 tabular-nums">Đơn vị: Bài nộp</span>
+              </div>
+
+              <!-- Bar chart without gridlines, intentional thick bars -->
+              <div class="h-44 flex items-end justify-between gap-4 pt-4 px-3">
+                <div class="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
+                  <span class="text-[10px] font-bold text-slate-700 tabular-nums">18</span>
+                  <div class="w-full max-w-[42px] bg-slate-200 rounded-t-md hover:bg-[#1E40AF]" style="height: 30%"></div>
+                  <span class="text-[10px] font-medium text-slate-500">Tuần 1</span>
+                </div>
+                <div class="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
+                  <span class="text-[10px] font-bold text-slate-700 tabular-nums">34</span>
+                  <div class="w-full max-w-[42px] bg-slate-300 rounded-t-md hover:bg-[#1E40AF]" style="height: 52%"></div>
+                  <span class="text-[10px] font-medium text-slate-500">Tuần 2</span>
+                </div>
+                <div class="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
+                  <span class="text-[10px] font-bold text-slate-700 tabular-nums">56</span>
+                  <div class="w-full max-w-[42px] bg-blue-300 rounded-t-md hover:bg-[#1E40AF]" style="height: 75%"></div>
+                  <span class="text-[10px] font-medium text-slate-500">Tuần 3</span>
+                </div>
+                <div class="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
+                  <span class="text-[10px] font-bold text-[#1E40AF] tabular-nums">84</span>
+                  <div class="w-full max-w-[42px] bg-[#1E40AF] rounded-t-md shadow-sm" style="height: 98%"></div>
+                  <span class="text-[10px] font-bold text-[#1E40AF]">Tuần 4</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="craft-surface p-5 space-y-4">
+              <div class="flex items-center justify-between">
+                <h3 class="text-xs font-bold text-slate-900 uppercase tracking-wider">Phân bổ Chủ đề theo AI</h3>
+                <span class="text-[11px] font-mono-code text-purple-700 bg-purple-50 px-2 py-0.5 rounded border border-purple-200">Auto-tagging</span>
+              </div>
+
+              <div class="space-y-3 pt-1">
+                <div class="space-y-1">
+                  <div class="flex justify-between text-xs">
+                    <span class="font-medium text-slate-700">Trí tuệ Nhân tạo & Học máy</span>
+                    <span class="font-bold text-slate-900 tabular-nums">64 bài (45.1%)</span>
+                  </div>
+                  <div class="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden">
+                    <div class="bg-[#1E40AF] h-full rounded-full" style="width: 45.1%"></div>
+                  </div>
+                </div>
+
+                <div class="space-y-1">
+                  <div class="flex justify-between text-xs">
+                    <span class="font-medium text-slate-700">An toàn Thông tin & Bảo mật Bản thảo</span>
+                    <span class="font-bold text-slate-900 tabular-nums">46 bài (32.4%)</span>
+                  </div>
+                  <div class="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden">
+                    <div class="bg-purple-600 h-full rounded-full" style="width: 32.4%"></div>
+                  </div>
+                </div>
+
+                <div class="space-y-1">
+                  <div class="flex justify-between text-xs">
+                    <span class="font-medium text-slate-700">Chuyển đổi số & Dữ liệu lớn</span>
+                    <span class="font-bold text-slate-900 tabular-nums">32 bài (22.5%)</span>
+                  </div>
+                  <div class="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden">
+                    <div class="bg-emerald-600 h-full rounded-full" style="width: 22.5%"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      `;
+    }
+
+    // ==========================================
+    // 4. QUẢN LÝ TÀI KHOẢN (SINGLE-ROW FILTER, 52PX ROWS, 6PX DOT)
+    // ==========================================
+    function renderScreenUsersTable() {
+      return `
+        <div class="space-y-6">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h1 class="text-xl font-bold text-slate-900 tracking-tight">Quản lý Tài khoản & Phân quyền</h1>
+              <p class="text-xs text-slate-500 mt-0.5">Tìm kiếm, lọc vai trò, cấp tài khoản Partner và quản lý khóa/mở.</p>
+            </div>
+            <button onclick="switchScreen('create-partner')" class="px-3.5 py-1.5 rounded-lg bg-[#1E40AF] hover:bg-[#1D4ED8] text-white text-xs font-semibold shadow-sm">
+              + Tạo tài khoản Partner
+            </button>
+          </div>
+
+          <!-- TABLE CONTAINER -->
+          <div class="craft-surface overflow-hidden">
+            
+            <!-- SINGLE-ROW COMPACT FILTER BAR -->
+            <div class="p-3.5 border-b border-slate-200/80 bg-white flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div class="flex flex-1 items-center gap-2">
+                
+                <!-- Search Input with Icon -->
+                <div class="relative flex-1 max-w-sm">
+                  <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                  </svg>
+                  <input type="text" placeholder="Tìm theo tên, email, tổ chức..." 
+                    class="w-full pl-9 pr-3 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-800 placeholder-slate-400 outline-none focus:ring-1 focus:ring-[#1E40AF] bg-white">
+                </div>
+
+                <!-- Dropdown Select 1 -->
+                <select class="px-3 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-700 bg-white outline-none">
+                  <option>Tất cả vai trò</option>
+                  <option>Partner Owner</option>
+                  <option>Tác giả (Author)</option>
+                  <option>Phản biện viên (Reviewer)</option>
+                </select>
+
+                <!-- Dropdown Select 2 -->
+                <select class="px-3 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-700 bg-white outline-none">
+                  <option>Tất cả trạng thái</option>
+                  <option>Hoạt động</option>
+                  <option>Tạm khóa</option>
+                </select>
+
+                <!-- Clear / Filter Button -->
+                <button class="px-3 py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-semibold">
+                  Lọc
+                </button>
+              </div>
+
+              <div class="text-xs text-slate-500 tabular-nums shrink-0">
+                Hiển thị <strong class="text-slate-800">4</strong> trên <strong class="text-slate-800">2,840</strong> tài khoản
+              </div>
+            </div>
+
+            <!-- AIRY TABLE WITH 52px ROW HEIGHT & 6PX STATUS DOTS -->
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-[#F8FAFC] text-slate-500 font-semibold text-[11px] border-b border-slate-200/80 uppercase tracking-wider">
+                  <tr>
+                    <th class="p-3.5 pl-5">Họ và tên</th>
+                    <th class="p-3.5">Email liên hệ</th>
+                    <th class="p-3.5">Đơn vị công tác</th>
+                    <th class="p-3.5">Vai trò</th>
+                    <th class="p-3.5">Trạng thái (Pill + Dot 6px)</th>
+                    <th class="p-3.5 tabular-nums">Ngày tạo</th>
+                    <th class="p-3.5 pr-5 text-right">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  
+                  <tr class="hover:bg-slate-50/70 h-[52px] transition-colors">
+                    <td class="p-3.5 pl-5 font-semibold text-slate-900">GS. Lê Hoàng Nam</td>
+                    <td class="p-3.5 font-mono-code text-slate-600">nam.lh@huce.edu.vn</td>
+                    <td class="p-3.5 text-slate-700">Đại học Xây dựng Hà Nội</td>
+                    <td class="p-3.5 font-medium text-slate-800">Partner Owner</td>
+                    <td class="p-3.5">
+                      <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#ECFDF5] text-[#065F46] border border-emerald-200">
+                        <span class="w-1.5 h-1.5 rounded-full bg-[#10B981]"></span>
+                        Hoạt động
+                      </span>
+                    </td>
+                    <td class="p-3.5 tabular-nums text-slate-500">12/01/2026</td>
+                    <td class="p-3.5 pr-5 text-right space-x-2">
+                      <button class="px-2.5 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold text-[11px]">Sửa</button>
+                      <button class="px-2.5 py-1 rounded border border-rose-200 text-rose-700 hover:bg-rose-50 font-semibold text-[11px]">Khóa</button>
+                    </td>
+                  </tr>
+
+                  <tr class="hover:bg-slate-50/70 h-[52px] transition-colors">
+                    <td class="p-3.5 pl-5 font-semibold text-slate-900">TS. Trần Minh Tuấn</td>
+                    <td class="p-3.5 font-mono-code text-slate-600">tuan.tm@huce.edu.vn</td>
+                    <td class="p-3.5 text-slate-700">Đại học Xây dựng Hà Nội</td>
+                    <td class="p-3.5 font-medium text-slate-800">Tác giả (Author)</td>
+                    <td class="p-3.5">
+                      <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#ECFDF5] text-[#065F46] border border-emerald-200">
+                        <span class="w-1.5 h-1.5 rounded-full bg-[#10B981]"></span>
+                        Hoạt động
+                      </span>
+                    </td>
+                    <td class="p-3.5 tabular-nums text-slate-500">18/02/2026</td>
+                    <td class="p-3.5 pr-5 text-right space-x-2">
+                      <button class="px-2.5 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold text-[11px]">Sửa</button>
+                      <button class="px-2.5 py-1 rounded border border-rose-200 text-rose-700 hover:bg-rose-50 font-semibold text-[11px]">Khóa</button>
+                    </td>
+                  </tr>
+
+                  <tr class="hover:bg-slate-50/70 h-[52px] transition-colors">
+                    <td class="p-3.5 pl-5 font-semibold text-slate-900">PGS. TS. Nguyễn Đức Huy</td>
+                    <td class="p-3.5 font-mono-code text-slate-600">huynd@vast.vn</td>
+                    <td class="p-3.5 text-slate-700">Viện Hàn lâm KH&CN VN</td>
+                    <td class="p-3.5 font-medium text-slate-800">Phản biện viên</td>
+                    <td class="p-3.5">
+                      <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#ECFDF5] text-[#065F46] border border-emerald-200">
+                        <span class="w-1.5 h-1.5 rounded-full bg-[#10B981]"></span>
+                        Hoạt động
+                      </span>
+                    </td>
+                    <td class="p-3.5 tabular-nums text-slate-500">04/03/2026</td>
+                    <td class="p-3.5 pr-5 text-right space-x-2">
+                      <button class="px-2.5 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold text-[11px]">Sửa</button>
+                      <button class="px-2.5 py-1 rounded border border-rose-200 text-rose-700 hover:bg-rose-50 font-semibold text-[11px]">Khóa</button>
+                    </td>
+                  </tr>
+
+                  <tr class="hover:bg-slate-50/70 h-[52px] transition-colors bg-rose-50/20">
+                    <td class="p-3.5 pl-5 font-semibold text-slate-900">Phạm Văn Hùng</td>
+                    <td class="p-3.5 font-mono-code text-slate-600">hung.pv@guest.vn</td>
+                    <td class="p-3.5 text-slate-700">Tự do</td>
+                    <td class="p-3.5 font-medium text-slate-800">Độc giả (User)</td>
+                    <td class="p-3.5">
+                      <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#FFF1F2] text-[#9F1239] border border-rose-200">
+                        <span class="w-1.5 h-1.5 rounded-full bg-[#EF4444]"></span>
+                        Tạm khóa
+                      </span>
+                    </td>
+                    <td class="p-3.5 tabular-nums text-slate-500">22/04/2026</td>
+                    <td class="p-3.5 pr-5 text-right space-x-2">
+                      <button class="px-2.5 py-1 rounded bg-emerald-50 text-emerald-800 hover:bg-emerald-100 font-semibold text-[11px] border border-emerald-200">Mở khóa</button>
+                    </td>
+                  </tr>
+
+                </tbody>
+              </table>
+            </div>
+
+          </div>
+        </div>
+      `;
+    }
+
+    // ==========================================
+    // 5. QUẢN LÝ BÀI GỬI (SUBMISSIONS PIPELINE)
+    // ==========================================
+    function renderScreenSubmissionsTable() {
+      return `
+        <div class="space-y-6">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h1 class="text-xl font-bold text-slate-900 tracking-tight">Quản lý Bản thảo (Submissions Pipeline)</h1>
+              <p class="text-xs text-slate-500 mt-0.5">Tiếp nhận bài nộp, kiểm tra hình thức và điều phối 11 giai đoạn thẩm định.</p>
+            </div>
+            <button onclick="switchScreen('create-paper')" class="px-3.5 py-1.5 rounded-lg bg-[#1E40AF] hover:bg-[#1D4ED8] text-white text-xs font-semibold shadow-sm">
+              + Tạo bài gửi mới
+            </button>
+          </div>
+
+          <!-- TABLE CONTAINER -->
+          <div class="craft-surface overflow-hidden">
+            
+            <!-- SINGLE-ROW COMPACT FILTER BAR -->
+            <div class="p-3.5 border-b border-slate-200/80 bg-white flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div class="flex flex-1 items-center gap-2">
+                <div class="relative flex-1 max-w-xs">
+                  <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                  </svg>
+                  <input type="text" placeholder="Tìm theo ID, tiêu đề, tác giả..." 
+                    class="w-full pl-9 pr-3 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-800 placeholder-slate-400 outline-none focus:ring-1 focus:ring-[#1E40AF] bg-white">
+                </div>
+
+                <select class="px-3 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-700 bg-white outline-none">
+                  <option>Tất cả trạng thái (11 giai đoạn)</option>
+                  <option>Đang phản biện</option>
+                  <option>Yêu cầu sửa đổi</option>
+                  <option>Đã chấp nhận</option>
+                </select>
+
+                <select class="px-3 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-700 bg-white outline-none">
+                  <option>Tất cả Track</option>
+                  <option>AI & Machine Learning</option>
+                  <option>An toàn thông tin</option>
+                </select>
+
+                <button class="px-3 py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-semibold">
+                  Lọc
+                </button>
+              </div>
+
+              <!-- BULK ACTION PILL -->
+              <div class="flex items-center gap-2 text-xs">
+                <span class="text-slate-500 tabular-nums">Đã chọn 2 bài:</span>
+                <button onclick="alert('Đang chạy phân bổ phản biện tự động bằng AI...')" class="px-2.5 py-1 rounded bg-blue-50 text-[#1E40AF] border border-blue-200 font-semibold text-[11px]">
+                  ✨ Phân bổ AI
+                </button>
+              </div>
+            </div>
+
+            <!-- AIRY TABLE WITH 52px ROW HEIGHT -->
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-[#F8FAFC] text-slate-500 font-semibold text-[11px] border-b border-slate-200/80 uppercase tracking-wider">
+                  <tr>
+                    <th class="p-3.5 pl-5 w-10"><input type="checkbox" class="rounded"></th>
+                    <th class="p-3.5">Mã bài nộp</th>
+                    <th class="p-3.5">Tiêu đề bài báo</th>
+                    <th class="p-3.5">Tác giả</th>
+                    <th class="p-3.5">Trạng thái (Pill + Dot 6px)</th>
+                    <th class="p-3.5 text-center">Tiến độ Review</th>
+                    <th class="p-3.5 tabular-nums">Ngày nộp</th>
+                    <th class="p-3.5 pr-5 text-right">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  
+                  <tr class="hover:bg-slate-50/70 h-[52px] transition-colors">
+                    <td class="p-3.5 pl-5"><input type="checkbox" checked class="rounded text-[#1E40AF]"></td>
+                    <td class="p-3.5 font-mono-code font-bold text-slate-900">SUB-0128</td>
+                    <td class="p-3.5 max-w-sm">
+                      <span onclick="switchScreen('paper-detail')" class="font-semibold text-slate-900 hover:text-[#1E40AF] cursor-pointer line-clamp-1">
+                        Kiến trúc Zero-Trust và Watermark Động bảo vệ Bản thảo Khoa học
+                      </span>
+                    </td>
+                    <td class="p-3.5 text-slate-600">Trần Minh Tuấn, Lê Hoàng Nam</td>
+                    <td class="p-3.5">
+                      <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#FFFBEB] text-[#92400E] border border-amber-200">
+                        <span class="w-1.5 h-1.5 rounded-full bg-[#F59E0B] animate-pulse"></span>
+                        Đang phản biện
+                      </span>
+                    </td>
+                    <td class="p-3.5 text-center font-bold text-slate-900 tabular-nums">2 / 2</td>
+                    <td class="p-3.5 tabular-nums text-slate-500">28/10/2026</td>
+                    <td class="p-3.5 pr-5 text-right">
+                      <button onclick="switchScreen('paper-detail')" class="px-2.5 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold text-[11px]">
+                        Xem xét duyệt
+                      </button>
+                    </td>
+                  </tr>
+
+                  <tr class="hover:bg-slate-50/70 h-[52px] transition-colors">
+                    <td class="p-3.5 pl-5"><input type="checkbox" checked class="rounded text-[#1E40AF]"></td>
+                    <td class="p-3.5 font-mono-code font-bold text-slate-900">SUB-0130</td>
+                    <td class="p-3.5 max-w-sm">
+                      <span class="font-semibold text-slate-900 hover:text-[#1E40AF] cursor-pointer line-clamp-1">
+                        Tối ưu hóa Thuật toán Phân cụm Không gian trong Dự báo Giao thông
+                      </span>
+                    </td>
+                    <td class="p-3.5 text-slate-600">Phạm Quốc Khánh, Đỗ Phương Thảo</td>
+                    <td class="p-3.5">
+                      <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#FFFBEB] text-[#92400E] border border-amber-200">
+                        <span class="w-1.5 h-1.5 rounded-full bg-[#F59E0B]"></span>
+                        Yêu cầu sửa đổi
+                      </span>
+                    </td>
+                    <td class="p-3.5 text-center font-bold text-amber-700 tabular-nums">1 / 2</td>
+                    <td class="p-3.5 tabular-nums text-slate-500">25/10/2026</td>
+                    <td class="p-3.5 pr-5 text-right">
+                      <button class="px-2.5 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold text-[11px]">
+                        Nhắc tác giả
+                      </button>
+                    </td>
+                  </tr>
+
+                </tbody>
+              </table>
+            </div>
+
+          </div>
+        </div>
+      `;
+    }
+
+    // Initialize
+    renderNav();
+    renderContent();
+  </script>
+</body>
+</html>
+

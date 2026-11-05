@@ -52,6 +52,19 @@ public class User : AuditedEntity
 
     public string Country { get; private set; } = string.Empty;
 
+    // UC-11: Extended profile fields (optional)
+    public string? AcademicTitle { get; private set; }
+
+    public string? Department { get; private set; }
+
+    public string? PhoneNumber { get; private set; }
+
+    public string? Orcid { get; private set; }
+
+    public string? ResearchFields { get; private set; }
+
+    public string? ProfileUrl { get; private set; }
+
     public UserStatus Status { get; private set; }
 
     public DateTime? EmailVerifiedAt { get; private set; }
@@ -60,6 +73,36 @@ public class User : AuditedEntity
 
     public ICollection<UserRole> UserRoles { get; private set; }
         = new List<UserRole>();
+
+    public void UpdateProfile(
+        string fullName,
+        string organization,
+        string country,
+        string? academicTitle = null,
+        string? department = null,
+        string? phoneNumber = null,
+        string? orcid = null,
+        string? researchFields = null,
+        string? profileUrl = null)
+    {
+        if (string.IsNullOrWhiteSpace(fullName))
+            throw new ArgumentException("Họ tên không được để trống.");
+        if (string.IsNullOrWhiteSpace(organization))
+            throw new ArgumentException("Đơn vị công tác không được để trống.");
+        if (string.IsNullOrWhiteSpace(country))
+            throw new ArgumentException("Quốc gia/khu vực không được để trống.");
+
+        FullName = fullName.Trim();
+        Organization = organization.Trim();
+        Country = country.Trim();
+        AcademicTitle = string.IsNullOrWhiteSpace(academicTitle) ? null : academicTitle.Trim();
+        Department = string.IsNullOrWhiteSpace(department) ? null : department.Trim();
+        PhoneNumber = string.IsNullOrWhiteSpace(phoneNumber) ? null : phoneNumber.Trim();
+        Orcid = string.IsNullOrWhiteSpace(orcid) ? null : orcid.Trim();
+        ResearchFields = string.IsNullOrWhiteSpace(researchFields) ? null : researchFields.Trim();
+        ProfileUrl = string.IsNullOrWhiteSpace(profileUrl) ? null : profileUrl.Trim();
+        UpdatedAt = DateTime.UtcNow;
+    }
 
     public void VerifyEmail()
     {

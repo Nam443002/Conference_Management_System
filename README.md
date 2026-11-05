@@ -428,7 +428,7 @@ Quy tắc chung:
 
 - Domain chứa Entity và quy tắc nghiệp vụ.
 - Application chứa interface, DTO, use case và Application Service.
-- Infrastructure chứa EF Core, JWT, email, file storage, Gemini và triển khai interface.
+- Infrastructure chứa EF Core, JWT, email, file storage, PDF, Ollama local và triển khai interface.
 - API chứa Controller, middleware và cấu hình request pipeline.
 - Frontend gọi Backend qua Axios và không chứa secret.
 
@@ -652,10 +652,10 @@ xung đột.
 - Chỉ tạo migration sau khi thống nhất người thực hiện và thứ tự tích hợp với
   Tuấn; không để nhiều người cùng sửa model snapshot hoặc tạo migration song song.
 
-## 11.4. Đặng Xuân Đồng: PDF, lưu file và Gemini/AI
+## 11.4. Đặng Xuân Đồng: PDF, lưu file và Ollama local/AI
 
-Các thư mục AI/PDF hiện có trong repository được liệt kê dưới đây; một số thư
-mục đang trống và là nơi dự kiến triển khai.
+Mô-đun do Đồng phụ trách đã có nền tảng xử lý PDF và AI chạy local. Phần này
+không gửi nội dung tài liệu đến dịch vụ AI bên ngoài và không xử lý audio.
 
 ### Phạm vi Application và lưu trữ dùng chung
 
@@ -670,37 +670,65 @@ Library/ConferenceAI.InfrastructureBase/FileStorage/LocalFileStorageService.cs
 ```text
 Services/Core/ConferenceAI.Core.Infrastructure/FileStorage/
 Services/Core/ConferenceAI.Core.Infrastructure/PdfProcessing/
-Services/Core/ConferenceAI.Core.Infrastructure/Gemini/
+Services/Core/ConferenceAI.Core.Infrastructure/Ollama/
+Services/Core/ConferenceAI.Core.Infrastructure/AIProcessing/
 ```
 
-### Phạm vi API dự kiến
+### API hiện có
 
 ```text
-Services/Core/ConferenceAI.Core.API/Controllers/DocumentsController.cs (dự kiến)
-Services/Core/ConferenceAI.Core.API/Controllers/AIController.cs (dự kiến)
+POST   /api/documents                 Upload một file PDF
+GET    /api/documents/{documentId}    Tải PDF thuộc tài khoản hiện tại
+DELETE /api/documents/{documentId}    Xóa PDF thuộc tài khoản hiện tại
+POST   /api/ai/jobs                   Tạo job phân tích từ documentId
+GET    /api/ai/jobs/{jobId}           Xem trạng thái và kết quả job
 ```
 
-Hai controller trên chưa có trong repository. Nếu cần thêm interface lưu trữ hoặc
-thay đổi thư viện `InfrastructureBase`, cần thống nhất với Tuấn vì đây là thành
-phần dùng chung.
+Tất cả endpoint đều yêu cầu JWT. File và job được cô lập theo người dùng hiện
+tại; một người dùng không thể đọc tài liệu hoặc job của người dùng khác.
 
 ### Công việc
 
 - Lưu trữ file PDF local.
-- Kiểm tra loại file, kích thước và đường dẫn an toàn.
-- Trích xuất văn bản PDF.
-- Gemini client và cấu hình AI.
-- Prompt template và schema kết quả JSON.
-- AI job, trạng thái xử lý và error handling.
-- Test bằng mock, không gọi API Gemini thật trong unit test.
+- Kiểm tra phần mở rộng, chữ ký `%PDF-`, kích thước và đường dẫn an toàn.
+- Trích xuất văn bản theo từng trang bằng PdfPig.
+- Phân tích toàn văn bằng Ollama local; tài liệu dài được chia phần rồi tổng hợp.
+- Schema JSON gồm loại tài liệu, ngôn ngữ, tóm tắt, chủ đề, ý chính, quyết định,
+  việc cần làm và rủi ro.
+- Hàng đợi nền, trạng thái, tiến độ, mã lỗi và logging không chứa nội dung PDF.
+- Test bằng mock, không gọi Ollama thật trong unit test.
+
+### Cấu hình local
+
+Sao chép `.env.example` thành `.env`, sau đó điều chỉnh nếu cần:
+
+```text
+FileStorage__RootPath=storage/uploads
+FileStorage__MaxPdfBytes=26214400
+Ollama__BaseUrl=http://127.0.0.1:11434
+Ollama__Model=qwen2.5:3b
+Ollama__TimeoutSeconds=180
+Ollama__MaxChunkCharacters=12000
+```
+
+`Ollama__BaseUrl` chỉ chấp nhận địa chỉ HTTP loopback để bảo đảm dữ liệu luôn
+được xử lý local. Trước khi chạy API, cài Ollama và tải model đã cấu hình, ví dụ:
+
+```powershell
+ollama pull qwen2.5:3b
+ollama serve
+```
+
+Giới hạn hiện tại: PdfPig chỉ đọc PDF có lớp văn bản; PDF scan cần bổ sung OCR.
+Trạng thái job đang lưu trong bộ nhớ và sẽ mất khi API khởi động lại.
 
 ### Không commit
 
 ```text
 File PDF thật
-Gemini API key
 Kết quả tạm trong storage/temp
 Nội dung tài liệu nhạy cảm
+Model Ollama hoặc dữ liệu model
 ```
 
 ## 11.5. Nguyễn Đức Thiện: Frontend React
