@@ -1,4 +1,6 @@
 using ConferenceAI.Core.Application.Common.Interfaces;
+using ConferenceAI.Core.Domain.Audit;
+using ConferenceAI.Core.Domain.Conferences;
 using ConferenceAI.Core.Domain.Identity;
 using Microsoft.EntityFrameworkCore;
 
@@ -23,6 +25,18 @@ public class ConferenceDbContext : DbContext, IConferenceDbContext
 
     public DbSet<ReviewerRequest> ReviewerRequests =>
         Set<ReviewerRequest>();
+
+    public DbSet<Conference> Conferences =>
+        Set<Conference>();
+
+    public DbSet<Topic> Topics =>
+        Set<Topic>();
+
+    public DbSet<Deadline> Deadlines =>
+        Set<Deadline>();
+
+    public DbSet<AuditLog> AuditLogs =>
+        Set<AuditLog>();
 
     protected override void OnModelCreating(
         ModelBuilder modelBuilder)

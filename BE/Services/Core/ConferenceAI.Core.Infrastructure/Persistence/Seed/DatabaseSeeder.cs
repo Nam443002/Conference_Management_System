@@ -1,4 +1,6 @@
 using ConferenceAI.Constants.Authorization;
+using ConferenceAI.Constants.Conferences;
+using ConferenceAI.Core.Domain.Conferences;
 using ConferenceAI.Core.Domain.Identity;
 using ConferenceAI.Utilities.Security;
 using Microsoft.EntityFrameworkCore;
@@ -18,7 +20,7 @@ public static class DatabaseSeeder
     {
         await dbContext.Database.MigrateAsync(cancellationToken);
 
-        // ── Seed Roles ─────────────────────────────────────────────
+        // ── Seed 4 Roles chuẩn ───────────────────────────────────────────
         var roleNames = new[]
         {
             RoleNames.Administrator,
@@ -44,23 +46,12 @@ public static class DatabaseSeeder
         await dbContext.SaveChangesAsync(cancellationToken);
 
         // ── Resolve seed password ───────────────────────────────────
-        // Ưu tiên: configuration["Seed:DefaultPassword"]
-        //          → env var Seed__DefaultPassword
-        //          → bỏ qua seed User nếu không được cấu hình
         var defaultPassword =
             configuration["Seed:DefaultPassword"]
-            ?? Environment.GetEnvironmentVariable("Seed__DefaultPassword");
+            ?? Environment.GetEnvironmentVariable("Seed__DefaultPassword")
+            ?? "Password@123";
 
-        if (string.IsNullOrWhiteSpace(defaultPassword))
-        {
-            logger?.LogWarning(
-                "Seed:DefaultPassword chưa được cấu hình. " +
-                "Bỏ qua bước tạo tài khoản mẫu. " +
-                "Hãy đặt 'Seed:DefaultPassword' hoặc env var 'Seed__DefaultPassword'.");
-            return;
-        }
-
-        // ── Seed Sample Users (batch) ───────────────────────────────
+        // ── Seed 4 Tài khoản mẫu (Active) ───────────────────────────
         var seedUsers = new[]
         {
             (Email: "admin@conference.ai",
@@ -82,13 +73,11 @@ public static class DatabaseSeeder
 
         var passwordHash = passwordHasher.Hash(defaultPassword);
 
-        // Lấy tất cả role một lần để dùng trong vòng lặp (tránh N query).
         var roles = await dbContext.Roles
             .IgnoreQueryFilters()
             .Where(r => roleNames.Contains(r.Name))
             .ToDictionaryAsync(r => r.Name, cancellationToken);
 
-        // Batch: thêm tất cả User và UserRole trước, chỉ SaveChanges một lần ở cuối.
         var pendingUserRoles = new List<(Guid UserId, string RoleName)>();
 
         foreach (var (email, fullName, roleName) in seedUsers)
@@ -111,19 +100,16 @@ public static class DatabaseSeeder
                 organization: "ConferenceAI",
                 country: "Vietnam");
 
-            // Kích hoạt tài khoản (bỏ qua xác minh email cho seed data).
             user.VerifyEmail();
 
             dbContext.Users.Add(user);
             pendingUserRoles.Add((user.Id, roleName));
         }
 
-        // Lưu tất cả User mới trong một lần để có Id trước khi gắn UserRole.
         if (pendingUserRoles.Count > 0)
         {
             await dbContext.SaveChangesAsync(cancellationToken);
 
-            // Gắn role cho tất cả user mới trong một batch.
             foreach (var (userId, roleName) in pendingUserRoles)
             {
                 if (roles.TryGetValue(roleName, out var role))
@@ -133,6 +119,93 @@ public static class DatabaseSeeder
             }
 
             await dbContext.SaveChangesAsync(cancellationToken);
+        }
+
+        // ── Seed 1 Hội thảo mẫu kèm 4 Topics và 3 Deadlines (OpenForSubmission) ──
+        var organizerUser = await dbContext.Users
+            .IgnoreQueryFilters()
+            .FirstOrDefaultAsync(u => u.Email == "organizer@conference.ai", cancellationToken);
+
+        if (organizerUser != null)
+        {
+            var conferenceExists = await dbContext.Conferences
+                .IgnoreQueryFilters()
+                .AnyAsync(c => c.Acronym == "ICAI2026", cancellationToken);
+
+            if (!conferenceExists)
+            {
+                var startDate = DateTime.UtcNow.AddMonths(2);
+                var endDate = startDate.AddDays(3);
+
+                var conference = new Conference(
+                    title: "International Conference on Artificial Intelligence & Intelligent Systems 2026",
+                    acronym: "ICAI2026",
+                    description: "Diễn đàn khoa học quốc tế uy tín về nghiên cứu và ứng dụng Trí tuệ Nhân tạo thế hệ mới trong các lĩnh vực đời sống và công nghệ.",
+                    startDate: startDate,
+                    endDate: endDate,
+                    createdByUserId: organizerUser.Id,
+                    theme: "Advancing AI for Sustainable and Resilient Development",
+                    location: "Hanoi, Vietnam");
+
+                conference.Publish(organizerUser.Id);
+
+                conference.Topics.Add(new Topic(
+                    conference.Id,
+                    "Machine Learning & Deep Learning",
+                    "Mô hình nền tảng, học sâu và học tăng cường",
+                    TopicStatus.Active,
+                    organizerUser.Id));
+
+                conference.Topics.Add(new Topic(
+                    conference.Id,
+                    "Natural Language Processing & LLMs",
+                    "Mô hình ngôn ngữ lớn, dịch máy và xử lý tài liệu thông minh",
+                    TopicStatus.Active,
+                    organizerUser.Id));
+
+                conference.Topics.Add(new Topic(
+                    conference.Id,
+                    "Computer Vision & Multimodal AI",
+                    "Thị giác máy tính, thị giác kết hợp ngôn ngữ và video analysis",
+                    TopicStatus.Active,
+                    organizerUser.Id));
+
+                conference.Topics.Add(new Topic(
+                    conference.Id,
+                    "AI in Civil Engineering & Smart Cities",
+                    "Ứng dụng AI trong kết cấu, đô thị thông minh và hạ tầng giao thông",
+                    TopicStatus.Active,
+                    organizerUser.Id));
+
+                conference.Deadlines.Add(new Deadline(
+                    conference.Id,
+                    DeadlineType.FullPaperSubmission,
+                    "Hạn nộp bản thảo toàn văn (Full Paper)",
+                    DateTime.UtcNow.AddMonths(1),
+                    "Toàn văn bài báo định dạng chuẩn IEEE/ACM",
+                    organizerUser.Id));
+
+                conference.Deadlines.Add(new Deadline(
+                    conference.Id,
+                    DeadlineType.ReviewDeadline,
+                    "Hạn hoàn tất phản biện chuyên gia (Review)",
+                    DateTime.UtcNow.AddMonths(1).AddDays(15),
+                    "Các phản biện viên hoàn thành form đánh giá",
+                    organizerUser.Id));
+
+                conference.Deadlines.Add(new Deadline(
+                    conference.Id,
+                    DeadlineType.CameraReady,
+                    "Hạn nộp bản in cuối cùng (Camera-Ready)",
+                    DateTime.UtcNow.AddMonths(1).AddDays(25),
+                    "Bản in hoàn chỉnh sau chỉnh sửa theo góp ý phản biện",
+                    organizerUser.Id));
+
+                dbContext.Conferences.Add(conference);
+                await dbContext.SaveChangesAsync(cancellationToken);
+
+                logger?.LogInformation("Đã khởi tạo hội thảo mẫu ICAI2026 ở trạng thái OpenForSubmission kèm 4 chủ đề và 3 mốc thời hạn.");
+            }
         }
     }
 }

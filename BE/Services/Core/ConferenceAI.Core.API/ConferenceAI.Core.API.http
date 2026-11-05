@@ -1,6 +1,411 @@
-@ConferenceAI.Core.API_HostAddress = http://localhost:5070
+### =========================================================================
+### CONFERENCE AI - BỘ TEST HTTP TOÀN DIỆN HỆ THỐNG BACKEND API
+### Hệ thống Web quản lý hội thảo khoa học, bài báo và hỗ trợ AI
+### =========================================================================
 
-GET {{ConferenceAI.Core.API_HostAddress}}/weatherforecast/
+@baseUrl = http://localhost:5070
+@contentType = application/json
+
+### Biến lưu trữ Token (Điền giá trị lấy từ API đăng nhập bên dưới)
+@adminToken = 
+@organizerToken = 
+@authorToken = 
+
+### Biến ID đối tượng tạo trong kịch bản (Thay bằng GUID thực tế trả về)
+@conferenceId = 00000000-0000-0000-0000-000000000000
+@topicId = 00000000-0000-0000-0000-000000000000
+@deadlineId = 00000000-0000-0000-0000-000000000000
+@requestId = 00000000-0000-0000-0000-000000000000
+@targetUserId = 00000000-0000-0000-0000-000000000000
+
+# ============================================================================
+# PHẦN 1: KIỂM TRA HỆ THỐNG & CƠ SỞ DỮ LIỆU (HEALTH CHECKS)
+# ============================================================================
+
+### 1.1 Kiểm tra trạng thái Web API
+GET {{baseUrl}}/api/health
 Accept: application/json
 
-###
+### 1.2 Kiểm tra kết nối PostgreSQL Database
+GET {{baseUrl}}/api/health/database
+Accept: application/json
+
+### 1.3 OpenAPI JSON Specification
+GET {{baseUrl}}/openapi/v1.json
+Accept: application/json
+
+
+# ============================================================================
+# PHẦN 2: UC-01 - ĐĂNG NHẬP & PHÂN QUYỀN (AUTHENTICATION)
+# ============================================================================
+
+### 2.1 Đăng nhập tài khoản Quản trị viên (Administrator)
+# @name loginAdmin
+POST {{baseUrl}}/api/auth/login
+Content-Type: {{contentType}}
+
+{
+  "email": "admin@conference.ai",
+  "password": "Password@123"
+}
+
+### 2.2 Đăng nhập tài khoản Ban tổ chức (Organizer)
+# @name loginOrganizer
+POST {{baseUrl}}/api/auth/login
+Content-Type: {{contentType}}
+
+{
+  "email": "organizer@conference.ai",
+  "password": "Password@123"
+}
+
+### 2.3 Đăng nhập tài khoản Tác giả (Author)
+# @name loginAuthor
+POST {{baseUrl}}/api/auth/login
+Content-Type: {{contentType}}
+
+{
+  "email": "author@conference.ai",
+  "password": "Password@123"
+}
+
+### 2.4 Kiểm tra Ngoại lệ 1: Đăng nhập sai mật khẩu (Kỳ vọng: 401 chung)
+POST {{baseUrl}}/api/auth/login
+Content-Type: {{contentType}}
+
+{
+  "email": "admin@conference.ai",
+  "password": "WrongPassword@999"
+}
+
+### 2.5 Kiểm tra Ngoại lệ 1: Đăng nhập email không tồn tại (Kỳ vọng: 401 không lộ thông tin)
+POST {{baseUrl}}/api/auth/login
+Content-Type: {{contentType}}
+
+{
+  "email": "nonexistent@conference.ai",
+  "password": "Password@123"
+}
+
+
+# ============================================================================
+# PHẦN 3: UC-11 - ĐĂNG KÝ, XÁC MINH EMAIL & HỒ SƠ TÁC GIẢ
+# ============================================================================
+
+### 3.1 Đăng ký tài khoản tác giả mới
+POST {{baseUrl}}/api/auth/register
+Content-Type: {{contentType}}
+
+{
+  "fullName": "Tran Van Test",
+  "email": "tranvantest@conference.ai",
+  "password": "Password@123",
+  "confirmPassword": "Password@123",
+  "organization": "Đại học Xây dựng Hà Nội",
+  "country": "Vietnam",
+  "academicTitle": "Thạc sĩ",
+  "department": "Khoa CNTT",
+  "phoneNumber": "+84988776655",
+  "orcid": "0000-0001-2345-6789",
+  "researchFields": "Xử lý ngôn ngữ tự nhiên, Trí tuệ nhân tạo",
+  "profileUrl": "https://huce.edu.vn/tranvantest",
+  "acceptTerms": true
+}
+
+### 3.2 Luồng thay thế 1: Đăng ký lại bằng email đang Pending (Gửi lại OTP, không tạo User mới)
+POST {{baseUrl}}/api/auth/register
+Content-Type: {{contentType}}
+
+{
+  "fullName": "Tran Van Test",
+  "email": "tranvantest@conference.ai",
+  "password": "Password@123",
+  "confirmPassword": "Password@123",
+  "organization": "Đại học Xây dựng Hà Nội",
+  "country": "Vietnam",
+  "acceptTerms": true
+}
+
+### 3.3 Gửi lại mã xác minh chủ động (Resend Verification)
+POST {{baseUrl}}/api/auth/resend-verification
+Content-Type: {{contentType}}
+
+{
+  "email": "tranvantest@conference.ai"
+}
+
+### 3.4 Xác minh email bằng mã 6 chữ số
+POST {{baseUrl}}/api/auth/verify-email
+Content-Type: {{contentType}}
+
+{
+  "email": "tranvantest@conference.ai",
+  "verificationCode": "123456"
+}
+
+### 3.5 Xem hồ sơ cá nhân hiện tại (Yêu cầu Token)
+GET {{baseUrl}}/api/auth/me
+Authorization: Bearer {{authorToken}}
+Accept: application/json
+
+### 3.6 Cập nhật 6 trường thông tin hồ sơ mở rộng
+PUT {{baseUrl}}/api/auth/profile
+Authorization: Bearer {{authorToken}}
+Content-Type: {{contentType}}
+
+{
+  "fullName": "TS. Tran Van Test (Cập nhật)",
+  "organization": "Trường ĐH Xây Dựng Hà Nội",
+  "country": "Vietnam",
+  "academicTitle": "Tiến sĩ",
+  "department": "Viện Trí tuệ Nhân tạo",
+  "phoneNumber": "+84901234567",
+  "orcid": "0000-0002-9999-1111",
+  "researchFields": "Deep Learning, Large Language Models",
+  "profileUrl": "https://scholar.google.com/citations?user=tranvantest"
+}
+
+
+# ============================================================================
+# PHẦN 4: UC-12 - YÊU CẦU & PHÊ DUYỆT NGƯỜI PHẢN BIỆN (REVIEWER REQUESTS)
+# ============================================================================
+
+### 4.1 Tác giả gửi yêu cầu trở thành Người phản biện
+POST {{baseUrl}}/api/reviewer-requests
+Authorization: Bearer {{authorToken}}
+Content-Type: {{contentType}}
+
+{
+  "institution": "Viện Công nghệ Thông tin - Viện Hàn lâm KH&CN VN",
+  "expertise": "Computer Vision, Generative AI, Multimodal Learning"
+}
+
+### 4.2 Tác giả xem danh sách yêu cầu của bản thân
+GET {{baseUrl}}/api/reviewer-requests/my-requests
+Authorization: Bearer {{authorToken}}
+Accept: application/json
+
+### 4.3 Ban tổ chức / Quản trị viên xem tất cả yêu cầu phản biện
+GET {{baseUrl}}/api/reviewer-requests?status=Pending
+Authorization: Bearer {{organizerToken}}
+Accept: application/json
+
+### 4.4 Ban tổ chức phê duyệt yêu cầu (Cấp thêm quyền Reviewer, giữ nguyên quyền Author)
+POST {{baseUrl}}/api/reviewer-requests/{{requestId}}/approve
+Authorization: Bearer {{organizerToken}}
+Content-Type: {{contentType}}
+
+### 4.5 Ban tổ chức từ chối yêu cầu phản biện (Kèm lý do)
+POST {{baseUrl}}/api/reviewer-requests/{{requestId}}/reject
+Authorization: Bearer {{organizerToken}}
+Content-Type: {{contentType}}
+
+{
+  "reason": "Chưa đủ số bài báo quốc tế theo chuẩn IEEE/ACM trong 2 năm gần nhất."
+}
+
+
+# ============================================================================
+# PHẦN 5: QUẢN TRỊ NGƯỜI DÙNG (ADMINISTRATOR ONLY)
+# ============================================================================
+
+### 5.1 Admin xem toàn bộ danh sách tài khoản
+GET {{baseUrl}}/api/users
+Authorization: Bearer {{adminToken}}
+Accept: application/json
+
+### 5.2 Admin khóa tài khoản người dùng
+POST {{baseUrl}}/api/users/{{targetUserId}}/lock
+Authorization: Bearer {{adminToken}}
+
+### 5.3 Admin mở khóa tài khoản người dùng
+POST {{baseUrl}}/api/users/{{targetUserId}}/unlock
+Authorization: Bearer {{adminToken}}
+
+### 5.4 Chặn Admin tự khóa tài khoản chính mình (Kỳ vọng: Lỗi 400 CANNOT_LOCK_SELF)
+POST {{baseUrl}}/api/users/37d0ca8b-bfce-4d7e-8aae-a9d8b55f65b7/lock
+Authorization: Bearer {{adminToken}}
+
+
+# ============================================================================
+# PHẦN 6: UC-02 - QUẢN LÝ HỘI THẢO (CONFERENCES)
+# ============================================================================
+
+### 6.1 Lấy danh sách hội thảo (Công khai / Lọc theo trạng thái)
+GET {{baseUrl}}/api/conferences?status=OpenForSubmission
+Accept: application/json
+
+### 6.2 Xem chi tiết hội thảo (Kèm Topics và Deadlines)
+GET {{baseUrl}}/api/conferences/{{conferenceId}}
+Accept: application/json
+
+### 6.3 Tạo hội thảo mới (Organizer / Admin)
+# @name createConference
+POST {{baseUrl}}/api/conferences
+Authorization: Bearer {{organizerToken}}
+Content-Type: {{contentType}}
+
+{
+  "title": "Hội thảo Quốc tế về Trí tuệ Nhân tạo & Chuyển đổi số 2026",
+  "acronym": "ICAI-DT2026",
+  "description": "Diễn đàn trao đổi khoa học công nghệ hàng đầu khu vực về ứng dụng AI trong kỹ thuật và quản lý xây dựng đô thị thông minh.",
+  "theme": "AI for Smart Construction and Sustainable Cities",
+  "startDate": "2026-11-20T08:00:00Z",
+  "endDate": "2026-11-22T17:00:00Z",
+  "location": "Hà Nội, Việt Nam"
+}
+
+### 6.4 Kiểm tra ràng buộc: Chặn ngày bắt đầu >= ngày kết thúc (Kỳ vọng: 400)
+POST {{baseUrl}}/api/conferences
+Authorization: Bearer {{organizerToken}}
+Content-Type: {{contentType}}
+
+{
+  "title": "Hội thảo Lỗi Thời Gian",
+  "acronym": "ERR-DATE",
+  "description": "Thử nghiệm ràng buộc thời gian",
+  "startDate": "2026-11-25T08:00:00Z",
+  "endDate": "2026-11-20T17:00:00Z"
+}
+
+### 6.5 Cập nhật thông tin hội thảo
+PUT {{baseUrl}}/api/conferences/{{conferenceId}}
+Authorization: Bearer {{organizerToken}}
+Content-Type: {{contentType}}
+
+{
+  "title": "Hội thảo Quốc tế về AI & Chuyển đổi số 2026 (Cập nhật)",
+  "acronym": "ICAI-DT2026",
+  "description": "Nội dung hội thảo đã được cập nhật mở rộng quy mô quốc tế.",
+  "theme": "Pioneering AI in Civil Engineering",
+  "startDate": "2026-11-20T08:00:00Z",
+  "endDate": "2026-11-23T17:00:00Z",
+  "location": "Trung tâm Hội nghị Quốc gia, Hà Nội"
+}
+
+### 6.6 Quy trình chuyển trạng thái 1: Mở cổng nhận bài (Draft -> OpenForSubmission)
+POST {{baseUrl}}/api/conferences/{{conferenceId}}/publish
+Authorization: Bearer {{organizerToken}}
+
+### 6.7 Quy trình chuyển trạng thái 2: Đóng nhận bài (OpenForSubmission -> SubmissionClosed)
+POST {{baseUrl}}/api/conferences/{{conferenceId}}/close-submission
+Authorization: Bearer {{organizerToken}}
+
+### 6.8 Quy trình chuyển trạng thái 3: Bắt đầu phản biện (SubmissionClosed -> UnderReview)
+POST {{baseUrl}}/api/conferences/{{conferenceId}}/start-review
+Authorization: Bearer {{organizerToken}}
+
+### 6.9 Quy trình chuyển trạng thái 4: Hoàn tất hội thảo (UnderReview -> Completed)
+POST {{baseUrl}}/api/conferences/{{conferenceId}}/complete
+Authorization: Bearer {{organizerToken}}
+
+### 6.10 Quy trình chuyển trạng thái 5: Lưu trữ hội thảo (Completed -> Archived)
+POST {{baseUrl}}/api/conferences/{{conferenceId}}/archive
+Authorization: Bearer {{organizerToken}}
+
+### 6.11 Xóa hội thảo
+DELETE {{baseUrl}}/api/conferences/{{conferenceId}}
+Authorization: Bearer {{organizerToken}}
+
+
+# ============================================================================
+# PHẦN 7: UC-02 - QUẢN LÝ CHỦ ĐỀ HỘI THẢO (TOPICS)
+# ============================================================================
+
+### 7.1 Lấy danh sách chủ đề của hội thảo
+GET {{baseUrl}}/api/conferences/{{conferenceId}}/topics
+Accept: application/json
+
+### 7.2 Thêm chủ đề mới vào hội thảo
+POST {{baseUrl}}/api/conferences/{{conferenceId}}/topics
+Authorization: Bearer {{organizerToken}}
+Content-Type: {{contentType}}
+
+{
+  "name": "Machine Learning in Structural Engineering",
+  "description": "Ứng dụng máy học trong phân tích và dự báo độ an toàn kết cấu công trình"
+}
+
+### 7.3 Kiểm tra ràng buộc: Chặn trùng tên chủ đề (Không phân biệt hoa thường - Kỳ vọng: 400)
+POST {{baseUrl}}/api/conferences/{{conferenceId}}/topics
+Authorization: Bearer {{organizerToken}}
+Content-Type: {{contentType}}
+
+{
+  "name": "machine learning in structural engineering",
+  "description": "Cố tình nhập trùng tên"
+}
+
+### 7.4 Cập nhật chủ đề
+PUT {{baseUrl}}/api/conferences/{{conferenceId}}/topics/{{topicId}}
+Authorization: Bearer {{organizerToken}}
+Content-Type: {{contentType}}
+
+{
+  "name": "AI & Computer Vision in Infrastructure Monitoring",
+  "description": "Giám sát công trình hạ tầng thông qua thị giác máy tính và AI"
+}
+
+### 7.5 Xóa chủ đề
+DELETE {{baseUrl}}/api/conferences/{{conferenceId}}/topics/{{topicId}}
+Authorization: Bearer {{organizerToken}}
+
+
+# ============================================================================
+# PHẦN 8: UC-02 - QUẢN LÝ MỐC THỜI HẠN (DEADLINES)
+# ============================================================================
+
+### 8.1 Lấy danh sách mốc thời hạn của hội thảo
+GET {{baseUrl}}/api/conferences/{{conferenceId}}/deadlines
+Accept: application/json
+
+### 8.2 Thêm mốc thời hạn nhận bài
+POST {{baseUrl}}/api/conferences/{{conferenceId}}/deadlines
+Authorization: Bearer {{organizerToken}}
+Content-Type: {{contentType}}
+
+{
+  "name": "Full Paper Submission Deadline",
+  "dueDate": "2026-10-15T23:59:59Z",
+  "description": "Hạn nộp bản thảo bài báo toàn văn"
+}
+
+### 8.3 Cập nhật mốc thời hạn (Gia hạn thời gian)
+PUT {{baseUrl}}/api/conferences/{{conferenceId}}/deadlines/{{deadlineId}}
+Authorization: Bearer {{organizerToken}}
+Content-Type: {{contentType}}
+
+{
+  "name": "Extended Paper Submission Deadline",
+  "dueDate": "2026-10-25T23:59:59Z",
+  "description": "Gia hạn thêm 10 ngày do nhu cầu của nhiều nhóm nghiên cứu"
+}
+
+### 8.4 Xóa mốc thời hạn
+DELETE {{baseUrl}}/api/conferences/{{conferenceId}}/deadlines/{{deadlineId}}
+Authorization: Bearer {{organizerToken}}
+
+
+# ============================================================================
+# PHẦN 9: NHẬT KÝ HỆ THỐNG (AUDIT LOGS)
+# ============================================================================
+
+### 9.1 Xem toàn bộ nhật ký hệ thống (Mới nhất lên đầu)
+GET {{baseUrl}}/api/audit-logs
+Authorization: Bearer {{adminToken}}
+Accept: application/json
+
+### 9.2 Lọc nhật ký theo thực thể Hội thảo (Conference)
+GET {{baseUrl}}/api/audit-logs?entityName=Conference
+Authorization: Bearer {{organizerToken}}
+Accept: application/json
+
+### 9.3 Lọc nhật ký theo thực thể Chủ đề (ConferenceTopic)
+GET {{baseUrl}}/api/audit-logs?entityName=ConferenceTopic
+Authorization: Bearer {{adminToken}}
+Accept: application/json
+
+### 9.4 Lọc nhật ký theo hành động Chuyển trạng thái hội thảo
+GET {{baseUrl}}/api/audit-logs?action=ChangeConferenceStatus
+Authorization: Bearer {{adminToken}}
+Accept: application/json
