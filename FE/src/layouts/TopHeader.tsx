@@ -1,52 +1,109 @@
-import React from 'react'
-import { Search } from 'lucide-react'
-import { mockCurrentUser } from '../mock/conferenceData'
+import React, { useState } from 'react'
+import {
+  Search,
+  Bell,
+  ChevronDown,
+  LogOut,
+  User as UserIcon,
+} from 'lucide-react'
+import { useAuth } from '../contexts/AuthContext'
+import type { UserRole } from '../types/auth'
 
-interface TopHeaderProps {
-  title?: string
-  subtitle?: string
-  showSearch?: boolean
-  searchPlaceholder?: string
-  onSearch?: (query: string) => void
-}
+export const TopHeader: React.FC = () => {
+  const { user, logout } = useAuth()
+  const role: UserRole = user?.role || 'Admin'
+  const [showDropdown, setShowDropdown] = useState(false)
 
-export const TopHeader: React.FC<TopHeaderProps> = ({
-  title,
-  subtitle,
-  showSearch = true,
-  searchPlaceholder = 'Tìm kiếm bài báo, tác giả...',
-  onSearch,
-}) => {
+  const roleMeta: Record<UserRole, { badge: string }> = {
+    Admin: { badge: 'Quản trị hệ thống' },
+    Organizer: { badge: 'Ban tổ chức' },
+    Author: { badge: 'Tác giả' },
+  }
+
+  const getInitials = (name?: string) => {
+    if (!name) return 'U'
+    const parts = name.trim().split(' ')
+    if (parts.length === 1) return parts[0].substring(0, 2).toUpperCase()
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
+  }
+
   return (
-    <header className="top-header">
-      <div className="header-title-box">
-        {title && <h1 className="header-title">{title}</h1>}
-        {subtitle && <p className="header-subtitle">{subtitle}</p>}
+    <header className="app-top-header">
+      {/* Search Input Box */}
+      <div className="header-search-wrapper">
+        <Search size={15} className="header-search-icon" aria-hidden="true" />
+        <input
+          type="text"
+          placeholder="Vui lòng nhập từ khóa tìm kiếm..."
+          className="header-search-input"
+          aria-label="Tìm kiếm trong hệ thống"
+        />
       </div>
 
-      <div className="header-right">
-        {showSearch && (
-          <div className="search-input-box">
-            <Search size={16} />
-            <input
-              type="text"
-              placeholder={searchPlaceholder}
-              className="search-input"
-              onChange={(e) => onSearch && onSearch(e.target.value)}
-            />
-          </div>
-        )}
+      {/* Right Controls Cluster */}
+      <div className="header-right-cluster">
+        {/* Notification Icon */}
+        <button
+          type="button"
+          className="header-notification-btn"
+          title="Thông báo hệ thống"
+          aria-label="Thông báo"
+        >
+          <Bell size={17} />
+          <span className="notification-status-dot" />
+        </button>
 
-        <div className="header-user-profile">
-          <div className="header-user-text">
-            <span className="header-user-name">{mockCurrentUser.name}</span>
-            <span className="header-user-title">{mockCurrentUser.title}</span>
-          </div>
-          <img
-            src={mockCurrentUser.avatar}
-            alt={mockCurrentUser.name}
-            className="header-user-avatar"
-          />
+        {/* User Profile Capsule */}
+        <div className="user-profile-menu-container">
+          <button
+            type="button"
+            className="user-profile-capsule"
+            onClick={() => setShowDropdown(!showDropdown)}
+            aria-expanded={showDropdown}
+            aria-haspopup="true"
+          >
+            <div className="user-avatar-circle">
+              <span>{getInitials(user?.fullName)}</span>
+            </div>
+            <div className="user-details-text">
+              <span className="user-fullname">{user?.fullName || 'Người dùng'}</span>
+              <span className="user-role-badge">
+                <span className="user-role-dot" aria-hidden="true" />
+                {user?.academicTitle || roleMeta[role].badge}
+              </span>
+            </div>
+            <ChevronDown size={14} className="user-dropdown-arrow" />
+          </button>
+
+          {/* Flyout Menu */}
+          {showDropdown && (
+            <div className="user-flyout-dropdown">
+              <div className="user-flyout-header">
+                <span className="flyout-user-name">{user?.fullName}</span>
+                <span className="flyout-user-email">{user?.email}</span>
+              </div>
+              <div className="user-flyout-divider" />
+              <button
+                type="button"
+                className="user-flyout-item"
+                onClick={() => setShowDropdown(false)}
+              >
+                <UserIcon size={14} />
+                <span>Hồ sơ cá nhân</span>
+              </button>
+              <button
+                type="button"
+                className="user-flyout-item logout"
+                onClick={() => {
+                  setShowDropdown(false)
+                  logout()
+                }}
+              >
+                <LogOut size={14} />
+                <span>Đăng xuất</span>
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </header>
