@@ -8,10 +8,12 @@ public class UserRole
 
     public UserRole(
         Guid userId,
-        Guid roleId)
+        Guid roleId,
+        Guid? assignedBy = null)
     {
         UserId = userId;
         RoleId = roleId;
+        AssignedBy = assignedBy;
         AssignedAt = DateTime.UtcNow;
     }
 

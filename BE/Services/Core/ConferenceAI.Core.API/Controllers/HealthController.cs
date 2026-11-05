@@ -1,5 +1,6 @@
 using ConferenceAI.Core.Infrastructure.Persistence;
 using ConferenceAI.WebAPIBase.Controllers;
+using ConferenceAI.WebAPIBase.Responses;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -31,11 +32,8 @@ public class HealthController : ApiControllerBase
         {
             return StatusCode(
                 StatusCodes.Status503ServiceUnavailable,
-                new
-                {
-                    success = false,
-                    message = "Không thể kết nối PostgreSQL."
-                });
+                ApiResponse<object>.Fail(
+                    "Không thể kết nối PostgreSQL."));
         }
 
         return Success(new

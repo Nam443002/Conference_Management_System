@@ -1,49 +1,57 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
 using ConferenceAI.Core.Application.Common.Interfaces;
 using Microsoft.AspNetCore.Http;
-using System.Security.Claims;
 
 namespace ConferenceAI.Core.Infrastructure.Authentication;
 
-public sealed class CurrentUserService :
-    ICurrentUserService
+public sealed class CurrentUserService : ICurrentUserService
 {
     private readonly IHttpContextAccessor _httpContextAccessor;
 
-    public CurrentUserService(
-        IHttpContextAccessor httpContextAccessor)
+    public CurrentUserService(IHttpContextAccessor httpContextAccessor)
     {
         _httpContextAccessor = httpContextAccessor;
     }
-
-    private ClaimsPrincipal? User =>
-        _httpContextAccessor.HttpContext?.User;
-
-    public bool IsAuthenticated =>
-        User?.Identity?.IsAuthenticated == true;
 
     public Guid? UserId
     {
         get
         {
-            var value = User?.FindFirstValue(
-                ClaimTypes.NameIdentifier);
+            var value = _httpContextAccessor
+                .HttpContext?
+                .User?
+                .FindFirstValue(ClaimTypes.NameIdentifier)
+                ?? _httpContextAccessor
+                    .HttpContext?
+                    .User?
+                    .FindFirstValue(JwtClaimTypes.Sub);
 
-            return Guid.TryParse(value, out var userId)
-                ? userId
-                : null;
+            return Guid.TryParse(value, out var id) ? id : null;
         }
     }
 
     public string? Email =>
-        User?.FindFirstValue(ClaimTypes.Email);
+        _httpContextAccessor.HttpContext?.User?.FindFirst(ClaimTypes.Email)?.Value
+        ?? _httpContextAccessor.HttpContext?.User?.FindFirst(JwtRegisteredClaimNames.Email)?.Value;
 
-    public bool IsInRole(string roleName)
+    public bool IsAuthenticated =>
+        _httpContextAccessor
+            .HttpContext?
+            .User?
+            .Identity?
+            .IsAuthenticated
+        ?? false;
+
+    public bool IsInRole(string roleName) =>
+        _httpContextAccessor
+            .HttpContext?
+            .User?
+            .IsInRole(roleName)
+        ?? false;
+
+    private static class JwtClaimTypes
     {
-        if (string.IsNullOrWhiteSpace(roleName))
-        {
-            return false;
-        }
-
-        return User?.IsInRole(roleName) == true;
+        public const string Sub = "sub";
     }
 }

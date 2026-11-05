@@ -1,3 +1,9 @@
+
+using System;
+using System.IO;
+using System.Security.Claims;
+using System.Text;
+using ConferenceAI.Constants.Authorization;
 using ConferenceAI.Core.Application.Common.Interfaces;
 using ConferenceAI.Core.Application.AIProcessing.Interfaces;
 using ConferenceAI.Core.Infrastructure.AIProcessing;
@@ -15,7 +21,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.IdentityModel.Tokens;
-using System.Text;
 
 namespace ConferenceAI.Core.Infrastructure;
 
@@ -24,52 +29,93 @@ public static class DependencyInjection
     public static IServiceCollection AddCoreInfrastructure(
         this IServiceCollection services,
         IConfiguration configuration,
-        IHostEnvironment hostEnvironment)
+        IHostEnvironment? environment = null)
     {
-        AddPersistence(
-            services,
-            configuration);
+        AddPersistence(services, configuration);
 
-        AddSharedServices(services);
+        AddSharedServices(services, environment);
 
         AddDocumentAI(
             services,
             configuration,
-            hostEnvironment);
+            environment);
 
         AddJwtAuthentication(
             services,
-            configuration);
+            configuration,
+            environment);
 
         return services;
+    }
+
+    private static void AddPersistence(
+        IServiceCollection services,
+        IConfiguration configuration)
+    {
+        var connectionString =
+            configuration.GetConnectionString("DefaultConnection")
+            ?? throw new InvalidOperationException(
+                "Không tìm thấy ConnectionStrings:DefaultConnection.");
+
+        services.AddDbContext<ConferenceDbContext>(options =>
+        {
+            options.UseNpgsql(connectionString);
+        });
+
+        services.AddScoped<IConferenceDbContext>(
+            provider => provider.GetRequiredService<ConferenceDbContext>());
+    }
+
+    private static void AddSharedServices(
+        IServiceCollection services,
+        IHostEnvironment? environment)
+    {
+        services.AddHttpContextAccessor();
+
+        services.AddScoped<IPasswordHasherService, PasswordHasherService>();
+        services.AddScoped<ITokenService, JwtTokenService>();
+        services.AddScoped<ICurrentUserService, CurrentUserService>();
+
+        if (environment?.IsEnvironment("Test") == true)
+        {
+            services.AddScoped<IEmailSender, DevelopmentEmailSender>();
+        }
+        else
+        {
+            services.AddScoped<IEmailSender, EmailSender>();
+        }
     }
 
     private static void AddDocumentAI(
         IServiceCollection services,
         IConfiguration configuration,
-        IHostEnvironment hostEnvironment)
+        IHostEnvironment? hostEnvironment)
     {
         var storageOptions = configuration
             .GetSection(FileStorageOptions.SectionName)
             .Get<FileStorageOptions>()
             ?? new FileStorageOptions();
 
+        var contentRoot = hostEnvironment?.ContentRootPath
+            ?? Directory.GetCurrentDirectory();
+
         var storageRoot = Path.IsPathRooted(storageOptions.RootPath)
             ? storageOptions.RootPath
-            : Path.Combine(
-                hostEnvironment.ContentRootPath,
-                storageOptions.RootPath);
+            : Path.Combine(contentRoot, storageOptions.RootPath);
 
         services.AddSingleton<IFileStorageService>(
             new LocalFileStorageService(
                 storageRoot,
                 storageOptions.MaxPdfBytes));
+
         services.AddSingleton<IPdfTextExtractor, PdfPigTextExtractor>();
 
         var ollamaSection = configuration.GetSection(
             OllamaOptions.SectionName);
+
         var ollamaOptions = ollamaSection.Get<OllamaOptions>()
             ?? new OllamaOptions();
+
         var ollamaUri = ValidateLocalOllamaUri(
             ollamaOptions.BaseUrl);
 
@@ -100,14 +146,15 @@ public static class DependencyInjection
                 });
 
         services.AddSingleton<AIProcessingJobService>();
+
         services.AddSingleton<IAIProcessingJobService>(
             provider => provider.GetRequiredService<AIProcessingJobService>());
+
         services.AddHostedService(
             provider => provider.GetRequiredService<AIProcessingJobService>());
     }
 
-    private static Uri ValidateLocalOllamaUri(
-        string baseUrl)
+    private static Uri ValidateLocalOllamaUri(string baseUrl)
     {
         if (!Uri.TryCreate(
                 baseUrl,
@@ -126,133 +173,136 @@ public static class DependencyInjection
         return uri;
     }
 
-    private static void AddPersistence(
-        IServiceCollection services,
-        IConfiguration configuration)
-    {
-        var connectionString =
-            configuration.GetConnectionString(
-                "DefaultConnection")
-            ?? throw new InvalidOperationException(
-                "Không tìm thấy ConnectionStrings:DefaultConnection.");
-
-        services.AddDbContext<ConferenceDbContext>(
-            options =>
-            {
-                options.UseNpgsql(connectionString);
-            });
-    }
-
-    private static void AddSharedServices(
-        IServiceCollection services)
-    {
-        services.AddScoped<
-            IPasswordHasherService,
-            PasswordHasherService>();
-
-        services.AddScoped<
-            IEmailSender,
-            DevelopmentEmailSender>();
-
-        services.AddHttpContextAccessor();
-
-        services.AddScoped<
-            ICurrentUserService,
-            CurrentUserService>();
-
-        services.AddScoped<
-            ITokenService,
-            JwtTokenService>();
-    }
-
     private static void AddJwtAuthentication(
         IServiceCollection services,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        IHostEnvironment? environment)
     {
-        var jwtSection =
-            configuration.GetSection(
-                JwtOptions.SectionName);
+        var secret = ResolveJwtSecret(configuration, environment);
 
-        var jwtOptions =
-            jwtSection.Get<JwtOptions>()
-            ?? throw new InvalidOperationException(
-                "Không tìm thấy cấu hình Jwt.");
+        var issuer = configuration["Jwt:Issuer"] ?? string.Empty;
+        var audience = configuration["Jwt:Audience"] ?? string.Empty;
 
-        ValidateJwtOptions(jwtOptions);
+        services.Configure<JwtOptions>(
+            configuration.GetSection(JwtOptions.SectionName));
+
+        services.PostConfigure<JwtOptions>(options =>
+        {
+            if (string.IsNullOrWhiteSpace(options.SecretKey))
+            {
+                options.SecretKey = secret;
+            }
+
+            if (string.IsNullOrWhiteSpace(options.Issuer))
+            {
+                options.Issuer = issuer;
+            }
+
+            if (string.IsNullOrWhiteSpace(options.Audience))
+            {
+                options.Audience = audience;
+            }
+        });
 
         services
-            .AddOptions<JwtOptions>()
-            .Bind(jwtSection)
-            .ValidateOnStart();
-
-        services
-            .AddAuthentication(
-                JwtBearerDefaults.AuthenticationScheme)
+            .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             .AddJwtBearer(options =>
             {
                 options.TokenValidationParameters =
                     new TokenValidationParameters
                     {
                         ValidateIssuer = true,
-                        ValidIssuer =
-                            jwtOptions.Issuer,
-
                         ValidateAudience = true,
-                        ValidAudience =
-                            jwtOptions.Audience,
-
                         ValidateLifetime = true,
-
                         ValidateIssuerSigningKey = true,
-                        IssuerSigningKey =
-                            new SymmetricSecurityKey(
-                                Encoding.UTF8.GetBytes(
-                                    jwtOptions.SecretKey)),
-
-                        NameClaimType =
-                            System.Security.Claims
-                                .ClaimTypes.Name,
-
-                        RoleClaimType =
-                            System.Security.Claims
-                                .ClaimTypes.Role,
-
-                        ClockSkew = TimeSpan.Zero
+                        ValidIssuer = issuer,
+                        ValidAudience = audience,
+                        IssuerSigningKey = new SymmetricSecurityKey(
+                            Encoding.UTF8.GetBytes(secret)),
+                        ClockSkew = TimeSpan.Zero,
+                        RoleClaimType = ClaimTypes.Role,
+                        NameClaimType = ClaimTypes.NameIdentifier
                     };
             });
 
-        services.AddAuthorization();
+        services.AddAuthorization(options =>
+        {
+            options.AddPolicy(
+                RoleNames.Administrator,
+                policy => policy.RequireRole(RoleNames.Administrator));
+
+            options.AddPolicy(
+                RoleNames.Organizer,
+                policy => policy.RequireRole(RoleNames.Organizer));
+
+            options.AddPolicy(
+                RoleNames.Author,
+                policy => policy.RequireRole(RoleNames.Author));
+
+            options.AddPolicy(
+                RoleNames.Reviewer,
+                policy => policy.RequireRole(RoleNames.Reviewer));
+
+            options.AddPolicy(
+                PermissionKeys.UsersManage,
+                policy => policy.RequireRole(RoleNames.Administrator));
+
+            options.AddPolicy(
+                PermissionKeys.ConferencesManage,
+                policy => policy.RequireRole(
+                    RoleNames.Administrator,
+                    RoleNames.Organizer));
+
+            options.AddPolicy(
+                PermissionKeys.PapersSubmit,
+                policy => policy.RequireRole(RoleNames.Author));
+
+            options.AddPolicy(
+                PermissionKeys.ReviewsSubmit,
+                policy => policy.RequireRole(RoleNames.Reviewer));
+
+            options.AddPolicy(
+                PermissionKeys.DecisionsManage,
+                policy => policy.RequireRole(
+                    RoleNames.Administrator,
+                    RoleNames.Organizer));
+        });
     }
 
-    private static void ValidateJwtOptions(
-        JwtOptions options)
+    private static string ResolveJwtSecret(
+        IConfiguration configuration,
+        IHostEnvironment? environment)
     {
-        if (string.IsNullOrWhiteSpace(
-                options.Issuer))
+        var secret = configuration["Jwt:Secret"];
+
+        if (string.IsNullOrWhiteSpace(secret))
         {
-            throw new InvalidOperationException(
-                "Jwt:Issuer không được để trống.");
+            secret = configuration["Jwt:SecretKey"];
         }
 
-        if (string.IsNullOrWhiteSpace(
-                options.Audience))
+        if (string.IsNullOrWhiteSpace(secret))
         {
-            throw new InvalidOperationException(
-                "Jwt:Audience không được để trống.");
+            secret = Environment.GetEnvironmentVariable("JWT_SECRET");
         }
 
-        if (string.IsNullOrWhiteSpace(
-                options.SecretKey) ||
-            options.SecretKey.Length < 32)
+        if (!string.IsNullOrWhiteSpace(secret))
         {
-            throw new InvalidOperationException(
-                "Jwt:SecretKey phải có ít nhất 32 ký tự.");
+            if (secret.Length < 32)
+            {
+                throw new InvalidOperationException(
+                    "JWT Secret phải có ít nhất 32 ký tự.");
+            }
+
+            return secret;
         }
 
-        if (options.ExpirationMinutes <= 0)
+        if (environment?.IsEnvironment("Test") == true)
         {
-            throw new InvalidOperationException(
-                "Jwt:ExpirationMinutes phải lớn hơn 0.");
+            return "TestOnly-In-Memory-Secret-Key-At-Least-32-Chars!";
         }
+
+        throw new InvalidOperationException(
+            "Cấu hình JWT Secret chưa được thiết lập. " +
+            "Hãy đặt 'Jwt:Secret' trong appsettings hoặc biến môi trường 'JWT_SECRET'.");
     }
 }

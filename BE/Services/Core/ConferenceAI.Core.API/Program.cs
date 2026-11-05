@@ -3,6 +3,7 @@ using ConferenceAI.Core.Application;
 using ConferenceAI.Core.Infrastructure;
 using ConferenceAI.Core.Infrastructure.Persistence;
 using ConferenceAI.Core.Infrastructure.Persistence.Seed;
+using ConferenceAI.Utilities.Security;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -35,7 +36,7 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
-// Đặt sớm để bắt lỗi từ middleware và controller phía sau.
+// Đặt sớm để bắt lỗi từ những middleware và controller phía sau.
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 
 // Integration Test chạy HTTP nội bộ nên không chuyển hướng HTTPS.
@@ -46,13 +47,13 @@ if (!app.Environment.IsEnvironment("Test"))
 
 app.UseCors("Frontend");
 
-// Authentication phải đứng trước Authorization.
 app.UseAuthentication();
+
 app.UseAuthorization();
 
 app.MapControllers();
 
-// Test không tự động migrate hoặc seed database thật.
+// Test không được tự động migrate hoặc seed database thật.
 if (!app.Environment.IsEnvironment("Test"))
 {
     using var scope = app.Services.CreateScope();
@@ -60,7 +61,23 @@ if (!app.Environment.IsEnvironment("Test"))
     var dbContext = scope.ServiceProvider
         .GetRequiredService<ConferenceDbContext>();
 
-    await DatabaseSeeder.SeedAsync(dbContext);
+    var passwordHasher = scope.ServiceProvider
+        .GetRequiredService<IPasswordHasherService>();
+
+    var configuration = scope.ServiceProvider
+        .GetRequiredService<IConfiguration>();
+
+    var loggerFactory = scope.ServiceProvider
+        .GetRequiredService<ILoggerFactory>();
+
+    var seederLogger = loggerFactory
+        .CreateLogger("DatabaseSeeder");
+
+    await DatabaseSeeder.SeedAsync(
+        dbContext,
+        passwordHasher,
+        configuration,
+        seederLogger);
 }
 
 app.Run();
