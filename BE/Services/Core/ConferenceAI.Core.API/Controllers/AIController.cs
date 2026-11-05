@@ -1,0 +1,73 @@
+using ConferenceAI.Core.Application.AIProcessing.Interfaces;
+using ConferenceAI.Core.Application.AIProcessing.Models;
+using ConferenceAI.Core.Application.Common.Interfaces;
+using ConferenceAI.WebAPIBase.Controllers;
+using ConferenceAI.WebAPIBase.Responses;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace ConferenceAI.Core.API.Controllers;
+
+[Authorize]
+[Route("api/ai/jobs")]
+public sealed class AIController : ApiControllerBase
+{
+    private readonly IAIProcessingJobService _jobs;
+    private readonly ICurrentUserService _currentUser;
+
+    public AIController(
+        IAIProcessingJobService jobs,
+        ICurrentUserService currentUser)
+    {
+        _jobs = jobs;
+        _currentUser = currentUser;
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> Create(
+        CreateAIProcessingJobRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(request.DocumentId))
+        {
+            return BadRequest(
+                ApiResponse<object>.Fail(
+                    "DocumentId không được để trống."));
+        }
+
+        var job = await _jobs.EnqueueAsync(
+            request.DocumentId,
+            RequireOwnerId(),
+            cancellationToken);
+
+        return AcceptedAtAction(
+            nameof(Get),
+            new
+            {
+                jobId = job.Id
+            },
+            ApiResponse<AIProcessingJobDto>.Ok(
+                job,
+                "Đã đưa tài liệu vào hàng đợi AI local."));
+    }
+
+    [HttpGet("{jobId:guid}")]
+    public IActionResult Get(Guid jobId)
+    {
+        var job = _jobs.Get(
+            jobId,
+            RequireOwnerId())
+            ?? throw new KeyNotFoundException(
+                "Không tìm thấy AI job.");
+
+        return Success(job);
+    }
+
+    private Guid RequireOwnerId() =>
+        _currentUser.UserId
+        ?? throw new UnauthorizedAccessException(
+            "Không xác định được người dùng hiện tại.");
+}
+
+public sealed record CreateAIProcessingJobRequest(
+    string DocumentId);
