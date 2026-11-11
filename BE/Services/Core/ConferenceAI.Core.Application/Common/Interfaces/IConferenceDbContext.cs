@@ -1,3 +1,5 @@
+using ConferenceAI.Core.Domain.Audit;
+using ConferenceAI.Core.Domain.Conferences;
 using ConferenceAI.Core.Domain.Identity;
 using Microsoft.EntityFrameworkCore;
 
@@ -18,6 +20,14 @@ public interface IConferenceDbContext
     DbSet<EmailVerification> EmailVerifications { get; }
 
     DbSet<ReviewerRequest> ReviewerRequests { get; }
+
+    DbSet<Conference> Conferences { get; }
+
+    DbSet<Topic> Topics { get; }
+
+    DbSet<Deadline> Deadlines { get; }
+
+    DbSet<AuditLog> AuditLogs { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

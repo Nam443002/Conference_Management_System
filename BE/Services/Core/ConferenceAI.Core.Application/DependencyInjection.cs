@@ -1,4 +1,5 @@
 using ConferenceAI.Core.Application.Audit.Services;
+using ConferenceAI.Core.Application.Conferences.Services;
 using ConferenceAI.Core.Application.Identity.Services;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -10,6 +11,7 @@ public static class DependencyInjection
         this IServiceCollection services)
     {
         services.AddScoped<IIdentityService, IdentityService>();
+        services.AddScoped<IConferenceService, ConferenceService>();
         services.AddScoped<IAuditLogService, AuditLogService>();
 
         return services;

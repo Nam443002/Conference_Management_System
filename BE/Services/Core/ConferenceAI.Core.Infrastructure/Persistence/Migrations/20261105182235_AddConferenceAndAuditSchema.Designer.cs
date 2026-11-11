@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace ConferenceAI.Core.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(ConferenceDbContext))]
-    [Migration("20261111142649_AddConferenceReviewCriteria")]
-    partial class AddConferenceReviewCriteria
+    [Migration("20261105182235_AddConferenceAndAuditSchema")]
+    partial class AddConferenceAndAuditSchema
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -36,16 +36,6 @@ namespace ConferenceAI.Core.Infrastructure.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
-                    b.Property<string>("ActorEmail")
-                        .HasMaxLength(255)
-                        .HasColumnType("character varying(255)");
-
-                    b.Property<Guid?>("ActorUserId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid?>("ConferenceId")
-                        .HasColumnType("uuid");
-
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -62,11 +52,14 @@ namespace ConferenceAI.Core.Infrastructure.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<string>("UserEmail")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<Guid?>("UserId")
+                        .HasColumnType("uuid");
+
                     b.HasKey("Id");
-
-                    b.HasIndex("ConferenceId");
-
-                    b.HasIndex("CreatedAt");
 
                     b.ToTable("AuditLogs", (string)null);
                 });
@@ -109,10 +102,6 @@ namespace ConferenceAI.Core.Infrastructure.Persistence.Migrations
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");
 
-                    b.Property<string>("ReviewCriteria")
-                        .HasMaxLength(4000)
-                        .HasColumnType("character varying(4000)");
-
                     b.Property<DateTime>("StartDate")
                         .HasColumnType("timestamp with time zone");
 
@@ -142,7 +131,7 @@ namespace ConferenceAI.Core.Infrastructure.Persistence.Migrations
                     b.ToTable("Conferences", (string)null);
                 });
 
-            modelBuilder.Entity("ConferenceAI.Core.Domain.Conferences.Deadline", b =>
+            modelBuilder.Entity("ConferenceAI.Core.Domain.Conferences.ConferenceDeadline", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -178,9 +167,6 @@ namespace ConferenceAI.Core.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
-                    b.Property<int>("Type")
-                        .HasColumnType("integer");
-
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -189,12 +175,12 @@ namespace ConferenceAI.Core.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ConferenceId", "DueDate");
+                    b.HasIndex("ConferenceId");
 
-                    b.ToTable("Deadlines", (string)null);
+                    b.ToTable("ConferenceDeadlines", (string)null);
                 });
 
-            modelBuilder.Entity("ConferenceAI.Core.Domain.Conferences.Topic", b =>
+            modelBuilder.Entity("ConferenceAI.Core.Domain.Conferences.ConferenceTopic", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -227,9 +213,6 @@ namespace ConferenceAI.Core.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
-                    b.Property<int>("Status")
-                        .HasColumnType("integer");
-
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -241,7 +224,7 @@ namespace ConferenceAI.Core.Infrastructure.Persistence.Migrations
                     b.HasIndex("ConferenceId", "Name")
                         .IsUnique();
 
-                    b.ToTable("Topics", (string)null);
+                    b.ToTable("ConferenceTopics", (string)null);
                 });
 
             modelBuilder.Entity("ConferenceAI.Core.Domain.Identity.EmailVerification", b =>
@@ -495,7 +478,7 @@ namespace ConferenceAI.Core.Infrastructure.Persistence.Migrations
                     b.ToTable("UserRoles", (string)null);
                 });
 
-            modelBuilder.Entity("ConferenceAI.Core.Domain.Conferences.Deadline", b =>
+            modelBuilder.Entity("ConferenceAI.Core.Domain.Conferences.ConferenceDeadline", b =>
                 {
                     b.HasOne("ConferenceAI.Core.Domain.Conferences.Conference", "Conference")
                         .WithMany("Deadlines")
@@ -506,7 +489,7 @@ namespace ConferenceAI.Core.Infrastructure.Persistence.Migrations
                     b.Navigation("Conference");
                 });
 
-            modelBuilder.Entity("ConferenceAI.Core.Domain.Conferences.Topic", b =>
+            modelBuilder.Entity("ConferenceAI.Core.Domain.Conferences.ConferenceTopic", b =>
                 {
                     b.HasOne("ConferenceAI.Core.Domain.Conferences.Conference", "Conference")
                         .WithMany("Topics")
