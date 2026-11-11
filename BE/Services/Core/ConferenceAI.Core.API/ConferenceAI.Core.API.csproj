@@ -18,7 +18,7 @@
   <ItemGroup>
     <ProjectReference Include="..\ConferenceAI.Core.Application\ConferenceAI.Core.Application.csproj" />
     <ProjectReference Include="..\ConferenceAI.Core.Infrastructure\ConferenceAI.Core.Infrastructure.csproj" />
-    <ProjectReference Include="..\..\..\Library\ConferenceAI.WebAPIBase\ConferenceAI.WebAPIBase.csproj" />
+    <ProjectReference Include="..\..\..\..\Library\ConferenceAI.WebAPIBase\ConferenceAI.WebAPIBase.csproj" />
   </ItemGroup>
 
 </Project>

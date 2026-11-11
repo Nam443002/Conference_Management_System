@@ -1,5 +1,6 @@
 using ConferenceAI.ApplicationBase.Exceptions;
 using ConferenceAI.Constants.Authorization;
+using ConferenceAI.Core.Application.Audit.Services;
 using ConferenceAI.Core.Application.Common.Interfaces;
 using ConferenceAI.Core.Application.Identity.DTOs;
 using ConferenceAI.Core.Domain.Identity;
@@ -19,19 +20,22 @@ public sealed class IdentityService : IIdentityService
     private readonly ITokenService _tokenService;
     private readonly ICurrentUserService _currentUserService;
     private readonly IEmailSender _emailSender;
+    private readonly IAuditLogService? _auditLogService;
 
     public IdentityService(
         IConferenceDbContext db,
         IPasswordHasherService passwordHasher,
         ITokenService tokenService,
         ICurrentUserService currentUserService,
-        IEmailSender emailSender)
+        IEmailSender emailSender,
+        IAuditLogService? auditLogService = null)
     {
         _db = db;
         _passwordHasher = passwordHasher;
         _tokenService = tokenService;
         _currentUserService = currentUserService;
         _emailSender = emailSender;
+        _auditLogService = auditLogService;
     }
 
     // ─────────────────────────────────────────────────────────
@@ -457,6 +461,278 @@ public sealed class IdentityService : IIdentityService
 
         user.Unlock();
         await _db.SaveChangesAsync(ct);
+    }
+
+    public async Task<UserProfileDto> GetUserByIdAsync(Guid userId, CancellationToken ct = default)
+    {
+        var user = await _db.Users
+            .Include(u => u.UserRoles)
+                .ThenInclude(ur => ur.Role)
+            .FirstOrDefaultAsync(u => u.Id == userId, ct)
+            ?? throw new UserFriendlyException("Không tìm thấy tài khoản người dùng.", statusCode: 404);
+
+        var roles = user.UserRoles.Select(ur => ur.Role.Name).ToList().AsReadOnly();
+        return MapToUserProfileDto(user, roles);
+    }
+
+    public async Task UpdateUserRolesAsync(Guid userId, UpdateUserRolesRequestDto dto, CancellationToken ct = default)
+    {
+        var currentAdminId = GetCurrentUserId();
+
+        if (dto.Roles is null || dto.Roles.Count == 0)
+        {
+            throw new UserFriendlyException(
+                "Danh sách vai trò không được để trống.",
+                "ROLES_EMPTY",
+                400);
+        }
+
+        var allowedRoles = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            RoleNames.Administrator,
+            RoleNames.Organizer,
+            RoleNames.Author,
+            RoleNames.Reviewer
+        };
+
+        foreach (var roleName in dto.Roles)
+        {
+            if (!allowedRoles.Contains(roleName))
+            {
+                throw new UserFriendlyException(
+                    $"Vai trò '{roleName}' không hợp lệ trong hệ thống.",
+                    "INVALID_ROLE",
+                    400);
+            }
+        }
+
+        if (currentAdminId == userId)
+        {
+            var retainsAdmin = dto.Roles.Any(r => string.Equals(r, RoleNames.Administrator, StringComparison.OrdinalIgnoreCase));
+            if (!retainsAdmin)
+            {
+                throw new UserFriendlyException(
+                    "Quản trị viên không thể tự gỡ quyền Administrator của chính mình.",
+                    "CANNOT_REMOVE_SELF_ADMIN",
+                    400);
+            }
+        }
+
+        var user = await _db.Users
+            .Include(u => u.UserRoles)
+                .ThenInclude(ur => ur.Role)
+            .FirstOrDefaultAsync(u => u.Id == userId, ct)
+            ?? throw new UserFriendlyException("Không tìm thấy tài khoản người dùng.", statusCode: 404);
+
+        var distinctRoleNames = dto.Roles.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var dbRoles = await _db.Roles
+            .Where(r => distinctRoleNames.Contains(r.Name))
+            .ToListAsync(ct);
+
+        if (dbRoles.Count != distinctRoleNames.Count)
+        {
+            throw new UserFriendlyException(
+                "Một số vai trò không tìm thấy trong cơ sở dữ liệu.",
+                "ROLE_NOT_FOUND",
+                400);
+        }
+
+        _db.UserRoles.RemoveRange(user.UserRoles);
+
+        foreach (var role in dbRoles)
+        {
+            user.UserRoles.Add(new UserRole(user.Id, role.Id, currentAdminId));
+        }
+
+        await _db.SaveChangesAsync(ct);
+
+        if (_auditLogService != null)
+        {
+            await _auditLogService.LogAsync(
+                "UpdateUserRoles",
+                "User",
+                user.Id.ToString(),
+                details: $"Cập nhật vai trò người dùng thành: {string.Join(", ", distinctRoleNames)}",
+                ct: ct);
+        }
+    }
+
+    public async Task ChangePasswordAsync(ChangePasswordRequestDto dto, CancellationToken ct = default)
+    {
+        var userId = GetCurrentUserId();
+
+        var user = await _db.Users
+            .FirstOrDefaultAsync(u => u.Id == userId, ct)
+            ?? throw new UserFriendlyException("Không tìm thấy thông tin tài khoản người dùng.", statusCode: 404);
+
+        if (string.IsNullOrWhiteSpace(dto.CurrentPassword) || !_passwordHasher.Verify(dto.CurrentPassword, user.PasswordHash))
+        {
+            throw new UserFriendlyException(
+                "Mật khẩu hiện tại không chính xác.",
+                "INVALID_PASSWORD",
+                400);
+        }
+
+        if (string.IsNullOrWhiteSpace(dto.NewPassword) || dto.NewPassword.Length < 8)
+        {
+            throw new UserFriendlyException(
+                "Mật khẩu mới phải có ít nhất 8 ký tự.",
+                "PASSWORD_TOO_SHORT",
+                400);
+        }
+
+        if (dto.NewPassword != dto.ConfirmNewPassword)
+        {
+            throw new UserFriendlyException(
+                "Mật khẩu xác nhận không khớp.",
+                "PASSWORDS_DO_NOT_MATCH",
+                400);
+        }
+
+        if (dto.NewPassword == dto.CurrentPassword)
+        {
+            throw new UserFriendlyException(
+                "Mật khẩu mới không được trùng với mật khẩu hiện tại.",
+                "PASSWORD_NOT_CHANGED",
+                400);
+        }
+
+        user.ChangePassword(_passwordHasher.Hash(dto.NewPassword));
+        await _db.SaveChangesAsync(ct);
+
+        if (_auditLogService != null)
+        {
+            await _auditLogService.LogAsync(
+                "ChangePassword",
+                "User",
+                user.Id.ToString(),
+                details: "Người dùng đổi mật khẩu thành công.",
+                ct: ct);
+        }
+    }
+
+    public async Task ForgotPasswordAsync(ForgotPasswordRequestDto dto, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(dto.Email))
+            return;
+
+        var normalizedEmail = dto.Email.Trim().ToLowerInvariant();
+
+        var user = await _db.Users
+            .FirstOrDefaultAsync(u => u.Email == normalizedEmail && u.Status == UserStatus.Active, ct);
+
+        // Nếu không tồn tại hoặc không Active thì return êm đẹp (không tiết lộ email)
+        if (user is null)
+            return;
+
+        // Rate limit tối đa 5 lần / 24h
+        var since = DateTime.UtcNow.AddHours(-24);
+        var sentCount = await _db.EmailVerifications
+            .CountAsync(v => v.UserId == user.Id && v.CreatedAt >= since, ct);
+
+        if (sentCount >= MaxVerificationSendPerDay)
+        {
+            throw new UserFriendlyException(
+                "Bạn đã yêu cầu gửi mã xác minh quá nhiều lần. Vui lòng thử lại sau 24 giờ.",
+                "TOO_MANY_VERIFICATION_REQUESTS",
+                429);
+        }
+
+        var code = GenerateVerificationCode();
+        var codeHash = _passwordHasher.Hash(code);
+        var verification = new EmailVerification(
+            user.Id,
+            codeHash,
+            DateTime.UtcNow.AddMinutes(VerificationExpiryMinutes));
+
+        _db.EmailVerifications.Add(verification);
+        await _db.SaveChangesAsync(ct);
+
+        await _emailSender.SendPasswordResetAsync(user.Email, code, ct);
+    }
+
+    public async Task ResetPasswordAsync(ResetPasswordRequestDto dto, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(dto.NewPassword) || dto.NewPassword.Length < 8)
+        {
+            throw new UserFriendlyException(
+                "Mật khẩu mới phải có ít nhất 8 ký tự.",
+                "PASSWORD_TOO_SHORT",
+                400);
+        }
+
+        if (dto.NewPassword != dto.ConfirmNewPassword)
+        {
+            throw new UserFriendlyException(
+                "Mật khẩu xác nhận không khớp.",
+                "PASSWORDS_DO_NOT_MATCH",
+                400);
+        }
+
+        if (string.IsNullOrWhiteSpace(dto.Email))
+        {
+            throw new UserFriendlyException(
+                "Email không được để trống.",
+                "EMAIL_REQUIRED",
+                400);
+        }
+
+        if (string.IsNullOrWhiteSpace(dto.VerificationCode))
+        {
+            throw new UserFriendlyException(
+                "Mã xác minh không được để trống.",
+                "CODE_REQUIRED",
+                400);
+        }
+
+        var normalizedEmail = dto.Email.Trim().ToLowerInvariant();
+        var user = await _db.Users
+            .FirstOrDefaultAsync(u => u.Email == normalizedEmail, ct);
+
+        if (user is null)
+        {
+            throw new UserFriendlyException(
+                "Thông tin xác minh không hợp lệ.",
+                "INVALID_VERIFICATION",
+                400);
+        }
+
+        var verification = await _db.EmailVerifications
+            .Where(v => v.UserId == user.Id)
+            .OrderByDescending(v => v.CreatedAt)
+            .FirstOrDefaultAsync(ct);
+
+        if (verification is null || !verification.IsValid)
+        {
+            throw new UserFriendlyException(
+                "Mã xác minh đã hết hạn hoặc không hợp lệ. Vui lòng yêu cầu lại mã.",
+                "VERIFICATION_EXPIRED",
+                400);
+        }
+
+        if (!_passwordHasher.Verify(dto.VerificationCode, verification.TokenHash))
+        {
+            verification.RecordFailedAttempt();
+            await _db.SaveChangesAsync(ct);
+            throw new UserFriendlyException(
+                "Mã xác minh không chính xác.",
+                "INVALID_CODE",
+                400);
+        }
+
+        verification.MarkAsUsed();
+        user.ChangePassword(_passwordHasher.Hash(dto.NewPassword));
+        await _db.SaveChangesAsync(ct);
+
+        if (_auditLogService != null)
+        {
+            await _auditLogService.LogAsync(
+                "ResetPassword",
+                "User",
+                user.Id.ToString(),
+                details: "Đặt lại mật khẩu thành công qua mã OTP email.",
+                ct: ct);
+        }
     }
 
     // ─────────────────────────────────────────────────────────

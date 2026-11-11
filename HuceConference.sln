@@ -19,17 +19,17 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Services", "Services", "{58
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Core", "Core", "{8CAC52B2-8929-79A7-8731-D9E42E695003}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ConferenceAI.Core.API", "Services\Core\ConferenceAI.Core.API\ConferenceAI.Core.API.csproj", "{F513E020-249F-4DDE-B022-B25C3CD37D91}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ConferenceAI.Core.API", "BE\Services\Core\ConferenceAI.Core.API\ConferenceAI.Core.API.csproj", "{F513E020-249F-4DDE-B022-B25C3CD37D91}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ConferenceAI.Core.Application", "Services\Core\ConferenceAI.Core.Application\ConferenceAI.Core.Application.csproj", "{58D205F1-D4FD-4BEB-961D-C10CFC35C473}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ConferenceAI.Core.Application", "BE\Services\Core\ConferenceAI.Core.Application\ConferenceAI.Core.Application.csproj", "{58D205F1-D4FD-4BEB-961D-C10CFC35C473}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ConferenceAI.Core.Domain", "Services\Core\ConferenceAI.Core.Domain\ConferenceAI.Core.Domain.csproj", "{BF9D1CCD-162C-4F10-9807-72A797F83744}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ConferenceAI.Core.Domain", "BE\Services\Core\ConferenceAI.Core.Domain\ConferenceAI.Core.Domain.csproj", "{BF9D1CCD-162C-4F10-9807-72A797F83744}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ConferenceAI.Core.Infrastructure", "Services\Core\ConferenceAI.Core.Infrastructure\ConferenceAI.Core.Infrastructure.csproj", "{0F68B654-EDA3-483B-A2EC-1057934584DA}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ConferenceAI.Core.Infrastructure", "BE\Services\Core\ConferenceAI.Core.Infrastructure\ConferenceAI.Core.Infrastructure.csproj", "{0F68B654-EDA3-483B-A2EC-1057934584DA}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Shared", "Shared", "{A5EA1F1E-CB03-3F21-7936-AD93D9E269C9}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ConferenceAI.Constants", "Services\Shared\ConferenceAI.Constants\ConferenceAI.Constants.csproj", "{8CA89016-4F74-457D-A4F1-3D03119D1831}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ConferenceAI.Constants", "BE\Services\Shared\ConferenceAI.Constants\ConferenceAI.Constants.csproj", "{8CA89016-4F74-457D-A4F1-3D03119D1831}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Tests", "Tests", "{0AB3BF05-4346-4AA6-1389-037BE0695223}"
 EndProject

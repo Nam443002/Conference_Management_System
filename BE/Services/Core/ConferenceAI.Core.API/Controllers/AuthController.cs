@@ -89,5 +89,44 @@ public class AuthController : ApiControllerBase
         var profile = await _identityService.UpdateProfileAsync(dto, cancellationToken);
         return Success(profile, "Cập nhật hồ sơ thành công.");
     }
+
+    /// <summary>
+    /// Đổi mật khẩu người dùng hiện tại.
+    /// </summary>
+    [Authorize]
+    [HttpPost("change-password")]
+    public async Task<IActionResult> ChangePassword(
+        [FromBody] ChangePasswordRequestDto dto,
+        CancellationToken cancellationToken)
+    {
+        await _identityService.ChangePasswordAsync(dto, cancellationToken);
+        return Success<object?>(null, "Đổi mật khẩu thành công.");
+    }
+
+    /// <summary>
+    /// Yêu cầu gửi mã xác nhận quên mật khẩu qua email.
+    /// </summary>
+    [AllowAnonymous]
+    [HttpPost("forgot-password")]
+    public async Task<IActionResult> ForgotPassword(
+        [FromBody] ForgotPasswordRequestDto dto,
+        CancellationToken cancellationToken)
+    {
+        await _identityService.ForgotPasswordAsync(dto, cancellationToken);
+        return Success<object?>(null, "Nếu email tồn tại trong hệ thống, mã xác nhận đã được gửi.");
+    }
+
+    /// <summary>
+    /// Đặt lại mật khẩu mới bằng mã xác nhận OTP.
+    /// </summary>
+    [AllowAnonymous]
+    [HttpPost("reset-password")]
+    public async Task<IActionResult> ResetPassword(
+        [FromBody] ResetPasswordRequestDto dto,
+        CancellationToken cancellationToken)
+    {
+        await _identityService.ResetPasswordAsync(dto, cancellationToken);
+        return Success<object?>(null, "Đặt lại mật khẩu thành công. Vui lòng đăng nhập bằng mật khẩu mới.");
+    }
 }
 

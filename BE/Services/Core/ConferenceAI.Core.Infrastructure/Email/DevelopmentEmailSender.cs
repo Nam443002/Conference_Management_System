@@ -39,4 +39,31 @@ public sealed class DevelopmentEmailSender : IEmailSender
 
         return Task.CompletedTask;
     }
+
+    public Task SendPasswordResetAsync(
+        string email,
+        string resetCode,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(email))
+        {
+            throw new ArgumentException(
+                "Email không được để trống.",
+                nameof(email));
+        }
+
+        if (string.IsNullOrWhiteSpace(resetCode))
+        {
+            throw new ArgumentException(
+                "Mã khôi phục không được để trống.",
+                nameof(resetCode));
+        }
+
+        _logger.LogInformation(
+            "Development password reset email for {Email}. Reset code: {Code}",
+            email,
+            resetCode);
+
+        return Task.CompletedTask;
+    }
 }

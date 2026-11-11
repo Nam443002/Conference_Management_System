@@ -1,7 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
-    <ProjectReference Include="..\..\..\Library\ConferenceAI.EntitiesBase\ConferenceAI.EntitiesBase.csproj" />
+    <ProjectReference Include="..\..\..\..\Library\ConferenceAI.EntitiesBase\ConferenceAI.EntitiesBase.csproj" />
     <ProjectReference Include="..\..\Shared\ConferenceAI.Constants\ConferenceAI.Constants.csproj" />
   </ItemGroup>
 

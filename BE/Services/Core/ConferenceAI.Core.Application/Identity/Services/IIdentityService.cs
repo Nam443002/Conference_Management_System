@@ -41,10 +41,25 @@ public interface IIdentityService
     // Quản trị: Lấy danh sách tài khoản
     Task<IReadOnlyList<UserProfileDto>> GetAllUsersAsync(CancellationToken ct = default);
 
+    // Quản trị: Lấy thông tin chi tiết một tài khoản
+    Task<UserProfileDto> GetUserByIdAsync(Guid userId, CancellationToken ct = default);
+
     // Quản trị: Khóa tài khoản
     Task LockUserAsync(Guid userId, CancellationToken ct = default);
 
     // Quản trị: Mở khóa tài khoản
     Task UnlockUserAsync(Guid userId, CancellationToken ct = default);
+
+    // Quản trị: Phân quyền vai trò người dùng
+    Task UpdateUserRolesAsync(Guid userId, UpdateUserRolesRequestDto dto, CancellationToken ct = default);
+
+    // Đổi mật khẩu
+    Task ChangePasswordAsync(ChangePasswordRequestDto dto, CancellationToken ct = default);
+
+    // Quên mật khẩu
+    Task ForgotPasswordAsync(ForgotPasswordRequestDto dto, CancellationToken ct = default);
+
+    // Đặt lại mật khẩu qua OTP
+    Task ResetPasswordAsync(ResetPasswordRequestDto dto, CancellationToken ct = default);
 }
 

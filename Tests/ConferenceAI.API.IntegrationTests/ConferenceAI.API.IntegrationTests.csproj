@@ -20,7 +20,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\Services\Core\ConferenceAI.Core.API\ConferenceAI.Core.API.csproj" />
+    <ProjectReference Include="..\..\BE\Services\Core\ConferenceAI.Core.API\ConferenceAI.Core.API.csproj" />
   </ItemGroup>
 
 </Project>
