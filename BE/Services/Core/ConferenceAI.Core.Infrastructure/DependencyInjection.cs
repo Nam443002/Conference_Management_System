@@ -126,8 +126,18 @@ public static class DependencyInjection
                 options => options.TimeoutSeconds > 0,
                 "Ollama:TimeoutSeconds phải lớn hơn 0.")
             .Validate(
+                options => options.NumCtx >= 2048,
+                "Ollama:NumCtx phải từ 2048 trở lên.")
+            .Validate(
                 options => options.MaxChunkCharacters >= 2000,
                 "Ollama:MaxChunkCharacters phải từ 2000 trở lên.")
+            .Validate(
+                options => options.ChunkOverlapCharacters >= 0 &&
+                           options.ChunkOverlapCharacters < options.MaxChunkCharacters / 2,
+                "Ollama:ChunkOverlapCharacters phải >= 0 và nhỏ hơn một nửa MaxChunkCharacters.")
+            .Validate(
+                options => options.MaxChunks > 0,
+                "Ollama:MaxChunks phải lớn hơn 0.")
             .ValidateOnStart();
 
         services

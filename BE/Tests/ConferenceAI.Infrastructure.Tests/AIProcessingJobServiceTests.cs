@@ -56,6 +56,80 @@ public sealed class AIProcessingJobServiceTests
         }
     }
 
+    [Fact]
+    public async Task EnqueueAsync_SameActiveDocument_ReturnsExistingJob()
+    {
+        var ownerId = Guid.NewGuid();
+        var service = new AIProcessingJobService(
+            new FakeFileStorage(ownerId),
+            new FakePdfExtractor(),
+            new FakeAnalyzer(),
+            NullLogger<AIProcessingJobService>.Instance);
+
+        // Chưa gọi StartAsync nên job sẽ ở trạng thái Queued
+        var first = await service.EnqueueAsync(
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            ownerId);
+        var second = await service.EnqueueAsync(
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            ownerId);
+
+        Assert.Equal(first.Id, second.Id);
+        service.Dispose();
+    }
+
+    [Fact]
+    public async Task ProcessAsync_UserFriendlyException_PreservesDetailedMessage()
+    {
+        var ownerId = Guid.NewGuid();
+        var service = new AIProcessingJobService(
+            new FakeFileStorage(ownerId),
+            new FailingPdfExtractor(),
+            new FakeAnalyzer(),
+            NullLogger<AIProcessingJobService>.Instance);
+
+        await service.StartAsync(CancellationToken.None);
+        try
+        {
+            var queued = await service.EnqueueAsync(
+                "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                ownerId);
+
+            AIProcessingJobDto? current = null;
+            for (var attempt = 0; attempt < 100; attempt++)
+            {
+                current = service.Get(queued.Id, ownerId);
+                if (current?.Status == AIProcessingJobStatus.Failed)
+                {
+                    break;
+                }
+
+                await Task.Delay(10);
+            }
+
+            Assert.NotNull(current);
+            Assert.Equal(AIProcessingJobStatus.Failed, current.Status);
+            Assert.Equal("PDF_TEXT_EMPTY", current.ErrorCode);
+            Assert.Equal("PDF scan cần OCR trước khi phân tích.", current.Message);
+        }
+        finally
+        {
+            await service.StopAsync(CancellationToken.None);
+            service.Dispose();
+        }
+    }
+
+    private sealed class FailingPdfExtractor : IPdfTextExtractor
+    {
+        public Task<PdfExtractionResult> ExtractAsync(
+            Stream pdfStream,
+            CancellationToken cancellationToken = default) =>
+            throw new ConferenceAI.ApplicationBase.Exceptions.UserFriendlyException(
+                "PDF scan cần OCR trước khi phân tích.",
+                "PDF_TEXT_EMPTY",
+                422);
+    }
+
     private sealed class FakeFileStorage(Guid ownerId) : IFileStorageService
     {
         private readonly StoredFileDto _file = new(

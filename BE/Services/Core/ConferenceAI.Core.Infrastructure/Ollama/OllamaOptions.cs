@@ -10,5 +10,11 @@ public sealed class OllamaOptions
 
     public int TimeoutSeconds { get; set; } = 180;
 
-    public int MaxChunkCharacters { get; set; } = 12000;
+    public int NumCtx { get; set; } = 8192;
+
+    public int MaxChunkCharacters { get; set; } = 6000;
+
+    public int ChunkOverlapCharacters { get; set; } = 300;
+
+    public int MaxChunks { get; set; } = 15;
 }

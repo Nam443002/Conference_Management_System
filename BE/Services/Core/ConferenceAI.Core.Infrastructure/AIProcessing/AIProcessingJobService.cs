@@ -13,7 +13,11 @@ public sealed class AIProcessingJobService :
     BackgroundService,
     IAIProcessingJobService
 {
+    private static readonly TimeSpan CompletedJobTtl = TimeSpan.FromMinutes(60);
+    private const int MaxStoredJobs = 500;
+
     private readonly ConcurrentDictionary<Guid, AIProcessingJobDto> _jobs = new();
+    private readonly ConcurrentDictionary<string, Guid> _activeDocumentJobs = new();
     private readonly Channel<QueuedJob> _queue = Channel.CreateBounded<QueuedJob>(
         new BoundedChannelOptions(100)
         {
@@ -43,6 +47,8 @@ public sealed class AIProcessingJobService :
         Guid ownerId,
         CancellationToken cancellationToken = default)
     {
+        CleanupExpiredJobs();
+
         if (await _fileStorage.GetAsync(
                 documentId,
                 ownerId,
@@ -50,6 +56,20 @@ public sealed class AIProcessingJobService :
         {
             throw new KeyNotFoundException(
                 "Không tìm thấy tài liệu PDF.");
+        }
+
+        var activeKey = BuildActiveKey(ownerId, documentId);
+        if (_activeDocumentJobs.TryGetValue(activeKey, out var existingJobId) &&
+            _jobs.TryGetValue(existingJobId, out var existingJob) &&
+            existingJob.Status is AIProcessingJobStatus.Queued or AIProcessingJobStatus.Processing)
+        {
+            _logger.LogInformation(
+                "Reusing active AI job {JobId} for document {DocumentId} and owner {OwnerId}.",
+                existingJob.Id,
+                documentId,
+                ownerId);
+
+            return existingJob;
         }
 
         var now = DateTime.UtcNow;
@@ -65,13 +85,26 @@ public sealed class AIProcessingJobService :
             now,
             now);
 
+        if (!_activeDocumentJobs.TryAdd(activeKey, job.Id))
+        {
+            if (_activeDocumentJobs.TryGetValue(activeKey, out var concurrentJobId) &&
+                _jobs.TryGetValue(concurrentJobId, out var concurrentJob))
+            {
+                return concurrentJob;
+            }
+        }
+
         if (!_jobs.TryAdd(job.Id, job) ||
             !_queue.Writer.TryWrite(new QueuedJob(
                 job.Id,
                 documentId,
-                ownerId)))
+                ownerId,
+                activeKey)))
         {
             _jobs.TryRemove(job.Id, out _);
+            _activeDocumentJobs.TryRemove(
+                new KeyValuePair<string, Guid>(activeKey, job.Id));
+
             throw new UserFriendlyException(
                 "Hàng đợi AI đang đầy. Vui lòng thử lại sau.",
                 "AI_QUEUE_FULL",
@@ -154,14 +187,15 @@ public sealed class AIProcessingJobService :
         }
         catch (Exception exception)
         {
-            var errorCode = exception is UserFriendlyException userError
-                ? userError.ErrorCode
-                : "AI_PROCESSING_FAILED";
+            var (errorCode, errorMessage) = exception is UserFriendlyException userError
+                ? (userError.ErrorCode ?? "AI_PROCESSING_FAILED", userError.Message)
+                : ("AI_PROCESSING_FAILED", "Xử lý thất bại do lỗi hệ thống.");
+
             Update(
                 queued.JobId,
                 AIProcessingJobStatus.Failed,
                 100,
-                "Xử lý thất bại",
+                errorMessage,
                 errorCode: errorCode);
 
             _logger.LogError(
@@ -171,7 +205,51 @@ public sealed class AIProcessingJobService :
                 queued.DocumentId,
                 errorCode);
         }
+        finally
+        {
+            _activeDocumentJobs.TryRemove(
+                new KeyValuePair<string, Guid>(queued.ActiveKey, queued.JobId));
+            CleanupExpiredJobs();
+        }
     }
+
+    private void CleanupExpiredJobs()
+    {
+        var cutoff = DateTime.UtcNow - CompletedJobTtl;
+
+        foreach (var pair in _jobs)
+        {
+            if (IsTerminal(pair.Value.Status) &&
+                pair.Value.UpdatedAtUtc < cutoff)
+            {
+                _jobs.TryRemove(pair.Key, out _);
+            }
+        }
+
+        if (_jobs.Count <= MaxStoredJobs)
+        {
+            return;
+        }
+
+        var overflow = _jobs.Count - MaxStoredJobs;
+        var oldestTerminalJobIds = _jobs.Values
+            .Where(job => IsTerminal(job.Status))
+            .OrderBy(job => job.UpdatedAtUtc)
+            .Take(overflow)
+            .Select(job => job.Id)
+            .ToList();
+
+        foreach (var id in oldestTerminalJobIds)
+        {
+            _jobs.TryRemove(id, out _);
+        }
+    }
+
+    private static bool IsTerminal(AIProcessingJobStatus status) =>
+        status is AIProcessingJobStatus.Completed or AIProcessingJobStatus.Failed;
+
+    private static string BuildActiveKey(Guid ownerId, string documentId) =>
+        $"{ownerId:N}:{documentId}";
 
     private void Update(
         Guid jobId,
@@ -199,5 +277,6 @@ public sealed class AIProcessingJobService :
     private sealed record QueuedJob(
         Guid JobId,
         string DocumentId,
-        Guid OwnerId);
+        Guid OwnerId,
+        string ActiveKey);
 }

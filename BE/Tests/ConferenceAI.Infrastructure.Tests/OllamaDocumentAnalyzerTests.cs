@@ -32,7 +32,10 @@ public sealed class OllamaDocumentAnalyzerTests
         Assert.Contains("Phê duyệt", result.Decisions);
         Assert.Single(handler.RequestBodies);
         Assert.Contains(
-            "\"format\":\"json\"",
+            "\"num_ctx\":8192",
+            handler.RequestBodies[0]);
+        Assert.Contains(
+            "\"documentType\"",
             handler.RequestBodies[0]);
         Assert.Contains(
             "\"model\":\"local-test\"",
@@ -50,7 +53,8 @@ public sealed class OllamaDocumentAnalyzerTests
             },
             Options.Create(new OllamaOptions
             {
-                MaxChunkCharacters = 2000
+                MaxChunkCharacters = 2000,
+                ChunkOverlapCharacters = 0
             }),
             NullLogger<OllamaDocumentAnalyzer>.Instance);
 
@@ -58,14 +62,14 @@ public sealed class OllamaDocumentAnalyzerTests
             new string('x', 4500));
 
         Assert.Equal(4, handler.RequestBodies.Count);
-            using var request = JsonDocument.Parse(
-                handler.RequestBodies[^1]);
+        using var request = JsonDocument.Parse(
+            handler.RequestBodies[^1]);
 
-            Assert.Contains(
-                "Hợp nhất các kết quả",
-                request.RootElement
-                    .GetProperty("prompt")
-                    .GetString());
+        Assert.Contains(
+            "Hợp nhất các kết quả",
+            request.RootElement
+                .GetProperty("prompt")
+                .GetString());
     }
 
     private sealed class FakeOllamaHandler : HttpMessageHandler

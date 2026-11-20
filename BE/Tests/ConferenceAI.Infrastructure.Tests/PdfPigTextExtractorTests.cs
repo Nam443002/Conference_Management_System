@@ -46,4 +46,27 @@ public sealed class PdfPigTextExtractorTests
             "Approved decision",
             result.FullText);
     }
+
+    [Fact]
+    public async Task ExtractAsync_ExceedingMaxPages_ThrowsUserFriendlyException()
+    {
+        var builder = new PdfDocumentBuilder();
+        var font = builder.AddStandard14Font(Standard14Font.Helvetica);
+
+        for (var i = 0; i < 3; i++)
+        {
+            var page = builder.AddPage(PageSize.A4);
+            page.AddText($"Page {i + 1}", 12, new PdfPoint(50, 750), font);
+        }
+
+        await using var stream = new MemoryStream(builder.Build());
+        var extractor = new PdfPigTextExtractor(maxPages: 2);
+
+        var exception = await Assert.ThrowsAsync<
+            ConferenceAI.ApplicationBase.Exceptions.UserFriendlyException>(
+            () => extractor.ExtractAsync(stream));
+
+        Assert.Equal("PDF_TOO_MANY_PAGES", exception.ErrorCode);
+        Assert.Equal(422, exception.StatusCode);
+    }
 }

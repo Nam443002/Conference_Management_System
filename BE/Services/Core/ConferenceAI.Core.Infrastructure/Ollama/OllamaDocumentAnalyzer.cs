@@ -15,6 +15,33 @@ public sealed class OllamaDocumentAnalyzer : IDocumentAIAnalyzer
         PropertyNameCaseInsensitive = true
     };
 
+    private static readonly object AnalysisJsonSchema = new
+    {
+        type = "object",
+        properties = new
+        {
+            documentType = new { type = "string" },
+            language = new { type = "string" },
+            summary = new { type = "string" },
+            topics = new { type = "array", items = new { type = "string" } },
+            keyPoints = new { type = "array", items = new { type = "string" } },
+            decisions = new { type = "array", items = new { type = "string" } },
+            actionItems = new { type = "array", items = new { type = "string" } },
+            risks = new { type = "array", items = new { type = "string" } }
+        },
+        required = new[]
+        {
+            "documentType",
+            "language",
+            "summary",
+            "topics",
+            "keyPoints",
+            "decisions",
+            "actionItems",
+            "risks"
+        }
+    };
+
     private readonly HttpClient _httpClient;
     private readonly OllamaOptions _options;
     private readonly ILogger<OllamaDocumentAnalyzer> _logger;
@@ -43,12 +70,22 @@ public sealed class OllamaDocumentAnalyzer : IDocumentAIAnalyzer
 
         var chunks = SplitText(
             documentText,
-            _options.MaxChunkCharacters);
+            _options.MaxChunkCharacters,
+            _options.ChunkOverlapCharacters);
+
+        if (chunks.Count > _options.MaxChunks)
+        {
+            throw new UserFriendlyException(
+                $"Tài liệu quá dài ({chunks.Count} phần, tối đa {_options.MaxChunks} phần). Vui lòng rút gọn trước khi phân tích.",
+                "AI_DOCUMENT_TOO_LONG",
+                422);
+        }
 
         _logger.LogInformation(
-            "Starting local AI analysis with {ChunkCount} chunks using model {Model}.",
+            "Starting local AI analysis with {ChunkCount} chunks using model {Model} (num_ctx={NumCtx}).",
             chunks.Count,
-            _options.Model);
+            _options.Model,
+            _options.NumCtx);
 
         var partialResults = new List<DocumentAnalysisResult>();
         for (var index = 0; index < chunks.Count; index++)
@@ -88,10 +125,11 @@ public sealed class OllamaDocumentAnalyzer : IDocumentAIAnalyzer
                     model = _options.Model,
                     prompt,
                     stream = false,
-                    format = "json",
+                    format = AnalysisJsonSchema,
                     options = new
                     {
-                        temperature = 0
+                        temperature = 0,
+                        num_ctx = _options.NumCtx
                     }
                 },
                 cancellationToken);
@@ -175,11 +213,15 @@ public sealed class OllamaDocumentAnalyzer : IDocumentAIAnalyzer
 
     private static List<string> SplitText(
         string text,
-        int maxCharacters)
+        int maxCharacters,
+        int overlapCharacters)
     {
         maxCharacters = Math.Max(2000, maxCharacters);
+        overlapCharacters = Math.Clamp(overlapCharacters, 0, maxCharacters / 3);
+
         var chunks = new List<string>();
         var start = 0;
+
         while (start < text.Length)
         {
             var length = Math.Min(
@@ -199,11 +241,22 @@ public sealed class OllamaDocumentAnalyzer : IDocumentAIAnalyzer
                 }
             }
 
-            chunks.Add(text[start..end].Trim());
-            start = end;
+            var chunk = text[start..end].Trim();
+            if (chunk.Length > 0)
+            {
+                chunks.Add(chunk);
+            }
+
+            if (end >= text.Length)
+            {
+                break;
+            }
+
+            // Lùi lại một đoạn overlap nhưng luôn đảm bảo start tiến về phía trước.
+            start = Math.Max(start + 1, end - overlapCharacters);
         }
 
-        return chunks.Where(chunk => chunk.Length > 0).ToList();
+        return chunks;
     }
 
     private static string BuildChunkPrompt(
