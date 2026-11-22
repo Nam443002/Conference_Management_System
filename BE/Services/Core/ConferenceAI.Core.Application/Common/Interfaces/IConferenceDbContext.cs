@@ -1,4 +1,7 @@
+using ConferenceAI.Core.Domain.Conferences;
 using ConferenceAI.Core.Domain.Identity;
+using ConferenceAI.Core.Domain.Papers;
+using ConferenceAI.Core.Domain.Reviews;
 using Microsoft.EntityFrameworkCore;
 
 namespace ConferenceAI.Core.Application.Common.Interfaces;
@@ -18,6 +21,31 @@ public interface IConferenceDbContext
     DbSet<EmailVerification> EmailVerifications { get; }
 
     DbSet<ReviewerRequest> ReviewerRequests { get; }
+
+    // Conferences
+    DbSet<Conference> Conferences { get; }
+
+    DbSet<Topic> Topics { get; }
+
+    DbSet<Deadline> Deadlines { get; }
+
+    DbSet<ReviewCriterion> ReviewCriteria { get; }
+
+    // Papers
+    DbSet<Paper> Papers { get; }
+
+    DbSet<PaperAuthor> PaperAuthors { get; }
+
+    DbSet<PaperVersion> PaperVersions { get; }
+
+    // Reviews & Decisions
+    DbSet<ReviewAssignment> ReviewAssignments { get; }
+
+    DbSet<Review> Reviews { get; }
+
+    DbSet<ReviewCriteriaScore> ReviewCriteriaScores { get; }
+
+    DbSet<Decision> Decisions { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

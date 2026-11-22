@@ -1,5 +1,8 @@
 using ConferenceAI.Core.Application.Common.Interfaces;
+using ConferenceAI.Core.Domain.Conferences;
 using ConferenceAI.Core.Domain.Identity;
+using ConferenceAI.Core.Domain.Papers;
+using ConferenceAI.Core.Domain.Reviews;
 using Microsoft.EntityFrameworkCore;
 
 namespace ConferenceAI.Core.Infrastructure.Persistence;
@@ -23,6 +26,31 @@ public class ConferenceDbContext : DbContext, IConferenceDbContext
 
     public DbSet<ReviewerRequest> ReviewerRequests =>
         Set<ReviewerRequest>();
+
+    // Conferences
+    public DbSet<Conference> Conferences => Set<Conference>();
+
+    public DbSet<Topic> Topics => Set<Topic>();
+
+    public DbSet<Deadline> Deadlines => Set<Deadline>();
+
+    public DbSet<ReviewCriterion> ReviewCriteria => Set<ReviewCriterion>();
+
+    // Papers
+    public DbSet<Paper> Papers => Set<Paper>();
+
+    public DbSet<PaperAuthor> PaperAuthors => Set<PaperAuthor>();
+
+    public DbSet<PaperVersion> PaperVersions => Set<PaperVersion>();
+
+    // Reviews & Decisions
+    public DbSet<ReviewAssignment> ReviewAssignments => Set<ReviewAssignment>();
+
+    public DbSet<Review> Reviews => Set<Review>();
+
+    public DbSet<ReviewCriteriaScore> ReviewCriteriaScores => Set<ReviewCriteriaScore>();
+
+    public DbSet<Decision> Decisions => Set<Decision>();
 
     protected override void OnModelCreating(
         ModelBuilder modelBuilder)
