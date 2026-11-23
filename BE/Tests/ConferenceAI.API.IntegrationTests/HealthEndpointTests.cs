@@ -1,44 +1,33 @@
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
 using System.Net;
 
 namespace ConferenceAI.API.IntegrationTests;
 
-public class HealthEndpointTests
+public class HealthEndpointTests : IClassFixture<CustomWebApplicationFactory>
 {
+    private readonly CustomWebApplicationFactory _factory;
+
+    public HealthEndpointTests(CustomWebApplicationFactory factory)
+    {
+        _factory = factory;
+    }
+
     [Fact]
     public async Task HealthEndpoint_ReturnsOk()
     {
-        await using var factory =
-            new WebApplicationFactory<Program>()
-                .WithWebHostBuilder(builder =>
-                {
-                    builder.UseEnvironment("Test");
+        using var client = _factory.CreateClient();
+        var response = await client.GetAsync("/api/health");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
 
-                    builder.UseSetting(
-                        "Jwt:Issuer",
-                        "ConferenceAI.Tests");
+    [Fact]
+    public async Task HealthEndpoint_ReturnsExpectedContent()
+    {
+        using var client = _factory.CreateClient();
+        var response = await client.GetAsync("/api/health");
+        var content = await response.Content.ReadAsStringAsync();
 
-                    builder.UseSetting(
-                        "Jwt:Audience",
-                        "ConferenceAI.Tests.Web");
-
-                    builder.UseSetting(
-                        "Jwt:SecretKey",
-                        "test_secret_key_that_has_more_than_32_characters");
-
-                    builder.UseSetting(
-                        "Jwt:ExpirationMinutes",
-                        "60");
-                });
-
-        using var client = factory.CreateClient();
-
-        var response = await client.GetAsync(
-            "/api/health");
-
-        Assert.Equal(
-            HttpStatusCode.OK,
-            response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("healthy", content);
+        Assert.Contains("ConferenceAI.Core.API", content);
     }
 }

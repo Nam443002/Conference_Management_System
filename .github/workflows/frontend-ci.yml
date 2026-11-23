@@ -4,11 +4,15 @@ on:
   pull_request:
     paths:
       - "FE/**"
+      - ".github/workflows/frontend-ci.yml"
 
   push:
     branches:
       - main
       - develop
+    paths:
+      - "FE/**"
+      - ".github/workflows/frontend-ci.yml"
 
 jobs:
   build:

@@ -114,7 +114,9 @@ CDTH/
 | `.env.example` | Mẫu cấu hình môi trường ở cấp repository; không chứa giá trị bí mật dùng thật. |
 | `.gitignore` | Danh sách file và thư mục Git không theo dõi, như output build hoặc cấu hình local. |
 | `Directory.Build.props` | Cấu hình MSBuild được áp dụng chung cho các project .NET trong repository. |
-| `docker-compose.yml` | Khai báo các service phục vụ chạy local bằng Docker Compose, hiện dùng cho hạ tầng như PostgreSQL. |
+| `docker-compose.yml` | Khai báo các service phục vụ chạy local bằng Docker Compose, bao gồm PostgreSQL 17, Backend Web API và Frontend React SPA. |
+| `BE/Dockerfile` | Dockerfile build và đóng gói Backend ASP.NET Core (.NET 10). |
+| `FE/Dockerfile` | Dockerfile build Vite React và phục vụ qua Nginx Alpine. |
 | `dotnet-tools.json` | Danh sách .NET CLI tools cục bộ của repository, ví dụ Entity Framework CLI. |
 | `HuceConference.sln` | Solution tổng hợp các project .NET để restore, build và test cùng nhau. |
 | `README.md` | Tài liệu công nghệ, thiết lập môi trường, cách chạy, kiểm thử và quy trình làm việc của repository. |
@@ -251,12 +253,45 @@ File này không được commit. File `FE/.env.example` được commit để l
 
 # 6. Chạy hệ thống
 
-## 6.1. Chạy PostgreSQL
+## 6.1. Chạy toàn bộ hệ thống bằng Docker Compose (Full-stack)
 
 Tại thư mục gốc:
 
 ```powershell
-docker compose up -d
+docker compose up --build -d
+docker compose ps
+```
+
+Kết quả khởi chạy 3 container:
+- **Database (PostgreSQL 17)**: `localhost:5433` (trong mạng Docker: `postgres:5432`)
+- **Backend API (.NET 10)**: `http://localhost:5070`
+- **Frontend SPA (React + Nginx)**: `http://localhost:3000`
+
+Xem logs toàn bộ hệ thống:
+
+```powershell
+docker compose logs -f
+```
+
+Xem log riêng của service Backend hoặc Frontend:
+
+```powershell
+docker compose logs backend --tail 50
+docker compose logs frontend --tail 50
+```
+
+Dừng toàn bộ hệ thống:
+
+```powershell
+docker compose down
+```
+
+## 6.2. Chạy riêng PostgreSQL qua Docker (Dành cho Dev local)
+
+Nếu muốn phát triển và debug trực tiếp trên máy host, chỉ cần bật PostgreSQL:
+
+```powershell
+docker compose up -d postgres
 docker compose ps
 ```
 
@@ -271,12 +306,12 @@ docker compose logs postgres --tail 50
 Dừng dịch vụ:
 
 ```powershell
-docker compose down
+docker compose stop postgres
 ```
 
 Không dùng `docker compose down -v` nếu không muốn xóa dữ liệu database local.
 
-## 6.2. Chạy Backend
+## 6.3. Chạy Backend local (khi đã bật PostgreSQL)
 
 Tại thư mục gốc:
 
@@ -310,7 +345,7 @@ http://localhost:5070/openapi/v1.json
 
 Dừng Backend bằng `Ctrl + C` trước khi build lại để tránh khóa file DLL.
 
-## 6.3. Chạy Frontend
+## 6.4. Chạy Frontend local
 
 Mở terminal khác:
 
@@ -396,10 +431,31 @@ cd ..
 
 ## 8.3. Các project test
 
-- `ConferenceAI.Domain.Tests`: kiểm thử quy tắc và hành vi Domain.
+- `ConferenceAI.Domain.Tests`: kiểm thử quy tắc và hành vi Domain (Conference, Paper, Review, User, v.v.).
 - `ConferenceAI.Application.Tests`: kiểm thử Application Service và use case.
-- `ConferenceAI.Infrastructure.Tests`: kiểm thử JWT, email development, lưu file và tích hợp ngoài.
-- `ConferenceAI.API.IntegrationTests`: kiểm thử routing, middleware, DI và HTTP endpoint.
+- `ConferenceAI.Infrastructure.Tests`: kiểm thử JWT, email development, lưu file, Ollama analyzer và tích hợp ngoài.
+- `ConferenceAI.API.IntegrationTests`: kiểm thử routing, middleware, xác thực/phân quyền, DI và HTTP endpoint thông qua `CustomWebApplicationFactory`.
+
+## 8.4. Kiểm thử với CustomWebApplicationFactory
+
+Project `ConferenceAI.API.IntegrationTests` sử dụng `CustomWebApplicationFactory` kế thừa từ `WebApplicationFactory<Program>`, hỗ trợ:
+- Môi trường cô lập (`Test` environment, mock JWT options, tắt HTTPS redirection).
+- Khả năng cấu hình connection string riêng biệt (`WithConnectionString(...)` hoặc biến môi trường `TEST_CONNECTION_STRING`).
+- Tùy chọn database InMemory độc lập (`WithInMemoryDb()` hoặc biến môi trường `USE_IN_MEMORY_DB=true`).
+- Tiện ích sinh `HttpClient` đã gắn Bearer JWT token hợp lệ với các quyền tương ứng: `CreateAuthenticatedClient(new[] { RoleNames.Administrator })`.
+
+## 8.5. Đo độ bao phủ mã nguồn (Code Coverage)
+
+Chạy kiểm thử và thu thập dữ liệu độ bao phủ:
+
+```powershell
+dotnet test .\HuceConference.sln `
+  --configuration Release `
+  --collect:"XPlat Code Coverage" `
+  --results-directory .\TestResults
+```
+
+Báo cáo coverage định dạng Cobertura XML sẽ được lưu trữ tại `TestResults/**/coverage.cobertura.xml` và được workflow GitHub Actions tự động upload thành artifact sau mỗi lần chạy CI.
 
 ---
 

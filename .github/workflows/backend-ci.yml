@@ -31,9 +31,6 @@ jobs:
         with:
           dotnet-version: "10.0.x"
 
-      - name: Restore local tools
-        run: dotnet tool restore
-
       - name: Restore dependencies
         run: dotnet restore HuceConference.sln
 
@@ -43,8 +40,9 @@ jobs:
           --configuration Release
           --no-restore
 
-      - name: Test
+      - name: Test & Collect Coverage
         env:
+          USE_IN_MEMORY_DB: "true"
           Jwt__Issuer: ConferenceAI.Tests
           Jwt__Audience: ConferenceAI.Tests.Web
           Jwt__SecretKey: test_secret_key_that_has_more_than_32_characters
@@ -54,3 +52,13 @@ jobs:
           --configuration Release
           --no-build
           --logger "console;verbosity=normal"
+          --collect:"XPlat Code Coverage"
+          --results-directory ./TestResults
+
+      - name: Upload Test Results and Coverage
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: backend-coverage-report
+          path: BE/TestResults/**
+          retention-days: 14

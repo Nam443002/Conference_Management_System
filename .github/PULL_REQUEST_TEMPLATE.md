@@ -22,8 +22,10 @@ Closes #
 - [ ] Backend build thành công
 - [ ] Unit test thành công
 - [ ] Integration test thành công
+- [ ] Code coverage được duy trì/không bị suy giảm
 - [ ] Frontend lint thành công
 - [ ] Frontend build thành công
+- [ ] Docker build & chạy container thành công (nếu có thay đổi hạ tầng)
 - [ ] Đã kiểm thử thủ công
 
 ## Cách chạy thử

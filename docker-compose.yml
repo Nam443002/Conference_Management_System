@@ -5,9 +5,9 @@ services:
     restart: unless-stopped
 
     environment:
-      POSTGRES_DB: conference_ai
-      POSTGRES_USER: conference_user
-      POSTGRES_PASSWORD: conference_password
+      POSTGRES_DB: ${POSTGRES_DB:-conference_ai}
+      POSTGRES_USER: ${POSTGRES_USER:-conference_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-conference_password}
 
     ports:
       - "5433:5432"
@@ -15,5 +15,67 @@ services:
     volumes:
       - conference_postgres_data:/var/lib/postgresql/data
 
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-conference_user} -d ${POSTGRES_DB:-conference_ai}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./BE
+      dockerfile: Dockerfile
+    container_name: conference-backend
+    restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+    ports:
+      - "5070:8080"
+
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__DefaultConnection: >-
+        Host=postgres;Port=5432;
+        Database=${POSTGRES_DB:-conference_ai};
+        Username=${POSTGRES_USER:-conference_user};
+        Password=${POSTGRES_PASSWORD:-conference_password};
+        SSL Mode=Disable
+      Jwt__Issuer: ${Jwt__Issuer:-ConferenceAI}
+      Jwt__Audience: ${Jwt__Audience:-ConferenceAI.Web}
+      Jwt__SecretKey: ${Jwt__SecretKey:-replace_with_at_least_32_characters}
+      Jwt__ExpirationMinutes: ${Jwt__ExpirationMinutes:-60}
+      Seed__DefaultPassword: ${Seed__DefaultPassword:-change_me_in_env}
+      FileStorage__RootPath: /app/storage/uploads
+      FileStorage__MaxPdfBytes: ${FileStorage__MaxPdfBytes:-26214400}
+      Ollama__BaseUrl: ${Ollama__BaseUrl:-http://host.docker.internal:11434}
+      Ollama__Model: ${Ollama__Model:-qwen2.5:3b}
+      Ollama__TimeoutSeconds: ${Ollama__TimeoutSeconds:-180}
+      Ollama__MaxChunkCharacters: ${Ollama__MaxChunkCharacters:-12000}
+
+    volumes:
+      - backend_uploads:/app/storage/uploads
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./FE
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:5070/api}
+    container_name: conference-frontend
+    restart: unless-stopped
+
+    ports:
+      - "3000:80"
+
+    depends_on:
+      - backend
+
 volumes:
   conference_postgres_data:
+  backend_uploads:
