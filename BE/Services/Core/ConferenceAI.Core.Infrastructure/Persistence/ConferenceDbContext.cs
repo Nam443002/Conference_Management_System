@@ -1,4 +1,5 @@
 using ConferenceAI.Core.Application.Common.Interfaces;
+using ConferenceAI.Core.Domain.Audit;
 using ConferenceAI.Core.Domain.Conferences;
 using ConferenceAI.Core.Domain.Identity;
 using ConferenceAI.Core.Domain.Papers;
@@ -51,6 +52,9 @@ public class ConferenceDbContext : DbContext, IConferenceDbContext
     public DbSet<ReviewCriteriaScore> ReviewCriteriaScores => Set<ReviewCriteriaScore>();
 
     public DbSet<Decision> Decisions => Set<Decision>();
+
+    // Audit
+    public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
     protected override void OnModelCreating(
         ModelBuilder modelBuilder)

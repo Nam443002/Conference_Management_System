@@ -1,3 +1,4 @@
+using ConferenceAI.Core.Domain.Audit;
 using ConferenceAI.Core.Domain.Conferences;
 using ConferenceAI.Core.Domain.Identity;
 using ConferenceAI.Core.Domain.Papers;
@@ -46,6 +47,9 @@ public interface IConferenceDbContext
     DbSet<ReviewCriteriaScore> ReviewCriteriaScores { get; }
 
     DbSet<Decision> Decisions { get; }
+
+    // Audit
+    DbSet<AuditLog> AuditLogs { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

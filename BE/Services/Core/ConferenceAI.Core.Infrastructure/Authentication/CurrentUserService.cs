@@ -35,6 +35,13 @@ public sealed class CurrentUserService : ICurrentUserService
         _httpContextAccessor.HttpContext?.User?.FindFirst(ClaimTypes.Email)?.Value
         ?? _httpContextAccessor.HttpContext?.User?.FindFirst(JwtRegisteredClaimNames.Email)?.Value;
 
+    public IReadOnlyCollection<string> Roles =>
+        _httpContextAccessor.HttpContext?.User?.FindAll(ClaimTypes.Role)
+            .Select(c => c.Value)
+            .ToList()
+            .AsReadOnly()
+        ?? (IReadOnlyCollection<string>)Array.Empty<string>();
+
     public bool IsAuthenticated =>
         _httpContextAccessor
             .HttpContext?

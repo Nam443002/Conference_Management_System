@@ -63,4 +63,3 @@ public class ConferenceConfiguration : IEntityTypeConfiguration<Conference>
         builder.HasQueryFilter(x => !x.IsDeleted);
     }
 }
-

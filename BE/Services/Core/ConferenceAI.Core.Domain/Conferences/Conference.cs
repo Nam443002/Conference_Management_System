@@ -76,6 +76,30 @@ public class Conference : AuditedEntity
     public ICollection<Paper> Papers { get; private set; }
         = new List<Paper>();
 
+    // Overload phục vụ lời gọi từ ConferenceService của nhánh Tuan.
+    public void Update(
+        string title,
+        string acronym,
+        string description,
+        DateTime startDate,
+        DateTime endDate,
+        string? theme,
+        string? location,
+        Guid? updatedByUserId)
+    {
+        Update(
+            title,
+            acronym,
+            description,
+            startDate,
+            endDate,
+            theme,
+            location,
+            null,
+            updatedByUserId);
+    }
+
+    // Giữ chữ ký gốc của main để tương thích với chức năng ReviewCriteria.
     public void Update(
         string title,
         string acronym,
@@ -106,17 +130,26 @@ public class Conference : AuditedEntity
         EndDate = utcEnd;
         Theme = theme?.Trim();
         Location = location?.Trim();
+
         if (reviewCriteria != null)
         {
-            ReviewCriteria = string.IsNullOrWhiteSpace(reviewCriteria) ? null : reviewCriteria.Trim();
+            ReviewCriteria = string.IsNullOrWhiteSpace(reviewCriteria)
+                ? null
+                : reviewCriteria.Trim();
         }
+
         UpdatedAt = DateTime.UtcNow;
         UpdatedBy = updatedByUserId;
     }
 
-    public void UpdateReviewCriteria(string? reviewCriteria, Guid? updatedByUserId = null)
+    public void UpdateReviewCriteria(
+        string? reviewCriteria,
+        Guid? updatedByUserId = null)
     {
-        ReviewCriteria = string.IsNullOrWhiteSpace(reviewCriteria) ? null : reviewCriteria.Trim();
+        ReviewCriteria = string.IsNullOrWhiteSpace(reviewCriteria)
+            ? null
+            : reviewCriteria.Trim();
+
         UpdatedAt = DateTime.UtcNow;
         UpdatedBy = updatedByUserId;
     }
@@ -136,10 +169,30 @@ public class Conference : AuditedEntity
     public void Archive(Guid? updatedByUserId = null) =>
         ChangeStatus(ConferenceStatus.Archived, updatedByUserId);
 
-    public void ChangeStatus(ConferenceStatus newStatus, Guid? updatedByUserId = null)
+    public void ChangeStatus(
+        ConferenceStatus newStatus,
+        Guid? updatedByUserId = null)
     {
         if (Status == newStatus)
             return;
+
+        var isValidTransition = (Status, newStatus) switch
+        {
+            (ConferenceStatus.Draft, ConferenceStatus.OpenForSubmission) => true,
+            (ConferenceStatus.OpenForSubmission, ConferenceStatus.SubmissionClosed) => true,
+            (ConferenceStatus.SubmissionClosed, ConferenceStatus.UnderReview) => true,
+            (ConferenceStatus.UnderReview, ConferenceStatus.Completed) => true,
+            (ConferenceStatus.Completed, ConferenceStatus.Archived) => true,
+            _ => false
+        };
+
+        if (!isValidTransition)
+        {
+            throw new InvalidOperationException(
+                $"Chuyển trạng thái hội thảo không hợp lệ. Không thể chuyển từ {Status} sang {newStatus}. " +
+                "Quy trình chuyển đổi trạng thái phải tuân thủ tuần tự: " +
+                "Draft -> OpenForSubmission -> SubmissionClosed -> UnderReview -> Completed -> Archived.");
+        }
 
         Status = newStatus;
         UpdatedAt = DateTime.UtcNow;
@@ -156,4 +209,3 @@ public class Conference : AuditedEntity
         };
     }
 }
-
