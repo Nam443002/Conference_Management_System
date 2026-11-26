@@ -6,4 +6,9 @@ public interface IEmailSender
         string email,
         string verificationToken,
         CancellationToken cancellationToken);
+
+    Task SendPasswordResetAsync(
+        string email,
+        string resetCode,
+        CancellationToken cancellationToken = default);
 }

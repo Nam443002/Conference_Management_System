@@ -11,7 +11,8 @@ public class EmailVerification : BaseEntity
     public EmailVerification(
         Guid userId,
         string tokenHash,
-        DateTime expiresAt)
+        DateTime expiresAt,
+        EmailVerificationPurpose purpose = EmailVerificationPurpose.EmailVerification)
     {
         if (string.IsNullOrWhiteSpace(tokenHash))
         {
@@ -28,6 +29,7 @@ public class EmailVerification : BaseEntity
         UserId = userId;
         TokenHash = tokenHash;
         ExpiresAt = expiresAt;
+        Purpose = purpose;
         CreatedAt = DateTime.UtcNow;
     }
 
@@ -40,6 +42,9 @@ public class EmailVerification : BaseEntity
     public DateTime CreatedAt { get; private set; }
 
     public DateTime ExpiresAt { get; private set; }
+
+    public EmailVerificationPurpose Purpose { get; private set; }
+        = EmailVerificationPurpose.EmailVerification;
 
     public DateTime? UsedAt { get; private set; }
 

@@ -38,6 +38,21 @@ public interface IIdentityService
     // UC-12: Từ chối yêu cầu
     Task RejectReviewerRequestAsync(Guid requestId, RejectReviewerRequestDto dto, CancellationToken ct = default);
 
+    // Tài khoản: Đổi mật khẩu
+    Task ChangePasswordAsync(ChangePasswordRequestDto dto, CancellationToken ct = default);
+
+    // Tài khoản: Yêu cầu đặt lại mật khẩu
+    Task ForgotPasswordAsync(ForgotPasswordRequestDto dto, CancellationToken ct = default);
+
+    // Tài khoản: Đặt lại mật khẩu bằng mã OTP
+    Task ResetPasswordAsync(ResetPasswordRequestDto dto, CancellationToken ct = default);
+
+    // Quản trị: Lấy thông tin một tài khoản
+    Task<UserProfileDto> GetUserByIdAsync(Guid userId, CancellationToken ct = default);
+
+    // Quản trị: Cập nhật vai trò tài khoản
+    Task UpdateUserRolesAsync(Guid userId, UpdateUserRolesRequestDto dto, CancellationToken ct = default);
+
     // Quản trị: Lấy danh sách tài khoản
     Task<IReadOnlyList<UserProfileDto>> GetAllUsersAsync(CancellationToken ct = default);
 

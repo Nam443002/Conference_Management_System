@@ -24,6 +24,10 @@ public class EmailVerificationConfiguration :
         builder.Property(x => x.ExpiresAt)
             .IsRequired();
 
+        builder.Property(x => x.Purpose)
+            .HasDefaultValue(EmailVerificationPurpose.EmailVerification)
+            .IsRequired();
+
         builder.HasOne(x => x.User)
             .WithMany()
             .HasForeignKey(x => x.UserId)

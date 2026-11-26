@@ -1,4 +1,5 @@
 using ConferenceAI.Constants.Authorization;
+using ConferenceAI.Core.Application.Identity.DTOs;
 using ConferenceAI.Core.Application.Identity.Services;
 using ConferenceAI.WebAPIBase.Controllers;
 using Microsoft.AspNetCore.Authorization;
@@ -47,6 +48,33 @@ public class UsersController : ApiControllerBase
     {
         await _identityService.UnlockUserAsync(id, cancellationToken);
         return Success<object?>(null, "Tài khoản đã được mở khóa thành công.");
+    }
+
+    /// <summary>
+    /// Quản trị: Lấy thông tin chi tiết một tài khoản.
+    /// </summary>
+    [Authorize(Roles = RoleNames.Administrator)]
+    [HttpGet("{id:guid}")]
+    public async Task<IActionResult> GetUserById(
+        Guid id,
+        CancellationToken cancellationToken)
+    {
+        var user = await _identityService.GetUserByIdAsync(id, cancellationToken);
+        return Success(user);
+    }
+
+    /// <summary>
+    /// Quản trị: Cập nhật vai trò của tài khoản.
+    /// </summary>
+    [Authorize(Roles = RoleNames.Administrator)]
+    [HttpPut("{id:guid}/roles")]
+    public async Task<IActionResult> UpdateUserRoles(
+        Guid id,
+        [FromBody] UpdateUserRolesRequestDto dto,
+        CancellationToken cancellationToken)
+    {
+        await _identityService.UpdateUserRolesAsync(id, dto, cancellationToken);
+        return Success<object?>(null, "Cập nhật vai trò người dùng thành công.");
     }
 }
 

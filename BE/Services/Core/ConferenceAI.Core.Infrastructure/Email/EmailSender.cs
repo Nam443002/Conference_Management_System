@@ -61,6 +61,64 @@ public sealed class EmailSender : IEmailSender
         }
     }
 
+    public async Task SendPasswordResetAsync(
+        string email,
+        string resetCode,
+        CancellationToken cancellationToken = default)
+    {
+        var smtpHost = _configuration["Smtp:Host"];
+
+        if (!string.IsNullOrWhiteSpace(smtpHost))
+        {
+            var port = int.TryParse(_configuration["Smtp:Port"], out var p)
+                ? p
+                : 587;
+            var username = _configuration["Smtp:Username"] ?? string.Empty;
+            var password = _configuration["Smtp:Password"] ?? string.Empty;
+            var fromEmail = _configuration["Smtp:From"]
+                ?? "noreply@conference.ai";
+
+            var subject = "Yêu cầu đặt lại mật khẩu ConferenceAI";
+            var body =
+                $"Mã xác nhận đặt lại mật khẩu của bạn là: {resetCode}\r\n\r\n" +
+                "Mã này có hiệu lực trong 15 phút. Tuyệt đối không chia sẻ mã này cho bất kỳ ai.";
+
+            using var client = new SmtpClient(smtpHost, port)
+            {
+                EnableSsl = true,
+                Credentials = new NetworkCredential(username, password)
+            };
+
+            using var message = new MailMessage(
+                from: fromEmail,
+                to: email,
+                subject: subject,
+                body: body);
+
+            await client.SendMailAsync(message, cancellationToken);
+
+            _logger.LogInformation(
+                "Password reset email sent to {Email}.",
+                email);
+
+            return;
+        }
+
+        if (_environment.IsDevelopment())
+        {
+            _logger.LogInformation(
+                "[DEV] Password reset code for {Email}: {Code}",
+                email,
+                resetCode);
+        }
+        else
+        {
+            _logger.LogWarning(
+                "SMTP chưa được cấu hình. Email đặt lại mật khẩu không thể gửi tới {Email}.",
+                email);
+        }
+    }
+
     private async Task SendViaSmtpAsync(
         string toEmail,
         string verificationToken,
