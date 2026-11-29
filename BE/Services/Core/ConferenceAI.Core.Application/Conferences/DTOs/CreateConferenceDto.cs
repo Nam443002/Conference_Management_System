@@ -9,4 +9,5 @@ public class CreateConferenceDto
     public DateTime StartDate { get; init; }
     public DateTime EndDate { get; init; }
     public string? Location { get; init; }
+    public string? ReviewCriteria { get; init; }
 }

@@ -33,6 +33,15 @@ public interface IConferenceService
         ConferenceStatus newStatus,
         CancellationToken ct = default);
 
+    Task<ConferenceDto> UpdateReviewCriteriaAsync(
+        Guid id,
+        UpdateReviewCriteriaRequestDto dto,
+        CancellationToken ct = default);
+
+    Task<ConferenceDto> ReopenSubmissionAsync(
+        Guid id,
+        CancellationToken ct = default);
+
     // ── Topics ──
     Task<IReadOnlyList<TopicDto>> GetTopicsAsync(
         Guid conferenceId,
@@ -50,6 +59,22 @@ public interface IConferenceService
         CancellationToken ct = default);
 
     Task DeleteTopicAsync(
+        Guid conferenceId,
+        Guid topicId,
+        CancellationToken ct = default);
+
+    Task<TopicDto> ChangeTopicStatusAsync(
+        Guid conferenceId,
+        Guid topicId,
+        TopicStatus newStatus,
+        CancellationToken ct = default);
+
+    Task<TopicDto> ActivateTopicAsync(
+        Guid conferenceId,
+        Guid topicId,
+        CancellationToken ct = default);
+
+    Task<TopicDto> DeactivateTopicAsync(
         Guid conferenceId,
         Guid topicId,
         CancellationToken ct = default);
@@ -73,5 +98,8 @@ public interface IConferenceService
     Task DeleteDeadlineAsync(
         Guid conferenceId,
         Guid deadlineId,
+        CancellationToken ct = default);
+
+    Task<DashboardSummaryDto> GetDashboardSummaryAsync(
         CancellationToken ct = default);
 }

@@ -25,3 +25,8 @@ public class UpdateTopicDto
     public string? Description { get; init; }
     public TopicStatus? Status { get; init; }
 }
+
+public class ChangeTopicStatusDto
+{
+    public TopicStatus Status { get; init; }
+}

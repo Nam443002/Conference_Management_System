@@ -131,4 +131,3 @@ public class AuthController : ApiControllerBase
         return Success<object?>(null, "Đặt lại mật khẩu thành công.");
     }
 }
-

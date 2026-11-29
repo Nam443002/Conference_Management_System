@@ -2,10 +2,12 @@ using ConferenceAI.ApplicationBase.Exceptions;
 using ConferenceAI.Constants.AuditLog;
 using ConferenceAI.Constants.Authorization;
 using ConferenceAI.Constants.Conferences;
+using ConferenceAI.Core.Application.Audit.DTOs;
 using ConferenceAI.Core.Application.Audit.Services;
 using ConferenceAI.Core.Application.Common.Interfaces;
 using ConferenceAI.Core.Application.Conferences.DTOs;
 using ConferenceAI.Core.Domain.Conferences;
+using ConferenceAI.Core.Domain.Identity;
 using Microsoft.EntityFrameworkCore;
 
 namespace ConferenceAI.Core.Application.Conferences.Services;
@@ -116,7 +118,8 @@ public sealed class ConferenceService : IConferenceService
             utcEnd,
             currentUserId,
             dto.Theme,
-            dto.Location);
+            dto.Location,
+            dto.ReviewCriteria);
 
         _db.Conferences.Add(conference);
         await _db.SaveChangesAsync(ct);
@@ -184,6 +187,7 @@ public sealed class ConferenceService : IConferenceService
             utcEnd,
             dto.Theme,
             dto.Location,
+            dto.ReviewCriteria,
             currentUserId);
 
         await _db.SaveChangesAsync(ct);
@@ -256,6 +260,68 @@ public sealed class ConferenceService : IConferenceService
             id.ToString(),
             id,
             $"Chuyển trạng thái hội thảo sang {newStatus}",
+            ct);
+
+        return MapToConferenceDto(conference);
+    }
+
+    public async Task<ConferenceDto> UpdateReviewCriteriaAsync(
+        Guid id,
+        UpdateReviewCriteriaRequestDto dto,
+        CancellationToken ct = default)
+    {
+        var conference = await _db.Conferences
+            .Include(c => c.Topics)
+            .Include(c => c.Deadlines)
+            .FirstOrDefaultAsync(c => c.Id == id, ct)
+            ?? throw new UserFriendlyException("Không tìm thấy hội thảo.", statusCode: 404);
+
+        EnsureCanManageConference(conference);
+
+        var currentUserId = GetCurrentUserId();
+        conference.UpdateReviewCriteria(dto.ReviewCriteria, currentUserId);
+        await _db.SaveChangesAsync(ct);
+
+        await _auditLogService.LogAsync(
+            AuditAction.Update,
+            "Conference",
+            conference.Id.ToString(),
+            conference.Id,
+            $"Cập nhật tiêu chí phản biện cho hội thảo {conference.Acronym}",
+            ct);
+
+        return MapToConferenceDto(conference);
+    }
+
+    public async Task<ConferenceDto> ReopenSubmissionAsync(
+        Guid id,
+        CancellationToken ct = default)
+    {
+        var conference = await _db.Conferences
+            .Include(c => c.Topics)
+            .Include(c => c.Deadlines)
+            .FirstOrDefaultAsync(c => c.Id == id, ct)
+            ?? throw new UserFriendlyException("Không tìm thấy hội thảo.", statusCode: 404);
+
+        EnsureCanManageConference(conference);
+
+        if (conference.Status != ConferenceStatus.SubmissionClosed)
+        {
+            throw new UserFriendlyException(
+                $"Chỉ có thể mở lại nhận bài khi hội thảo đang ở trạng thái 'SubmissionClosed'. Trạng thái hiện tại: {conference.Status}.",
+                "INVALID_STATUS_TRANSITION",
+                400);
+        }
+
+        conference.ReopenSubmission(GetCurrentUserId());
+        await _db.SaveChangesAsync(ct);
+
+        await _auditLogService.LogAsync(
+            AuditAction.StatusChange,
+            "Conference",
+            id.ToString(),
+            id,
+            "Mở lại nhận bài cho hội thảo",
             ct);
 
         return MapToConferenceDto(conference);
@@ -393,6 +459,53 @@ public sealed class ConferenceService : IConferenceService
             ct);
     }
 
+    public async Task<TopicDto> ChangeTopicStatusAsync(
+        Guid conferenceId,
+        Guid topicId,
+        TopicStatus newStatus,
+        CancellationToken ct = default)
+    {
+        var conference = await _db.Conferences
+            .FirstOrDefaultAsync(c => c.Id == conferenceId, ct)
+            ?? throw new UserFriendlyException("Không tìm thấy hội thảo.", statusCode: 404);
+
+        EnsureCanManageConference(conference);
+
+        var topic = await _db.Topics
+            .FirstOrDefaultAsync(t => t.Id == topicId && t.ConferenceId == conferenceId, ct)
+            ?? throw new UserFriendlyException("Không tìm thấy chủ đề.", statusCode: 404);
+
+        var currentUserId = GetCurrentUserId();
+        if (newStatus == TopicStatus.Active)
+            topic.Activate(currentUserId);
+        else
+            topic.Deactivate(currentUserId);
+
+        await _db.SaveChangesAsync(ct);
+
+        await _auditLogService.LogAsync(
+            AuditAction.StatusChange,
+            "Topic",
+            topic.Id.ToString(),
+            conferenceId,
+            $"Chuyển trạng thái chủ đề '{topic.Name}' sang {newStatus}",
+            ct);
+
+        return MapToTopicDto(topic);
+    }
+
+    public Task<TopicDto> ActivateTopicAsync(
+        Guid conferenceId,
+        Guid topicId,
+        CancellationToken ct = default) =>
+        ChangeTopicStatusAsync(conferenceId, topicId, TopicStatus.Active, ct);
+
+    public Task<TopicDto> DeactivateTopicAsync(
+        Guid conferenceId,
+        Guid topicId,
+        CancellationToken ct = default) =>
+        ChangeTopicStatusAsync(conferenceId, topicId, TopicStatus.Inactive, ct);
+
     // ─────────────────────────────────────────────────────────
     // Deadlines
     // ─────────────────────────────────────────────────────────
@@ -507,6 +620,64 @@ public sealed class ConferenceService : IConferenceService
             ct);
     }
 
+    public async Task<DashboardSummaryDto> GetDashboardSummaryAsync(
+        CancellationToken ct = default)
+    {
+        var totalUsers = await _db.Users.CountAsync(ct);
+        var totalAuthors = await _db.UserRoles
+            .Where(ur => ur.Role.Name == RoleNames.Author)
+            .Select(ur => ur.UserId)
+            .Distinct()
+            .CountAsync(ct);
+        var totalReviewers = await _db.UserRoles
+            .Where(ur => ur.Role.Name == RoleNames.Reviewer)
+            .Select(ur => ur.UserId)
+            .Distinct()
+            .CountAsync(ct);
+        var pendingReviewerRequests = await _db.ReviewerRequests
+            .CountAsync(r => r.Status == ReviewerRequestStatus.Pending, ct);
+
+        var totalConferences = await _db.Conferences.CountAsync(ct);
+        var openConferences = await _db.Conferences
+            .CountAsync(c => c.Status == ConferenceStatus.OpenForSubmission, ct);
+        var underReviewConferences = await _db.Conferences
+            .CountAsync(c => c.Status == ConferenceStatus.UnderReview, ct);
+        var completedConferences = await _db.Conferences
+            .CountAsync(c => c.Status == ConferenceStatus.Completed, ct);
+        var totalTopics = await _db.Topics.CountAsync(ct);
+
+        var recentAuditLogs = await _db.AuditLogs
+            .OrderByDescending(a => a.CreatedAt)
+            .Take(10)
+            .Select(a => new AuditLogDto
+            {
+                Id = a.Id,
+                ActorUserId = a.ActorUserId,
+                ActorEmail = a.ActorEmail,
+                Action = a.Action,
+                EntityName = a.EntityName,
+                EntityId = a.EntityId,
+                ConferenceId = a.ConferenceId,
+                Details = a.Details,
+                CreatedAt = a.CreatedAt
+            })
+            .ToListAsync(ct);
+
+        return new DashboardSummaryDto
+        {
+            TotalUsers = totalUsers,
+            TotalAuthors = totalAuthors,
+            TotalReviewers = totalReviewers,
+            PendingReviewerRequests = pendingReviewerRequests,
+            TotalConferences = totalConferences,
+            OpenConferences = openConferences,
+            UnderReviewConferences = underReviewConferences,
+            CompletedConferences = completedConferences,
+            TotalTopics = totalTopics,
+            RecentAuditLogs = recentAuditLogs
+        };
+    }
+
     // ─────────────────────────────────────────────────────────
     // Private Helpers
     // ─────────────────────────────────────────────────────────
@@ -544,6 +715,7 @@ public sealed class ConferenceService : IConferenceService
             StartDate = conference.StartDate,
             EndDate = conference.EndDate,
             Location = conference.Location,
+            ReviewCriteria = conference.ReviewCriteria,
             Status = conference.Status,
             CreatedBy = conference.CreatedBy,
             CreatedAt = conference.CreatedAt,
