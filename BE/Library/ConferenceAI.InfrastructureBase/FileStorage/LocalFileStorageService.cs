@@ -131,26 +131,37 @@ public sealed partial class LocalFileStorageService : IFileStorageService
     {
         ValidateFileId(fileId);
         var metadataPath = GetMetadataPath(fileId);
-        if (!File.Exists(metadataPath))
+
+        try
+        {
+            await using var input = OpenSharedReadStream(
+                metadataPath,
+                bufferSize: 4096);
+
+            StoredFileDto? metadata;
+            try
+            {
+                metadata = await JsonSerializer.DeserializeAsync<StoredFileDto>(
+                    input,
+                    cancellationToken: cancellationToken);
+            }
+            catch (JsonException)
+            {
+                return null;
+            }
+
+            return metadata?.OwnerId == ownerId && File.Exists(GetPdfPath(fileId))
+                ? metadata
+                : null;
+        }
+        catch (FileNotFoundException)
         {
             return null;
         }
-
-        await using var input = new FileStream(
-            metadataPath,
-            FileMode.Open,
-            FileAccess.Read,
-            FileShare.Read,
-            bufferSize: 4096,
-            FileOptions.Asynchronous | FileOptions.SequentialScan);
-
-        var metadata = await JsonSerializer.DeserializeAsync<StoredFileDto>(
-            input,
-            cancellationToken: cancellationToken);
-
-        return metadata?.OwnerId == ownerId && File.Exists(GetPdfPath(fileId))
-            ? metadata
-            : null;
+        catch (DirectoryNotFoundException)
+        {
+            return null;
+        }
     }
 
     public async Task<Stream> OpenReadAsync(
@@ -169,13 +180,22 @@ public sealed partial class LocalFileStorageService : IFileStorageService
                 "Không tìm thấy tài liệu PDF.");
         }
 
-        return new FileStream(
-            GetPdfPath(fileId),
-            FileMode.Open,
-            FileAccess.Read,
-            FileShare.Read,
-            bufferSize: 81920,
-            FileOptions.Asynchronous | FileOptions.SequentialScan);
+        try
+        {
+            return OpenSharedReadStream(
+                GetPdfPath(fileId),
+                bufferSize: 81920);
+        }
+        catch (FileNotFoundException)
+        {
+            throw new KeyNotFoundException(
+                "Không tìm thấy tài liệu PDF.");
+        }
+        catch (DirectoryNotFoundException)
+        {
+            throw new KeyNotFoundException(
+                "Không tìm thấy tài liệu PDF.");
+        }
     }
 
     public async Task DeleteAsync(
@@ -194,8 +214,8 @@ public sealed partial class LocalFileStorageService : IFileStorageService
                 "Không tìm thấy tài liệu PDF.");
         }
 
-        File.Delete(GetPdfPath(fileId));
-        File.Delete(GetMetadataPath(fileId));
+        TryDelete(GetMetadataPath(fileId));
+        TryDelete(GetPdfPath(fileId));
     }
 
     private static async Task<long> CopyWithLimitAsync(
@@ -238,25 +258,32 @@ public sealed partial class LocalFileStorageService : IFileStorageService
         CancellationToken cancellationToken)
     {
         var signature = new byte[5];
-        await using var input = new FileStream(
+        await using var input = OpenSharedReadStream(
             path,
-            FileMode.Open,
-            FileAccess.Read,
-            FileShare.Read,
-            bufferSize: 5,
-            FileOptions.Asynchronous | FileOptions.SequentialScan);
+            bufferSize: 5);
 
         var read = await input.ReadAsync(
             signature,
             cancellationToken);
         if (read != signature.Length ||
-            !signature.SequenceEqual("%PDF-"u8.ToArray()))
+            !signature.AsSpan(0, read).SequenceEqual("%PDF-"u8))
         {
             throw new UserFriendlyException(
                 "Nội dung file không phải PDF hợp lệ.",
                 "PDF_SIGNATURE_INVALID");
         }
     }
+
+    private static FileStream OpenSharedReadStream(
+        string path,
+        int bufferSize) =>
+        new(
+            path,
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.Read | FileShare.Delete,
+            bufferSize: bufferSize,
+            FileOptions.Asynchronous | FileOptions.SequentialScan);
 
     private static async Task WriteMetadataAsync(
         string metadataPath,

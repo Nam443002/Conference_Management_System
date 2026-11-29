@@ -103,13 +103,120 @@ public sealed class OllamaDocumentAnalyzer : IDocumentAIAnalyzer
             return partialResults[0];
         }
 
-        var aggregateInput = JsonSerializer.Serialize(
+        return await AggregateResultsAsync(
             partialResults,
-            JsonOptions);
-
-        return await GenerateAsync(
-            BuildAggregatePrompt(aggregateInput),
             cancellationToken);
+    }
+
+    private async Task<DocumentAnalysisResult> AggregateResultsAsync(
+        IReadOnlyList<DocumentAnalysisResult> partialResults,
+        CancellationToken cancellationToken)
+    {
+        var current = partialResults;
+        var maxAggregateCharacters = Math.Max(2000, _options.MaxChunkCharacters);
+
+        while (current.Count > 1)
+        {
+            var batches = PartitionResults(current, maxAggregateCharacters);
+            var nextRound = new List<DocumentAnalysisResult>(batches.Count);
+
+            foreach (var batch in batches)
+            {
+                if (batch.Count == 1)
+                {
+                    nextRound.Add(batch[0]);
+                    continue;
+                }
+
+                var aggregateInput = SerializeAggregateBatch(
+                    batch,
+                    maxAggregateCharacters);
+
+                nextRound.Add(await GenerateAsync(
+                    BuildAggregatePrompt(aggregateInput),
+                    cancellationToken));
+            }
+
+            current = nextRound;
+        }
+
+        return current[0];
+    }
+
+    private static List<List<DocumentAnalysisResult>> PartitionResults(
+        IReadOnlyList<DocumentAnalysisResult> items,
+        int maxCharacters)
+    {
+        var batches = new List<List<DocumentAnalysisResult>>();
+        var currentBatch = new List<DocumentAnalysisResult>();
+
+        foreach (var item in items)
+        {
+            if (currentBatch.Count == 0)
+            {
+                currentBatch.Add(item);
+                continue;
+            }
+
+            currentBatch.Add(item);
+
+            // Luôn ghép tối thiểu 2 phần tử khi có thể để bảo đảm kích thước giảm dần qua từng vòng.
+            if (currentBatch.Count == 2)
+            {
+                var pairLength = JsonSerializer.Serialize(currentBatch, JsonOptions).Length;
+                if (pairLength >= maxCharacters)
+                {
+                    batches.Add(currentBatch);
+                    currentBatch = [];
+                }
+
+                continue;
+            }
+
+            var candidateLength = JsonSerializer.Serialize(currentBatch, JsonOptions).Length;
+            if (candidateLength > maxCharacters)
+            {
+                currentBatch.RemoveAt(currentBatch.Count - 1);
+                batches.Add(currentBatch);
+                currentBatch = [item];
+            }
+        }
+
+        if (currentBatch.Count > 0)
+        {
+            batches.Add(currentBatch);
+        }
+
+        return batches;
+    }
+
+    private static string SerializeAggregateBatch(
+        IReadOnlyList<DocumentAnalysisResult> batch,
+        int maxCharacters)
+    {
+        var serialized = JsonSerializer.Serialize(batch, JsonOptions);
+        if (serialized.Length <= maxCharacters)
+        {
+            return serialized;
+        }
+
+        var perItemBudget = Math.Max(250, (maxCharacters - 128) / batch.Count);
+        var summaryMaxLength = Math.Max(120, perItemBudget / 2);
+        var maxListItems = Math.Max(2, perItemBudget / 120);
+
+        var compacted = batch
+            .Select(item => item with
+            {
+                Summary = Limit(item.Summary, summaryMaxLength),
+                Topics = item.Topics.Take(maxListItems).ToArray(),
+                KeyPoints = item.KeyPoints.Take(maxListItems).ToArray(),
+                Decisions = item.Decisions.Take(maxListItems).ToArray(),
+                ActionItems = item.ActionItems.Take(maxListItems).ToArray(),
+                Risks = item.Risks.Take(maxListItems).ToArray()
+            })
+            .ToArray();
+
+        return JsonSerializer.Serialize(compacted, JsonOptions);
     }
 
     private async Task<DocumentAnalysisResult> GenerateAsync(
@@ -167,9 +274,16 @@ public sealed class OllamaDocumentAnalyzer : IDocumentAIAnalyzer
         {
             throw;
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
+        }
+        catch (OperationCanceledException)
+        {
+            throw new UserFriendlyException(
+                "Quá thời gian chờ phản hồi từ Ollama local.",
+                "OLLAMA_TIMEOUT",
+                504);
         }
         catch (HttpRequestException exception)
         {
@@ -199,16 +313,37 @@ public sealed class OllamaDocumentAnalyzer : IDocumentAIAnalyzer
                 502);
         }
 
-        return result with
+        return new DocumentAnalysisResult(
+            NormalizeLabel(result.DocumentType, "unknown"),
+            NormalizeLabel(result.Language, "unknown"),
+            result.Summary.Trim(),
+            NormalizeItems(result.Topics),
+            NormalizeItems(result.KeyPoints),
+            NormalizeItems(result.Decisions),
+            NormalizeItems(result.ActionItems),
+            NormalizeItems(result.Risks));
+    }
+
+    private static string NormalizeLabel(
+        string? value,
+        string fallback) =>
+        string.IsNullOrWhiteSpace(value)
+            ? fallback
+            : value.Trim();
+
+    private static IReadOnlyList<string> NormalizeItems(
+        IReadOnlyList<string>? items)
+    {
+        if (items is null || items.Count == 0)
         {
-            DocumentType = result.DocumentType ?? "unknown",
-            Language = result.Language ?? "unknown",
-            Topics = result.Topics ?? [],
-            KeyPoints = result.KeyPoints ?? [],
-            Decisions = result.Decisions ?? [],
-            ActionItems = result.ActionItems ?? [],
-            Risks = result.Risks ?? []
-        };
+            return [];
+        }
+
+        return items
+            .Where(item => !string.IsNullOrWhiteSpace(item))
+            .Select(item => item.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
     }
 
     private static List<string> SplitText(
@@ -231,13 +366,33 @@ public sealed class OllamaDocumentAnalyzer : IDocumentAIAnalyzer
 
             if (end < text.Length)
             {
-                var boundary = text.LastIndexOf(
+                var minBoundary = start + maxCharacters / 2;
+                var newlineBoundary = text.LastIndexOf(
                     '\n',
                     end - 1,
                     length);
-                if (boundary > start + maxCharacters / 2)
+                if (newlineBoundary > minBoundary)
                 {
-                    end = boundary + 1;
+                    end = newlineBoundary + 1;
+                }
+                else
+                {
+                    var whitespaceBoundary = FindLastWhitespace(
+                        text,
+                        minBoundary,
+                        end);
+                    if (whitespaceBoundary > minBoundary)
+                    {
+                        end = whitespaceBoundary + 1;
+                    }
+                }
+
+                if (end > start &&
+                    end < text.Length &&
+                    char.IsLowSurrogate(text[end]) &&
+                    char.IsHighSurrogate(text[end - 1]))
+                {
+                    end--;
                 }
             }
 
@@ -252,11 +407,36 @@ public sealed class OllamaDocumentAnalyzer : IDocumentAIAnalyzer
                 break;
             }
 
-            // Lùi lại một đoạn overlap nhưng luôn đảm bảo start tiến về phía trước.
-            start = Math.Max(start + 1, end - overlapCharacters);
+            // Lùi lại một đoạn overlap nhưng luôn đảm bảo start tiến về phía trước và không cắt surrogate pair.
+            var nextStart = Math.Max(start + 1, end - overlapCharacters);
+            if (nextStart > start &&
+                nextStart < text.Length &&
+                char.IsLowSurrogate(text[nextStart]) &&
+                char.IsHighSurrogate(text[nextStart - 1]))
+            {
+                nextStart++;
+            }
+
+            start = nextStart;
         }
 
         return chunks;
+    }
+
+    private static int FindLastWhitespace(
+        string text,
+        int minExclusive,
+        int endExclusive)
+    {
+        for (var i = endExclusive - 1; i > minExclusive; i--)
+        {
+            if (char.IsWhiteSpace(text[i]))
+            {
+                return i;
+            }
+        }
+
+        return -1;
     }
 
     private static string BuildChunkPrompt(
@@ -309,14 +489,59 @@ public sealed class OllamaDocumentAnalyzer : IDocumentAIAnalyzer
     private static string ExtractJsonObject(string value)
     {
         var start = value.IndexOf('{');
-        var end = value.LastIndexOf('}');
-        if (start < 0 || end <= start)
+        if (start < 0)
         {
             throw new JsonException(
                 "Không tìm thấy JSON object trong phản hồi.");
         }
 
-        return value[start..(end + 1)];
+        var depth = 0;
+        var inString = false;
+        var isEscaped = false;
+
+        for (var i = start; i < value.Length; i++)
+        {
+            var current = value[i];
+
+            if (isEscaped)
+            {
+                isEscaped = false;
+                continue;
+            }
+
+            if (current == '\\' && inString)
+            {
+                isEscaped = true;
+                continue;
+            }
+
+            if (current == '"')
+            {
+                inString = !inString;
+                continue;
+            }
+
+            if (inString)
+            {
+                continue;
+            }
+
+            if (current == '{')
+            {
+                depth++;
+            }
+            else if (current == '}')
+            {
+                depth--;
+                if (depth == 0)
+                {
+                    return value[start..(i + 1)];
+                }
+            }
+        }
+
+        throw new JsonException(
+            "JSON object trong phản hồi không cân bằng dấu ngoặc.");
     }
 
     private static string Limit(

@@ -13,6 +13,7 @@ namespace ConferenceAI.Core.Infrastructure.PdfProcessing;
 public sealed class PdfPigTextExtractor : IPdfTextExtractor
 {
     public const int DefaultMaxPages = 100;
+    private const int MaxWordsForLayoutAnalysis = 10_000;
 
     private readonly int _maxPages;
 
@@ -38,6 +39,7 @@ public sealed class PdfPigTextExtractor : IPdfTextExtractor
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(pdfStream);
+        cancellationToken.ThrowIfCancellationRequested();
 
         try
         {
@@ -89,36 +91,50 @@ public sealed class PdfPigTextExtractor : IPdfTextExtractor
         }
         catch (Exception exception)
         {
+            var isEncrypted =
+                exception.GetType().Name.Contains("Encrypted", StringComparison.OrdinalIgnoreCase) ||
+                exception.Message.Contains("encrypted", StringComparison.OrdinalIgnoreCase) ||
+                exception.Message.Contains("password", StringComparison.OrdinalIgnoreCase);
+
             throw new UserFriendlyException(
-                $"Không thể đọc file PDF: {exception.Message}",
-                "PDF_PARSE_FAILED",
+                isEncrypted
+                    ? "File PDF đang được mã hóa hoặc bảo vệ bằng mật khẩu. Vui lòng gỡ mật khẩu trước khi phân tích."
+                    : "Không thể đọc file PDF. Tệp có thể bị hỏng hoặc không đúng định dạng PDF chuẩn.",
+                isEncrypted ? "PDF_ENCRYPTED" : "PDF_PARSE_FAILED",
                 422);
         }
     }
 
     private static string ExtractPageText(Page page)
     {
-        var words = NearestNeighbourWordExtractor.Instance
-            .GetWords(page.Letters)
-            .ToList();
-
-        if (words.Count > 0)
+        try
         {
-            var blocks = DocstrumBoundingBoxes.Instance.GetBlocks(words);
-            if (blocks.Count > 0)
-            {
-                var orderedBlocks = UnsupervisedReadingOrderDetector.Instance.Get(blocks);
-                var layoutText = string.Join(
-                    "\n\n",
-                    orderedBlocks
-                        .Select(block => block.Text.Trim())
-                        .Where(text => !string.IsNullOrWhiteSpace(text)));
+            var words = NearestNeighbourWordExtractor.Instance
+                .GetWords(page.Letters)
+                .ToList();
 
-                if (!string.IsNullOrWhiteSpace(layoutText))
+            if (words.Count > 0 && words.Count <= MaxWordsForLayoutAnalysis)
+            {
+                var blocks = DocstrumBoundingBoxes.Instance.GetBlocks(words);
+                if (blocks.Count > 0)
                 {
-                    return layoutText;
+                    var orderedBlocks = UnsupervisedReadingOrderDetector.Instance.Get(blocks);
+                    var layoutText = string.Join(
+                        "\n\n",
+                        orderedBlocks
+                            .Select(block => block.Text.Trim())
+                            .Where(text => !string.IsNullOrWhiteSpace(text)));
+
+                    if (!string.IsNullOrWhiteSpace(layoutText))
+                    {
+                        return layoutText;
+                    }
                 }
             }
+        }
+        catch (Exception)
+        {
+            // Bỏ qua lỗi phân tích bố cục phức tạp và dùng trình đọc tuần tự mặc định.
         }
 
         return ContentOrderTextExtractor

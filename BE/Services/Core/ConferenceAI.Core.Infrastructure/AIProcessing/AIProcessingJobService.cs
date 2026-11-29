@@ -18,6 +18,7 @@ public sealed class AIProcessingJobService :
 
     private readonly ConcurrentDictionary<Guid, AIProcessingJobDto> _jobs = new();
     private readonly ConcurrentDictionary<string, Guid> _activeDocumentJobs = new();
+    private readonly object _enqueueGate = new();
     private readonly Channel<QueuedJob> _queue = Channel.CreateBounded<QueuedJob>(
         new BoundedChannelOptions(100)
         {
@@ -47,8 +48,6 @@ public sealed class AIProcessingJobService :
         Guid ownerId,
         CancellationToken cancellationToken = default)
     {
-        CleanupExpiredJobs();
-
         if (await _fileStorage.GetAsync(
                 documentId,
                 ownerId,
@@ -59,56 +58,56 @@ public sealed class AIProcessingJobService :
         }
 
         var activeKey = BuildActiveKey(ownerId, documentId);
-        if (_activeDocumentJobs.TryGetValue(activeKey, out var existingJobId) &&
-            _jobs.TryGetValue(existingJobId, out var existingJob) &&
-            existingJob.Status is AIProcessingJobStatus.Queued or AIProcessingJobStatus.Processing)
+        AIProcessingJobDto job;
+
+        lock (_enqueueGate)
         {
-            _logger.LogInformation(
-                "Reusing active AI job {JobId} for document {DocumentId} and owner {OwnerId}.",
-                existingJob.Id,
-                documentId,
-                ownerId);
+            CleanupExpiredJobs();
 
-            return existingJob;
-        }
-
-        var now = DateTime.UtcNow;
-        var job = new AIProcessingJobDto(
-            Guid.NewGuid(),
-            documentId,
-            ownerId,
-            AIProcessingJobStatus.Queued,
-            0,
-            "Đang chờ xử lý",
-            null,
-            null,
-            now,
-            now);
-
-        if (!_activeDocumentJobs.TryAdd(activeKey, job.Id))
-        {
-            if (_activeDocumentJobs.TryGetValue(activeKey, out var concurrentJobId) &&
-                _jobs.TryGetValue(concurrentJobId, out var concurrentJob))
+            if (_activeDocumentJobs.TryGetValue(activeKey, out var existingJobId) &&
+                _jobs.TryGetValue(existingJobId, out var existingJob) &&
+                existingJob.Status is AIProcessingJobStatus.Queued or AIProcessingJobStatus.Processing)
             {
-                return concurrentJob;
-            }
-        }
+                _logger.LogInformation(
+                    "Reusing active AI job {JobId} for document {DocumentId} and owner {OwnerId}.",
+                    existingJob.Id,
+                    documentId,
+                    ownerId);
 
-        if (!_jobs.TryAdd(job.Id, job) ||
-            !_queue.Writer.TryWrite(new QueuedJob(
-                job.Id,
+                return existingJob;
+            }
+
+            var now = DateTime.UtcNow;
+            job = new AIProcessingJobDto(
+                Guid.NewGuid(),
                 documentId,
                 ownerId,
-                activeKey)))
-        {
-            _jobs.TryRemove(job.Id, out _);
-            _activeDocumentJobs.TryRemove(
-                new KeyValuePair<string, Guid>(activeKey, job.Id));
+                AIProcessingJobStatus.Queued,
+                0,
+                "Đang chờ xử lý",
+                null,
+                null,
+                now,
+                now);
 
-            throw new UserFriendlyException(
-                "Hàng đợi AI đang đầy. Vui lòng thử lại sau.",
-                "AI_QUEUE_FULL",
-                503);
+            _jobs[job.Id] = job;
+            _activeDocumentJobs[activeKey] = job.Id;
+
+            if (!_queue.Writer.TryWrite(new QueuedJob(
+                    job.Id,
+                    documentId,
+                    ownerId,
+                    activeKey)))
+            {
+                _jobs.TryRemove(job.Id, out _);
+                _activeDocumentJobs.TryRemove(
+                    new KeyValuePair<string, Guid>(activeKey, job.Id));
+
+                throw new UserFriendlyException(
+                    "Hàng đợi AI đang đầy. Vui lòng thử lại sau.",
+                    "AI_QUEUE_FULL",
+                    503);
+            }
         }
 
         _logger.LogInformation(
@@ -131,11 +130,18 @@ public sealed class AIProcessingJobService :
     protected override async Task ExecuteAsync(
         CancellationToken stoppingToken)
     {
-        await foreach (var queued in _queue.Reader.ReadAllAsync(stoppingToken))
+        try
         {
-            await ProcessAsync(
-                queued,
-                stoppingToken);
+            await foreach (var queued in _queue.Reader.ReadAllAsync(stoppingToken))
+            {
+                await ProcessAsync(
+                    queued,
+                    stoppingToken);
+            }
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            // Dừng hàng đợi nền an toàn khi hệ thống tắt.
         }
     }
 
@@ -159,11 +165,15 @@ public sealed class AIProcessingJobService :
                 stream,
                 cancellationToken);
 
+            var extractionMessage = extraction.HasSkippedEmptyPages
+                ? $"Đã đọc {extraction.ExtractedPageCount}/{extraction.PageCount} trang có văn bản (bỏ qua trang trống/scan); đang phân tích bằng Ollama local"
+                : $"Đã đọc {extraction.PageCount} trang; đang phân tích bằng Ollama local";
+
             Update(
                 queued.JobId,
                 AIProcessingJobStatus.Processing,
                 55,
-                $"Đã đọc {extraction.PageCount} trang; đang phân tích bằng Ollama local");
+                extractionMessage);
 
             var result = await _documentAIAnalyzer.AnalyzeAsync(
                 extraction.FullText,
@@ -183,7 +193,27 @@ public sealed class AIProcessingJobService :
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
+            Update(
+                queued.JobId,
+                AIProcessingJobStatus.Failed,
+                100,
+                "Tác vụ phân tích AI đã bị hủy.",
+                errorCode: "AI_JOB_CANCELLED");
             throw;
+        }
+        catch (KeyNotFoundException)
+        {
+            Update(
+                queued.JobId,
+                AIProcessingJobStatus.Failed,
+                100,
+                "Không tìm thấy tài liệu PDF để xử lý.",
+                errorCode: "DOCUMENT_NOT_FOUND");
+
+            _logger.LogWarning(
+                "AI job {JobId} aborted because document {DocumentId} no longer exists.",
+                queued.JobId,
+                queued.DocumentId);
         }
         catch (Exception exception)
         {
@@ -207,9 +237,12 @@ public sealed class AIProcessingJobService :
         }
         finally
         {
-            _activeDocumentJobs.TryRemove(
-                new KeyValuePair<string, Guid>(queued.ActiveKey, queued.JobId));
-            CleanupExpiredJobs();
+            lock (_enqueueGate)
+            {
+                _activeDocumentJobs.TryRemove(
+                    new KeyValuePair<string, Guid>(queued.ActiveKey, queued.JobId));
+                CleanupExpiredJobs();
+            }
         }
     }
 

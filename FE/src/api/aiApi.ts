@@ -1,7 +1,147 @@
 import { axiosClient } from './axiosClient'
+import type { ApiResponse } from '../types/apiResponse'
+
+export type AIProcessingJobStatus = 0 | 1 | 2 | 3 | 'Queued' | 'Processing' | 'Completed' | 'Failed'
+
+export interface DocumentAnalysisResult {
+  documentType: string
+  language: string
+  summary: string
+  topics: string[]
+  keyPoints: string[]
+  decisions: string[]
+  actionItems: string[]
+  risks: string[]
+}
+
+export interface AIProcessingJob {
+  id: string
+  documentId: string
+  ownerId: string
+  status: AIProcessingJobStatus
+  progress: number
+  message: string
+  result: DocumentAnalysisResult | null
+  errorCode: string | null
+  createdAtUtc: string
+  updatedAtUtc: string
+}
+
+export interface AnalyzeDocumentOptions {
+  pollIntervalMs?: number
+  timeoutMs?: number
+  signal?: AbortSignal
+  onProgress?: (job: AIProcessingJob) => void
+}
+
+const DOCUMENT_ID_PATTERN = /^[a-f0-9]{32}$/i
+
+const isCompletedStatus = (status: AIProcessingJobStatus): boolean =>
+  status === 2 || status === 'Completed'
+
+const isFailedStatus = (status: AIProcessingJobStatus): boolean =>
+  status === 3 || status === 'Failed'
+
+const delay = (ms: number, signal?: AbortSignal): Promise<void> =>
+  new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException('Thao tác đã bị hủy.', 'AbortError'))
+      return
+    }
+
+    const timer = window.setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+
+    const onAbort = () => {
+      window.clearTimeout(timer)
+      reject(new DOMException('Thao tác đã bị hủy.', 'AbortError'))
+    }
+
+    signal?.addEventListener('abort', onAbort, { once: true })
+  })
 
 export const aiApi = {
+  createJob: async (documentId: string, signal?: AbortSignal): Promise<AIProcessingJob> => {
+    const response = await axiosClient.post<ApiResponse<AIProcessingJob>>(
+      '/ai/jobs',
+      { documentId },
+      { signal },
+    )
+
+    const job = response.data?.data
+    if (!job) {
+      throw new Error(response.data?.message || 'Không thể khởi tạo hàng đợi phân tích AI.')
+    }
+
+    return job
+  },
+
+  getJob: async (jobId: string, signal?: AbortSignal): Promise<AIProcessingJob> => {
+    const response = await axiosClient.get<ApiResponse<AIProcessingJob>>(
+      `/ai/jobs/${encodeURIComponent(jobId)}`,
+      { signal },
+    )
+
+    const job = response.data?.data
+    if (!job) {
+      throw new Error(response.data?.message || 'Không tìm thấy trạng thái tác vụ AI.')
+    }
+
+    return job
+  },
+
+  waitForJob: async (jobId: string, options?: AnalyzeDocumentOptions): Promise<AIProcessingJob> => {
+    const pollIntervalMs = options?.pollIntervalMs ?? 1500
+    const timeoutMs = options?.timeoutMs ?? 180_000
+    const deadline = Date.now() + timeoutMs
+
+    while (true) {
+      const job = await aiApi.getJob(jobId, options?.signal)
+      options?.onProgress?.(job)
+
+      if (isCompletedStatus(job.status)) {
+        return job
+      }
+
+      if (isFailedStatus(job.status)) {
+        throw new Error(job.message || 'Phân tích tài liệu bằng AI thất bại.')
+      }
+
+      if (Date.now() >= deadline) {
+        throw new Error('Quá thời gian chờ kết quả phân tích từ Ollama local.')
+      }
+
+      await delay(pollIntervalMs, options?.signal)
+    }
+  },
+
+  analyzeDocument: async (
+    documentId: string,
+    options?: AnalyzeDocumentOptions,
+  ): Promise<DocumentAnalysisResult> => {
+    const queuedJob = await aiApi.createJob(documentId, options?.signal)
+    options?.onProgress?.(queuedJob)
+
+    if (isCompletedStatus(queuedJob.status) && queuedJob.result) {
+      return queuedJob.result
+    }
+
+    const completedJob = await aiApi.waitForJob(queuedJob.id, options)
+    if (!completedJob.result) {
+      throw new Error('AI job hoàn tất nhưng không có dữ liệu kết quả.')
+    }
+
+    return completedJob.result
+  },
+
   summarizePaper: async (paperId: string): Promise<{ summary: string }> => {
+    if (DOCUMENT_ID_PATTERN.test(paperId)) {
+      const result = await aiApi.analyzeDocument(paperId)
+      return { summary: result.summary }
+    }
+
     try {
       const response = await axiosClient.post<{ summary: string }>('/ai/summarize', { paperId })
       return response.data
@@ -14,6 +154,14 @@ export const aiApi = {
   },
 
   classifyTopics: async (paperId: string): Promise<{ topic: string; confidence: number }[]> => {
+    if (DOCUMENT_ID_PATTERN.test(paperId)) {
+      const result = await aiApi.analyzeDocument(paperId)
+      return result.topics.map((topic, index) => ({
+        topic,
+        confidence: Math.max(20, 90 - index * 15),
+      }))
+    }
+
     try {
       const response = await axiosClient.post<{ topic: string; confidence: number }[]>('/ai/classify', { paperId })
       return response.data

@@ -91,9 +91,12 @@ public static class DependencyInjection
         IConfiguration configuration,
         IHostEnvironment? hostEnvironment)
     {
-        var storageOptions = configuration
-            .GetSection(FileStorageOptions.SectionName)
-            .Get<FileStorageOptions>()
+        var storageSection = configuration.GetSection(
+            FileStorageOptions.SectionName);
+
+        services.Configure<FileStorageOptions>(storageSection);
+
+        var storageOptions = storageSection.Get<FileStorageOptions>()
             ?? new FileStorageOptions();
 
         var contentRoot = hostEnvironment?.ContentRootPath
@@ -171,17 +174,24 @@ public static class DependencyInjection
                 UriKind.Absolute,
                 out var uri) ||
             uri.Scheme != Uri.UriSchemeHttp ||
-            !uri.IsLoopback ||
+            !IsAllowedLocalOllamaHost(uri) ||
             !string.IsNullOrEmpty(uri.UserInfo) ||
             !string.IsNullOrEmpty(uri.Query) ||
             !string.IsNullOrEmpty(uri.Fragment))
         {
             throw new InvalidOperationException(
-                "Ollama:BaseUrl phải là HTTP loopback local, ví dụ http://127.0.0.1:11434.");
+                "Ollama:BaseUrl phải là HTTP local loopback hoặc host.docker.internal, ví dụ http://127.0.0.1:11434.");
         }
 
         return uri;
     }
+
+    private static bool IsAllowedLocalOllamaHost(Uri uri) =>
+        uri.IsLoopback ||
+        string.Equals(
+            uri.Host,
+            "host.docker.internal",
+            StringComparison.OrdinalIgnoreCase);
 
     private static void AddJwtAuthentication(
         IServiceCollection services,
