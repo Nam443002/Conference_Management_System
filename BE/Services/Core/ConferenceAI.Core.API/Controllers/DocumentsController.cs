@@ -1,9 +1,14 @@
+using ConferenceAI.ApplicationBase.Exceptions;
 using ConferenceAI.Core.Application.Common.Interfaces;
+using ConferenceAI.Core.Infrastructure.FileStorage;
 using ConferenceAI.InfrastructureBase.FileStorage;
 using ConferenceAI.WebAPIBase.Controllers;
 using ConferenceAI.WebAPIBase.Responses;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.Extensions.Options;
 
 namespace ConferenceAI.Core.API.Controllers;
 
@@ -23,13 +28,19 @@ public sealed class DocumentsController : ApiControllerBase
     }
 
     [HttpPost]
-    // Chừa phần overhead của multipart; dung lượng file vẫn được kiểm tra ở storage.
-    [RequestSizeLimit(27_000_000)]
+    [PdfUploadSizeLimit]
     public async Task<IActionResult> Upload(
-        IFormFile file,
+        IFormFile? file,
         CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(file);
+        if (file is null)
+        {
+            throw new UserFriendlyException(
+                "Vui lòng đính kèm file PDF để tải lên.",
+                "PDF_FILE_REQUIRED",
+                StatusCodes.Status400BadRequest);
+        }
+
         var ownerId = RequireOwnerId();
 
         await using var stream = file.OpenReadStream();
@@ -94,4 +105,43 @@ public sealed class DocumentsController : ApiControllerBase
         _currentUser.UserId
         ?? throw new UnauthorizedAccessException(
             "Không xác định được người dùng hiện tại.");
+
+    [AttributeUsage(AttributeTargets.Method)]
+    private sealed class PdfUploadSizeLimitAttribute :
+        Attribute,
+        IResourceFilter,
+        IOrderedFilter
+    {
+        private const long MultipartOverheadBytes = 1_048_576;
+
+        public int Order => int.MinValue;
+
+        public void OnResourceExecuting(ResourceExecutingContext context)
+        {
+            var feature = context.HttpContext.Features
+                .Get<IHttpMaxRequestBodySizeFeature>();
+
+            if (feature is null || feature.IsReadOnly)
+            {
+                return;
+            }
+
+            var options = context.HttpContext.RequestServices
+                .GetService<IOptions<FileStorageOptions>>()?.Value
+                ?? new FileStorageOptions();
+
+            var maxPdfBytes = options.MaxPdfBytes > 0
+                ? options.MaxPdfBytes
+                : 25L * 1024 * 1024;
+
+            feature.MaxRequestBodySize =
+                maxPdfBytes <= long.MaxValue - MultipartOverheadBytes
+                    ? maxPdfBytes + MultipartOverheadBytes
+                    : long.MaxValue;
+        }
+
+        public void OnResourceExecuted(ResourceExecutedContext context)
+        {
+        }
+    }
 }

@@ -9,6 +9,10 @@ public sealed record PdfExtractionResult(
     int CharacterCount,
     IReadOnlyList<PdfPageText> Pages)
 {
+    public int ExtractedPageCount => Pages.Count;
+
+    public bool HasSkippedEmptyPages => PageCount > Pages.Count;
+
     public string FullText => string.Join(
         "\n\n",
         Pages.Select(page =>

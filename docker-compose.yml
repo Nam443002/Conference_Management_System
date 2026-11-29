@@ -52,7 +52,7 @@ services:
       Ollama__BaseUrl: ${Ollama__BaseUrl:-http://host.docker.internal:11434}
       Ollama__Model: ${Ollama__Model:-qwen2.5:3b}
       Ollama__TimeoutSeconds: ${Ollama__TimeoutSeconds:-180}
-      Ollama__MaxChunkCharacters: ${Ollama__MaxChunkCharacters:-12000}
+      Ollama__MaxChunkCharacters: ${Ollama__MaxChunkCharacters:-6000}
 
     volumes:
       - backend_uploads:/app/storage/uploads

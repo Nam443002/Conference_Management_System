@@ -119,6 +119,104 @@ public sealed class AIProcessingJobServiceTests
         }
     }
 
+    [Fact]
+    public async Task EnqueueAsync_ConcurrentCallsForSameDocument_DeduplicateToSingleJob()
+    {
+        var ownerId = Guid.NewGuid();
+        var service = new AIProcessingJobService(
+            new FakeFileStorage(ownerId),
+            new FakePdfExtractor(),
+            new FakeAnalyzer(),
+            NullLogger<AIProcessingJobService>.Instance);
+
+        var tasks = Enumerable.Range(0, 10)
+            .Select(_ => service.EnqueueAsync(
+                "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                ownerId));
+
+        var jobs = await Task.WhenAll(tasks);
+        var distinctIds = jobs.Select(job => job.Id).Distinct().ToList();
+
+        Assert.Single(distinctIds);
+        service.Dispose();
+    }
+
+    [Fact]
+    public async Task ProcessAsync_DocumentDeletedBeforeRead_SetsDocumentNotFoundError()
+    {
+        var ownerId = Guid.NewGuid();
+        var service = new AIProcessingJobService(
+            new DisappearingFileStorage(ownerId),
+            new FakePdfExtractor(),
+            new FakeAnalyzer(),
+            NullLogger<AIProcessingJobService>.Instance);
+
+        await service.StartAsync(CancellationToken.None);
+        try
+        {
+            var queued = await service.EnqueueAsync(
+                "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                ownerId);
+
+            AIProcessingJobDto? current = null;
+            for (var attempt = 0; attempt < 100; attempt++)
+            {
+                current = service.Get(queued.Id, ownerId);
+                if (current?.Status == AIProcessingJobStatus.Failed)
+                {
+                    break;
+                }
+
+                await Task.Delay(10);
+            }
+
+            Assert.NotNull(current);
+            Assert.Equal(AIProcessingJobStatus.Failed, current.Status);
+            Assert.Equal("DOCUMENT_NOT_FOUND", current.ErrorCode);
+        }
+        finally
+        {
+            await service.StopAsync(CancellationToken.None);
+            service.Dispose();
+        }
+    }
+
+    private sealed class DisappearingFileStorage(Guid ownerId) : IFileStorageService
+    {
+        private readonly StoredFileDto _file = new(
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "deleted.pdf",
+            "application/pdf",
+            12,
+            ownerId,
+            DateTime.UtcNow);
+
+        public Task<StoredFileDto> SavePdfAsync(
+            UploadedFileDto file,
+            Guid requestedOwnerId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(_file);
+
+        public Task<StoredFileDto?> GetAsync(
+            string fileId,
+            Guid requestedOwnerId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<StoredFileDto?>(
+                requestedOwnerId == _file.OwnerId ? _file : null);
+
+        public Task<Stream> OpenReadAsync(
+            string fileId,
+            Guid requestedOwnerId,
+            CancellationToken cancellationToken = default) =>
+            throw new KeyNotFoundException("Không tìm thấy tài liệu PDF.");
+
+        public Task DeleteAsync(
+            string fileId,
+            Guid requestedOwnerId,
+            CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
+    }
+
     private sealed class FailingPdfExtractor : IPdfTextExtractor
     {
         public Task<PdfExtractionResult> ExtractAsync(

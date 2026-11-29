@@ -95,6 +95,36 @@ public sealed class LocalFileStorageServiceTests : IDisposable
             exception.ErrorCode);
     }
 
+    [Fact]
+    public async Task DeleteAsync_WhileReadStreamIsOpen_SucceedsAndHidesDocument()
+    {
+        var ownerId = Guid.NewGuid();
+        var service = new LocalFileStorageService(
+            _rootPath,
+            1024);
+        var content = "%PDF-1.7\nconcurrent read"u8.ToArray();
+
+        var stored = await service.SavePdfAsync(
+            new UploadedFileDto(
+                "concurrent.pdf",
+                "application/pdf",
+                content.Length,
+                new MemoryStream(content)),
+            ownerId);
+
+        await using var readStream = await service.OpenReadAsync(
+            stored.Id,
+            ownerId);
+
+        await service.DeleteAsync(
+            stored.Id,
+            ownerId);
+
+        Assert.Null(await service.GetAsync(
+            stored.Id,
+            ownerId));
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_rootPath))
