@@ -1,3 +1,4 @@
+using ConferenceAI.Constants.Authorization;
 using ConferenceAI.Core.Application.Common.Interfaces;
 using ConferenceAI.Core.Domain.Identity;
 using ConferenceAI.Core.Infrastructure.Persistence;
@@ -17,6 +18,9 @@ namespace ConferenceAI.API.IntegrationTests;
 /// </summary>
 public class CustomWebApplicationFactory : WebApplicationFactory<Program>
 {
+    private static readonly object MigrationLock = new();
+    private static bool _postgresMigrated;
+
     public string? CustomConnectionString { get; set; }
     public bool UseInMemoryDatabase { get; set; }
     public string InMemoryDbName { get; } = $"ConferenceAI_TestDb_{Guid.NewGuid():N}";
@@ -77,10 +81,24 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
             }
             else
             {
-                using var sp = services.BuildServiceProvider();
-                using var scope = sp.CreateScope();
-                var db = scope.ServiceProvider.GetRequiredService<ConferenceDbContext>();
-                db.Database.Migrate();
+                lock (MigrationLock)
+                {
+                    if (!_postgresMigrated)
+                    {
+                        using var sp = services.BuildServiceProvider();
+                        using var scope = sp.CreateScope();
+                        var db = scope.ServiceProvider.GetRequiredService<ConferenceDbContext>();
+                        db.Database.Migrate();
+
+                        if (!db.Roles.Any(r => r.Name == RoleNames.Author))
+                        {
+                            db.Roles.Add(new Role(RoleNames.Author, "Default author role"));
+                            db.SaveChanges();
+                        }
+
+                        _postgresMigrated = true;
+                    }
+                }
             }
         });
     }
