@@ -153,3 +153,7 @@ postgres-data/
 !dotnet-tools.json
 !.config/dotnet-tools.json
 ``
+# Coverage & Test Results
+coverage-report/
+TestResults/
+BE/TestResults/
