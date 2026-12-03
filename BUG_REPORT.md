@@ -23,9 +23,17 @@ Báo cáo kết quả chẩn đoán các lỗi phát hiện khi chạy bộ `Con
    - **Mức độ:** Trung bình (Medium)
    - **Hiện tượng:** File `.pdf` chỉ có header `%PDF-1.4\n` kèm nội dung rác (không có cấu trúc PDF hợp lệ / `%%EOF`) vẫn được chấp nhận và trả về `201 Created`.
 
-3. **`OllamaDocumentAnalyzer` nối trực tiếp hướng dẫn và nội dung tài liệu vào cùng một chuỗi `prompt`:**
+3. **`OllamaDocumentAnalyzer` nối trực tiếp hướng dẫn và nội dung tài liệu vào cùng một chuỗi `prompt` (`BUG-PROMPT-INJECTION`):**
    - **Mức độ:** Trung bình (Medium)
    - **Hiện tượng:** Request gửi tới Ollama chỉ có trường `"prompt"` (nối chuỗi hướng dẫn + nội dung PDF), chưa tách biệt `system` role riêng so với dữ liệu người dùng, làm tăng rủi ro prompt injection.
+   - **Ghi chú test:** Test `AnalyzeAsync_DocumentWithFakeDelimiter_IsConcatenatedWithoutEscaping` sẽ phải đảo kỳ vọng khi BE sửa bug này.
+
+4. **Lệch giới hạn upload giữa FE (20MB) và BE (25MB):**
+   - **Mức độ:** Thấp (Low)
+   - **Hiện tượng:** `appsettings.json` đặt `FileStorage:MaxPdfBytes = 26214400` (25MB), trong khi yêu cầu/UI phía FE là 20MB.
+
+5. **Hạn chế test PDF mã hóa:**
+   - `PdfPigTextExtractorEdgeTests.ExtractAsync_EncryptedPdfMarker_ThrowsUserFriendlyException` mới kiểm tra bằng marker `/Encrypt` giả trong header PDF, chưa dùng file PDF mã hóa thật.
 
 ---
 

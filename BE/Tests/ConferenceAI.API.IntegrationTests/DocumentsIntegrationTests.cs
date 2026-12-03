@@ -129,7 +129,7 @@ public class DocumentsIntegrationTests : IClassFixture<CustomWebApplicationFacto
     }
 
     [Fact]
-    public async Task UploadDocument_20MbPlus1Byte_ReturnsCreated()
+    public async Task UploadDocument_20MbPlus1Byte_Within25MbLimit_ReturnsCreated()
     {
         using var client = _factory.CreateAuthenticatedClient(new[] { RoleNames.Author }, email: "doc_20mb1b@huce.edu.vn");
         var bytes = new byte[20 * 1024 * 1024 + 1];

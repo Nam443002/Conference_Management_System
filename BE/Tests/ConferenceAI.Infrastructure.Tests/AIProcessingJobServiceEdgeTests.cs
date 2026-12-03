@@ -26,6 +26,9 @@ public sealed class AIProcessingJobServiceEdgeTests
 
             Assert.NotNull(final);
             Assert.Equal(AIProcessingJobStatus.Failed, final.Status);
+            var reread = service.Get(queued.Id, ownerId);
+            Assert.NotNull(reread);
+            Assert.NotEqual(AIProcessingJobStatus.Processing, reread.Status);
         }
         finally
         {
@@ -51,6 +54,9 @@ public sealed class AIProcessingJobServiceEdgeTests
 
             Assert.NotNull(final);
             Assert.Equal(AIProcessingJobStatus.Failed, final.Status);
+            var reread = service.Get(queued.Id, ownerId);
+            Assert.NotNull(reread);
+            Assert.NotEqual(AIProcessingJobStatus.Processing, reread.Status);
         }
         finally
         {
@@ -86,6 +92,53 @@ public sealed class AIProcessingJobServiceEdgeTests
         finally
         {
             await service.StopAsync(CancellationToken.None);
+        }
+    }
+
+    [Fact]
+    public async Task EnqueueAsync_ReEnqueueSameDocumentAfterFailure_CompletesAsNewJob()
+    {
+        var ownerId = Guid.NewGuid();
+        var flakyAnalyzer = new FlakyAnalyzer();
+        var service = new AIProcessingJobService(
+            new StubFileStorage(ownerId),
+            new StubPdfExtractor("Retryable document text"),
+            flakyAnalyzer,
+            NullLogger<AIProcessingJobService>.Instance);
+
+        await service.StartAsync(CancellationToken.None);
+        try
+        {
+            var firstJob = await service.EnqueueAsync("doc_retry", ownerId);
+            var firstResult = await WaitForTerminalStateAsync(service, firstJob.Id, ownerId);
+            Assert.NotNull(firstResult);
+            Assert.Equal(AIProcessingJobStatus.Failed, firstResult.Status);
+
+            var secondJob = await service.EnqueueAsync("doc_retry", ownerId);
+            var secondResult = await WaitForTerminalStateAsync(service, secondJob.Id, ownerId);
+            Assert.NotNull(secondResult);
+            Assert.Equal(AIProcessingJobStatus.Completed, secondResult.Status);
+        }
+        finally
+        {
+            await service.StopAsync(CancellationToken.None);
+        }
+    }
+
+    private sealed class FlakyAnalyzer : IDocumentAIAnalyzer
+    {
+        private int _calls;
+        public Task<DocumentAnalysisResult> AnalyzeAsync(string documentText, CancellationToken cancellationToken = default)
+        {
+            if (Interlocked.Increment(ref _calls) == 1)
+            {
+                return Task.FromException<DocumentAnalysisResult>(new TimeoutException("Transient failure"));
+            }
+
+            return Task.FromResult(new DocumentAnalysisResult(
+                "paper", "en", "Recovered summary",
+                new[] { "Point" }, new[] { "AI" }, new[] { "CS" },
+                Array.Empty<string>(), Array.Empty<string>()));
         }
     }
 
