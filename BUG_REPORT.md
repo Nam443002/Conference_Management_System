@@ -23,6 +23,10 @@ Báo cáo kết quả chẩn đoán các lỗi phát hiện khi chạy bộ `Con
    - **Mức độ:** Trung bình (Medium)
    - **Hiện tượng:** File `.pdf` chỉ có header `%PDF-1.4\n` kèm nội dung rác (không có cấu trúc PDF hợp lệ / `%%EOF`) vẫn được chấp nhận và trả về `201 Created`.
 
+3. **`OllamaDocumentAnalyzer` nối trực tiếp hướng dẫn và nội dung tài liệu vào cùng một chuỗi `prompt`:**
+   - **Mức độ:** Trung bình (Medium)
+   - **Hiện tượng:** Request gửi tới Ollama chỉ có trường `"prompt"` (nối chuỗi hướng dẫn + nội dung PDF), chưa tách biệt `system` role riêng so với dữ liệu người dùng, làm tăng rủi ro prompt injection.
+
 ---
 
 ## 3. Lỗi payload test đã sửa (Pass trên PostgreSQL)
