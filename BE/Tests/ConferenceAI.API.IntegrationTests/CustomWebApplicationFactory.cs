@@ -75,6 +75,13 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
                 services.AddScoped<IConferenceDbContext>(provider =>
                     provider.GetRequiredService<ConferenceDbContext>());
             }
+            else
+            {
+                using var sp = services.BuildServiceProvider();
+                using var scope = sp.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<ConferenceDbContext>();
+                db.Database.Migrate();
+            }
         });
     }
 
