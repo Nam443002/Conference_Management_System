@@ -1,162 +1,110 @@
-import React, { useState } from 'react'
-import { Settings, Sparkles, Shield, Check } from 'lucide-react'
+import React, { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { Activity, Database, Settings, Shield } from 'lucide-react'
 import { TopHeader } from '../layouts/TopHeader'
+import { getHealth } from '../api/healthApi'
+import { axiosClient } from '../api/axiosClient'
 
 export const SettingsPage: React.FC = () => {
-  const [similarityThreshold, setSimilarityThreshold] = useState(15)
-  const [autoMatchReviewers, setAutoMatchReviewers] = useState(true)
-  const [aiSummaryModel, setAiSummaryModel] = useState('Gemini 1.5 Pro')
-  const [toastMessage, setToastMessage] = useState<string | null>(null)
+  const [apiHealth, setApiHealth] = useState<string>('Đang kiểm tra...')
+  const [dbHealth, setDbHealth] = useState<string>('Đang kiểm tra...')
 
-  const handleSave = (e: React.FormEvent) => {
-    e.preventDefault()
-    setToastMessage('Đã lưu cấu hình hệ thống và tham số AI thành công!')
-    setTimeout(() => setToastMessage(null), 3000)
-  }
+  useEffect(() => {
+    let active = true
+    const check = async () => {
+      try {
+        const res = await getHealth()
+        if (active) {
+          setApiHealth(res.success ? `Hoạt động (${res.data?.service ?? 'API'})` : 'Không sẵn sàng')
+        }
+      } catch {
+        if (active) setApiHealth('Không thể kết nối Backend API')
+      }
+
+      try {
+        const dbRes = await axiosClient.get<{ success: boolean; data?: { database: string } }>(
+          '/health/database',
+        )
+        if (active) {
+          setDbHealth(
+            dbRes.data?.success
+              ? `Đã kết nối (${dbRes.data.data?.database ?? 'PostgreSQL'})`
+              : 'Lỗi kết nối DB',
+          )
+        }
+      } catch {
+        if (active) setDbHealth('Không thể kết nối PostgreSQL')
+      }
+    }
+    check()
+    return () => {
+      active = false
+    }
+  }, [])
 
   return (
     <>
       <TopHeader
-        title="Cài đặt hệ thống"
-        subtitle="Quản lý cấu hình hội thảo, tham số AI và phân quyền người dùng"
+        title="Cài đặt & Trạng thái Hệ thống"
+        subtitle="Kiểm tra kết nối hệ thống và truy cập cấu hình theo từng hội thảo"
         showSearch={false}
       />
 
       <div className="page-container">
-        {toastMessage && (
-          <div
-            style={{
-              position: 'fixed',
-              top: '20px',
-              right: '24px',
-              backgroundColor: '#1e293b',
-              color: '#ffffff',
-              padding: '12px 20px',
-              borderRadius: '8px',
-              boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
-              zIndex: 1000,
-              fontSize: '14px',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-            }}
-          >
-            <Check size={16} color="#34d399" />
-            <span>{toastMessage}</span>
-          </div>
-        )}
-
-        <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-          {/* General Conference Info */}
-          <div className="card">
+        <div className="charts-grid-2">
+          <div className="card space-y-3">
             <div className="card-header">
               <h2 className="card-title">
-                <Settings size={18} color="#2563eb" />
-                <span>Thông tin hội thảo ICSE 2026</span>
+                <Activity size={18} color="#2563EB" />
+                <span>Trạng thái Backend API</span>
               </h2>
             </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
-              <div>
-                <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, color: '#334155', marginBottom: '6px' }}>
-                  Tên hội thảo
-                </label>
-                <input
-                  type="text"
-                  defaultValue="Hội nghị Quốc tế về Công nghệ Phần mềm & Trí tuệ Nhân tạo 2026"
-                  style={{ width: '100%', padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '13px' }}
-                />
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, color: '#334155', marginBottom: '6px' }}>
-                  Mã định danh
-                </label>
-                <input
-                  type="text"
-                  defaultValue="ICSE 2026"
-                  style={{ width: '100%', padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '13px' }}
-                />
-              </div>
-            </div>
+            <p className="text-sm text-slate-700">{apiHealth}</p>
           </div>
 
-          {/* AI Configuration */}
-          <div className="card">
-            <div className="card-header">
-              <h2 className="card-title" style={{ color: '#2563eb' }}>
-                <Sparkles size={18} />
-                <span>Cấu hình tích hợp AI (Gemini & Matching Engine)</span>
-              </h2>
-            </div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
-              <div>
-                <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, color: '#334155', marginBottom: '6px' }}>
-                  Mô hình AI trích xuất và tóm tắt
-                </label>
-                <select
-                  value={aiSummaryModel}
-                  onChange={(e) => setAiSummaryModel(e.target.value)}
-                  style={{ width: '100%', maxWidth: '340px', padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '13px' }}
-                >
-                  <option value="Gemini 1.5 Pro">Google Gemini 1.5 Pro</option>
-                  <option value="Gemini 1.5 Flash">Google Gemini 1.5 Flash (Nhanh)</option>
-                  <option value="BERT Multilingual">BERT Multilingual Local Model</option>
-                </select>
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, color: '#334155', marginBottom: '6px' }}>
-                  Ngưỡng cảnh báo trùng lặp nội dung ({similarityThreshold}%)
-                </label>
-                <input
-                  type="range"
-                  min="5"
-                  max="40"
-                  value={similarityThreshold}
-                  onChange={(e) => setSimilarityThreshold(Number(e.target.value))}
-                  style={{ width: '100%', maxWidth: '340px', accentColor: '#2563eb' }}
-                />
-                <span style={{ fontSize: '12px', color: '#64748b', marginLeft: '12px' }}>
-                  Hệ thống sẽ gắn cờ cảnh báo khi tỷ lệ vượt quá {similarityThreshold}%
-                </span>
-              </div>
-
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <input
-                  type="checkbox"
-                  id="autoMatch"
-                  checked={autoMatchReviewers}
-                  onChange={(e) => setAutoMatchReviewers(e.target.checked)}
-                  style={{ width: '16px', height: '16px', accentColor: '#2563eb' }}
-                />
-                <label htmlFor="autoMatch" style={{ fontSize: '13px', color: '#334155', cursor: 'pointer' }}>
-                  Tự động đề xuất hội đồng phản biện ngay khi tác giả nạp bài hoàn tất
-                </label>
-              </div>
-            </div>
-          </div>
-
-          {/* Security & Access */}
-          <div className="card">
+          <div className="card space-y-3">
             <div className="card-header">
               <h2 className="card-title">
-                <Shield size={18} color="#2563eb" />
-                <span>Bảo mật & Phân quyền</span>
+                <Database size={18} color="#2563EB" />
+                <span>Trạng thái Cơ sở dữ liệu</span>
               </h2>
             </div>
-            <p style={{ fontSize: '13px', color: '#64748b' }}>
-              Chính sách phản biện giấu tên (Double-blind review) đang được kích hoạt cho toàn bộ các track. Tác giả không thấy thông tin phản biện và ngược lại.
-            </p>
+            <p className="text-sm text-slate-700">{dbHealth}</p>
           </div>
+        </div>
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px' }}>
-            <button type="submit" className="btn btn-primary" style={{ padding: '10px 24px' }}>
-              Lưu thay đổi
-            </button>
+        <div className="card space-y-3">
+          <div className="card-header">
+            <h2 className="card-title">
+              <Settings size={18} color="#2563EB" />
+              <span>Cấu hình Tiêu chí Phản biện &amp; Tài khoản</span>
+            </h2>
           </div>
-        </form>
+          <p className="text-sm text-slate-600 leading-relaxed">
+            Hệ thống hiện lưu cấu hình tiêu chí phản biện theo từng hội thảo cụ thể (trong mục{' '}
+            <strong>Hội thảo → Chi tiết → Tiêu chí phản biện</strong>). Cấu hình hệ thống toàn cục chưa có bảng cơ sở dữ liệu riêng nên không thể lưu trực tiếp tại đây.
+          </p>
+          <div className="flex flex-wrap gap-3 pt-2">
+            <Link to="/conferences" className="btn btn-primary btn-sm">
+              Cấu hình tiêu chí theo Hội thảo
+            </Link>
+            <Link to="/profile" className="btn btn-secondary btn-sm">
+              Hồ sơ &amp; Đổi mật khẩu
+            </Link>
+          </div>
+        </div>
+
+        <div className="card space-y-2">
+          <div className="card-header">
+            <h2 className="card-title">
+              <Shield size={18} color="#2563EB" />
+              <span>Bảo mật &amp; Phân quyền JWT</span>
+            </h2>
+          </div>
+          <p className="text-sm text-slate-600">
+            Xác thực JWT Bearer và quy trình phản biện giấu tên hai chiều (Double-blind) được áp dụng tự động trên tầng API dựa theo vai trò của tài khoản.
+          </p>
+        </div>
       </div>
     </>
   )

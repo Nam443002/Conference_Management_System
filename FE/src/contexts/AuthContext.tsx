@@ -1,11 +1,12 @@
-import React, { createContext, useContext, useState, useCallback, useEffect } from 'react'
-import type { AuthUser } from '../types/auth'
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react'
+import { normalizeRole, pickPrimaryRole, type AuthUser } from '../types/auth'
 import { tokenStorage } from '../utils/tokenStorage'
 
 interface AuthContextType {
   user: AuthUser | null
   isAuthenticated: boolean
   login: (user: AuthUser, token: string) => void
+  updateUser: (user: AuthUser) => void
   logout: () => void
 }
 
@@ -13,27 +14,69 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
 const USER_STORAGE_KEY = 'conference_ai_user'
 
+function isTokenStructurallyValidAndUnexpired(token: string | null): boolean {
+  if (!token) return false
+  const parts = token.split('.')
+  if (parts.length !== 3) return false
+  try {
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/')
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=')
+    const payload = JSON.parse(atob(padded)) as { exp?: number }
+    if (typeof payload.exp === 'number' && payload.exp * 1000 <= Date.now()) {
+      return false
+    }
+    return true
+  } catch {
+    return false
+  }
+}
+
+function normalizeStoredUser(raw: AuthUser): AuthUser {
+  const rawRoles = Array.isArray(raw.roles) && raw.roles.length > 0
+    ? raw.roles
+    : raw.role
+    ? [raw.role]
+    : ['Author']
+  const normalizedRoles = Array.from(new Set(rawRoles.map((r) => normalizeRole(r))))
+  return {
+    ...raw,
+    roles: normalizedRoles,
+    role: pickPrimaryRole(normalizedRoles),
+  }
+}
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<AuthUser | null>(() => {
     try {
       const stored = localStorage.getItem(USER_STORAGE_KEY)
       const token = tokenStorage.get()
-      if (stored && token) {
-        return JSON.parse(stored) as AuthUser
+      if (stored && isTokenStructurallyValidAndUnexpired(token)) {
+        return normalizeStoredUser(JSON.parse(stored) as AuthUser)
+      }
+      if (stored || token) {
+        tokenStorage.remove()
+        localStorage.removeItem(USER_STORAGE_KEY)
       }
     } catch {
-      // ignore parsing errors
+      tokenStorage.remove()
+      localStorage.removeItem(USER_STORAGE_KEY)
     }
-    // Return null if not authenticated — prevents unwanted auto-login upon page refresh
     return null
   })
 
   const isAuthenticated = !!user
 
   const login = useCallback((authUser: AuthUser, token: string) => {
-    setUser(authUser)
+    const normalized = normalizeStoredUser(authUser)
+    setUser(normalized)
     tokenStorage.set(token)
-    localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(authUser))
+    localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(normalized))
+  }, [])
+
+  const updateUser = useCallback((authUser: AuthUser) => {
+    const normalized = normalizeStoredUser(authUser)
+    setUser(normalized)
+    localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(normalized))
   }, [])
 
   const logout = useCallback(() => {
@@ -45,9 +88,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     const handleStorage = (e: StorageEvent) => {
       if (e.key === USER_STORAGE_KEY) {
-        if (e.newValue) {
+        if (e.newValue && isTokenStructurallyValidAndUnexpired(tokenStorage.get())) {
           try {
-            setUser(JSON.parse(e.newValue))
+            setUser(normalizeStoredUser(JSON.parse(e.newValue) as AuthUser))
           } catch {
             setUser(null)
           }
@@ -56,12 +99,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
       }
     }
+
+    const handleUnauthorized = () => {
+      setUser(null)
+    }
+
     window.addEventListener('storage', handleStorage)
-    return () => window.removeEventListener('storage', handleStorage)
+    window.addEventListener('conferenceai:unauthorized', handleUnauthorized)
+    return () => {
+      window.removeEventListener('storage', handleStorage)
+      window.removeEventListener('conferenceai:unauthorized', handleUnauthorized)
+    }
   }, [])
 
   return (
-    <AuthContext.Provider value={{ user, isAuthenticated, login, logout }}>
+    <AuthContext.Provider value={{ user, isAuthenticated, login, updateUser, logout }}>
       {children}
     </AuthContext.Provider>
   )

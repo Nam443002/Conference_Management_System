@@ -1,92 +1,153 @@
 import { axiosClient } from './axiosClient'
-import type { LoginRequest, RegisterRequest, AuthResponse, AuthUser, UserRole } from '../types/auth'
+import { unwrapApiResponse, type ApiResponse } from '../types/apiResponse'
+import {
+  normalizeRole,
+  pickPrimaryRole,
+  type AuthResponse,
+  type AuthUser,
+  type BackendUserProfileDto,
+  type ChangePasswordRequest,
+  type ForgotPasswordRequest,
+  type LoginRequest,
+  type RegisterRequest,
+  type ResendVerificationRequest,
+  type ResetPasswordRequest,
+  type UpdateProfileRequest,
+  type VerifyEmailRequest,
+} from '../types/auth'
 import { tokenStorage } from '../utils/tokenStorage'
 
-export const mockUsersByRole: Record<UserRole, AuthUser> = {
-  Admin: {
-    id: 'usr-admin-01',
-    email: 'admin@conferenceai.vn',
-    fullName: 'Vũ Thị Phương Thảo',
-    role: 'Admin',
-    academicTitle: 'Quản trị hệ thống',
-  },
-  Organizer: {
-    id: 'usr-organizer-01',
-    email: 'partner@conferenceai.vn',
-    fullName: 'Lê Văn Hùng',
-    role: 'Organizer',
-    institution: 'ĐH Bách khoa Hà Nội',
-    academicTitle: 'Ban tổ chức',
-  },
-  Author: {
-    id: 'usr-author-01',
-    email: 'nguyenvanan.dev@gmail.com',
-    fullName: 'Nguyễn Văn Nam',
-    role: 'Author',
-    institution: 'ĐH Quốc gia TP.HCM',
-    academicTitle: 'Tác giả',
-  },
+interface BackendLoginResponseDto {
+  accessToken: string
+  expiresAtUtc: string
+  user: BackendUserProfileDto
+}
+
+export function mapProfileDtoToAuthUser(dto: BackendUserProfileDto): AuthUser {
+  const roles = (dto.roles ?? []).map((r) => normalizeRole(r))
+  const safeRoles = roles.length > 0 ? roles : (['Author'] as AuthUser['roles'])
+  return {
+    id: dto.id,
+    email: dto.email,
+    fullName: dto.fullName,
+    roles: safeRoles,
+    role: pickPrimaryRole(safeRoles),
+    organization: dto.organization,
+    institution: dto.organization,
+    country: dto.country,
+    academicTitle: dto.academicTitle ?? undefined,
+    department: dto.department ?? undefined,
+    phoneNumber: dto.phoneNumber ?? undefined,
+    orcid: dto.orcid ?? undefined,
+    researchFields: dto.researchFields ?? undefined,
+    profileUrl: dto.profileUrl ?? undefined,
+    status: dto.status,
+    emailVerifiedAt: dto.emailVerifiedAt,
+    lastLoginAt: dto.lastLoginAt,
+  }
 }
 
 export const authApi = {
   login: async (credentials: LoginRequest): Promise<AuthResponse> => {
-    try {
-      const response = await axiosClient.post<AuthResponse>('/auth/login', credentials)
-      if (response.data?.accessToken) {
-        tokenStorage.set(response.data.accessToken)
-      }
-      return response.data
-    } catch {
-      // Mock login for seamless UI preview
-      let targetRole = credentials.role
-      if (!targetRole) {
-        if (credentials.email?.toLowerCase().includes('admin')) {
-          targetRole = 'Admin'
-        } else if (credentials.email?.toLowerCase().includes('partner') || credentials.email?.toLowerCase().includes('organizer')) {
-          targetRole = 'Organizer'
-        } else {
-          targetRole = 'Author'
-        }
-      }
-
-      const user = mockUsersByRole[targetRole] || {
-        id: 'usr-' + Date.now(),
-        email: credentials.email || `${targetRole.toLowerCase()}@conferenceai.vn`,
-        fullName: credentials.email ? credentials.email.split('@')[0] : 'Người dùng',
-        role: targetRole,
-      }
-
-      const mockResponse: AuthResponse = {
-        accessToken: 'mock_jwt_token_' + Date.now(),
-        user,
-      }
-      tokenStorage.set(mockResponse.accessToken)
-      return mockResponse
+    const response = await axiosClient.post<ApiResponse<BackendLoginResponseDto>>(
+      '/auth/login',
+      credentials,
+    )
+    const data = unwrapApiResponse(response.data)
+    if (!data.accessToken || !data.user) {
+      throw new Error('Máy chủ không trả về thông tin phiên đăng nhập hợp lệ.')
+    }
+    tokenStorage.set(data.accessToken)
+    return {
+      accessToken: data.accessToken,
+      expiresAtUtc: data.expiresAtUtc,
+      user: mapProfileDtoToAuthUser(data.user),
     }
   },
 
-  register: async (data: RegisterRequest): Promise<AuthResponse> => {
-    try {
-      const response = await axiosClient.post<AuthResponse>('/auth/register', data)
-      if (response.data?.accessToken) {
-        tokenStorage.set(response.data.accessToken)
-      }
-      return response.data
-    } catch {
-      const mockResponse: AuthResponse = {
-        accessToken: 'mock_jwt_token_' + Date.now(),
-        user: {
-          id: 'usr-' + Date.now(),
-          email: data.email,
-          fullName: data.fullName,
-          role: data.role,
-          institution: data.institution,
-          academicTitle: data.academicTitle || (data.role === 'Organizer' ? 'Ban tổ chức' : 'Tác giả'),
-        },
-      }
-      tokenStorage.set(mockResponse.accessToken)
-      return mockResponse
+  register: async (payload: RegisterRequest): Promise<{ message: string }> => {
+    const response = await axiosClient.post<ApiResponse<null>>('/auth/register', payload)
+    if (!response.data.success) {
+      throw new Error(response.data.message || 'Đăng ký tài khoản thất bại.')
     }
+    return {
+      message:
+        response.data.message ||
+        'Đăng ký thành công. Vui lòng kiểm tra email để xác minh tài khoản.',
+    }
+  },
+
+  verifyEmail: async (payload: VerifyEmailRequest): Promise<{ message: string }> => {
+    const response = await axiosClient.post<ApiResponse<null>>('/auth/verify-email', payload)
+    if (!response.data.success) {
+      throw new Error(response.data.message || 'Xác minh email thất bại.')
+    }
+    return { message: response.data.message || 'Xác minh email thành công.' }
+  },
+
+  resendVerification: async (
+    payload: ResendVerificationRequest,
+  ): Promise<{ message: string }> => {
+    const response = await axiosClient.post<ApiResponse<null>>(
+      '/auth/resend-verification',
+      payload,
+    )
+    if (!response.data.success) {
+      throw new Error(response.data.message || 'Không thể gửi lại mã xác minh.')
+    }
+    return { message: response.data.message || 'Mã xác minh mới đã được gửi.' }
+  },
+
+  forgotPassword: async (payload: ForgotPasswordRequest): Promise<{ message: string }> => {
+    const response = await axiosClient.post<ApiResponse<null>>(
+      '/auth/forgot-password',
+      payload,
+    )
+    if (!response.data.success) {
+      throw new Error(response.data.message || 'Không thể gửi yêu cầu đặt lại mật khẩu.')
+    }
+    return {
+      message:
+        response.data.message ||
+        'Nếu email tồn tại trong hệ thống, mã đặt lại mật khẩu sẽ được gửi.',
+    }
+  },
+
+  resetPassword: async (payload: ResetPasswordRequest): Promise<{ message: string }> => {
+    const response = await axiosClient.post<ApiResponse<null>>(
+      '/auth/reset-password',
+      payload,
+    )
+    if (!response.data.success) {
+      throw new Error(response.data.message || 'Đặt lại mật khẩu thất bại.')
+    }
+    return { message: response.data.message || 'Đặt lại mật khẩu thành công.' }
+  },
+
+  getMe: async (): Promise<AuthUser> => {
+    const response = await axiosClient.get<ApiResponse<BackendUserProfileDto>>('/auth/me')
+    const data = unwrapApiResponse(response.data)
+    return mapProfileDtoToAuthUser(data)
+  },
+
+  updateProfile: async (payload: UpdateProfileRequest): Promise<AuthUser> => {
+    const response = await axiosClient.put<ApiResponse<BackendUserProfileDto>>(
+      '/auth/profile',
+      payload,
+    )
+    const data = unwrapApiResponse(response.data)
+    return mapProfileDtoToAuthUser(data)
+  },
+
+  changePassword: async (payload: ChangePasswordRequest): Promise<{ message: string }> => {
+    const response = await axiosClient.post<ApiResponse<null>>(
+      '/auth/change-password',
+      payload,
+    )
+    if (!response.data.success) {
+      throw new Error(response.data.message || 'Đổi mật khẩu thất bại.')
+    }
+    return { message: response.data.message || 'Đổi mật khẩu thành công.' }
   },
 
   logout: () => {

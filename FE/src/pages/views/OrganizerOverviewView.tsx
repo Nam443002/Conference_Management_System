@@ -10,6 +10,7 @@ import {
   ArrowRight,
   Bot,
 } from 'lucide-react'
+import { useToast } from '../../components/ui/ToastProvider'
 
 interface OrganizerOverviewViewProps {
   onNavigateToCreateConference?: () => void
@@ -20,18 +21,13 @@ export const OrganizerOverviewView: React.FC<OrganizerOverviewViewProps> = ({
   onNavigateToCreateConference,
   onNavigateToSubmissions,
 }) => {
+  const toast = useToast()
+
   return (
     <div className="space-y-6">
       {/* Header Bar */}
       <div className="view-header-bar">
         <div>
-          <div className="flex items-center gap-2 text-xs text-slate-500 mb-1">
-            <span>Hội thảo ICAIDS 2026</span>
-            <span>/</span>
-            <span className="text-slate-800 font-semibold">
-              Bàn làm việc Ban tổ chức
-            </span>
-          </div>
           <h1 className="view-title-main">Tổng quan Tiến độ Hội thảo</h1>
           <p className="view-sub-text">
             Theo dõi lượng nộp bản thảo, tiến trình phản biện kín và phân bổ chuyên đề.
@@ -41,7 +37,7 @@ export const OrganizerOverviewView: React.FC<OrganizerOverviewViewProps> = ({
           <button
             type="button"
             className="btn-secondary-craft"
-            onClick={() => alert('Đang xuất tuyển tập Kỷ yếu (PDF / e-Book)...')}
+            onClick={() => toast.info('Chức năng hiện chưa khả dụng.')}
           >
             <Download size={14} />
             <span>Xuất Kỷ yếu</span>

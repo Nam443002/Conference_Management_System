@@ -9,6 +9,7 @@ import {
   FileCheck,
   Building,
 } from 'lucide-react'
+import { useToast } from '../../components/ui/ToastProvider'
 
 interface AuthorPortalViewProps {
   onSelectConference?: (confId: string) => void
@@ -19,6 +20,7 @@ export const AuthorPortalView: React.FC<AuthorPortalViewProps> = ({
   onSelectConference,
   onNavigateToNewSubmission,
 }) => {
+  const toast = useToast()
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedField, setSelectedField] = useState('all')
 
@@ -69,9 +71,7 @@ export const AuthorPortalView: React.FC<AuthorPortalViewProps> = ({
           <button
             type="button"
             className="btn-primary-craft py-2 px-5 text-xs whitespace-nowrap"
-            onClick={() =>
-              alert(`Tìm kiếm hội thảo với từ khóa: "${searchQuery || 'Tất cả'}"`)
-            }
+            onClick={() => toast.info('Chức năng hiện chưa khả dụng.')}
           >
             <Search size={13} />
             <span>Tìm kiếm</span>

@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { Check, Clock, Info, ShieldCheck, ArrowLeft, ArrowRight } from 'lucide-react'
+import { useToast } from '../../components/ui/ToastProvider'
 
 interface OrganizerCreateConferenceViewProps {
   onBackToOverview?: () => void
@@ -8,6 +9,7 @@ interface OrganizerCreateConferenceViewProps {
 export const OrganizerCreateConferenceView: React.FC<
   OrganizerCreateConferenceViewProps
 > = ({ onBackToOverview }) => {
+  const toast = useToast()
   const [timeline, setTimeline] = useState({
     submissionOpen: '01/10/2026 00:00 GMT+7',
     submissionDeadline: '15/11/2026 23:59 GMT+7',
@@ -22,11 +24,6 @@ export const OrganizerCreateConferenceView: React.FC<
       {/* Header Bar */}
       <div className="view-header-bar">
         <div>
-          <div className="text-xs text-slate-500 mb-1 flex items-center gap-1.5">
-            <span>Partner Hub</span>
-            <span>/</span>
-            <span>Quản trị Hội thảo</span>
-          </div>
           <h1 className="view-title-main">Thiết lập Hội thảo Mới</h1>
           <p className="view-sub-text">
             Khởi tạo các thông số kỹ thuật, chuyên đề và mốc thời hạn nhận bài cho hội thảo.
@@ -215,16 +212,14 @@ export const OrganizerCreateConferenceView: React.FC<
               <button
                 type="button"
                 className="btn-secondary-craft"
-                onClick={() => alert('Quay lại Bước 2: Chủ đề & Tracks')}
+                onClick={() => toast.info('Chức năng hiện chưa khả dụng.')}
               >
                 ← Quay lại Bước 2
               </button>
               <button
                 type="button"
                 className="btn-primary-craft"
-                onClick={() =>
-                  alert('Đã lưu cấu hình Mốc thời gian! Tiếp tục sang Bước 4 (Tiêu chí phản biện).')
-                }
+                onClick={() => toast.info('Chức năng hiện chưa khả dụng.')}
               >
                 <span>Tiếp tục: Bước 4 (Tiêu chí)</span>
                 <ArrowRight size={13} />

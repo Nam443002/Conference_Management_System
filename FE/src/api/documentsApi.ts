@@ -28,16 +28,37 @@ export const documentsApi = {
   },
 
   downloadPdf: async (documentId: string, signal?: AbortSignal): Promise<Blob> => {
-    const response = await axiosClient.get<Blob>(`/documents/${encodeURIComponent(documentId)}`, {
-      responseType: 'blob',
-      signal,
-    })
-
-    return response.data
+    const cleanId = documentId.replace(/-/g, '').trim()
+    try {
+      const response = await axiosClient.get<Blob>(`/documents/${encodeURIComponent(cleanId)}`, {
+        responseType: 'blob',
+        signal,
+      })
+      return response.data
+    } catch (error) {
+      if (error !== null && typeof error === 'object' && 'response' in error) {
+        const res = (error as { response?: { data?: unknown } }).response
+        if (res?.data instanceof Blob && res.data.type.includes('json')) {
+          try {
+            const text = await res.data.text()
+            const parsed = JSON.parse(text) as { message?: string }
+            if (parsed.message) {
+              throw new Error(parsed.message, { cause: error })
+            }
+          } catch (inner) {
+            if (inner instanceof Error && inner.message && !inner.message.includes('JSON')) {
+              throw inner
+            }
+          }
+        }
+      }
+      throw error
+    }
   },
 
   deletePdf: async (documentId: string, signal?: AbortSignal): Promise<void> => {
-    await axiosClient.delete(`/documents/${encodeURIComponent(documentId)}`, {
+    const cleanId = documentId.replace(/-/g, '').trim()
+    await axiosClient.delete(`/documents/${encodeURIComponent(cleanId)}`, {
       signal,
     })
   },

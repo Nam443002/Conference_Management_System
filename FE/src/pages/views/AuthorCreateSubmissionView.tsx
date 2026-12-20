@@ -8,6 +8,7 @@ import {
   ArrowLeft,
   FileCheck,
 } from 'lucide-react'
+import { useToast } from '../../components/ui/ToastProvider'
 
 interface AuthorCreateSubmissionViewProps {
   onBackToPortal?: () => void
@@ -16,6 +17,7 @@ interface AuthorCreateSubmissionViewProps {
 export const AuthorCreateSubmissionView: React.FC<
   AuthorCreateSubmissionViewProps
 > = ({ onBackToPortal }) => {
+  const toast = useToast()
   const [formData, setFormData] = useState({
     conference: 'VCAI-2026',
     track: 'ai-ml',
@@ -33,7 +35,7 @@ export const AuthorCreateSubmissionView: React.FC<
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   const handleSaveDraft = () => {
-    alert('Đã lưu bản nháp thành công! Bạn có thể tiếp tục hoàn thiện bất kỳ lúc nào.')
+    toast.info('Chức năng hiện chưa khả dụng.')
   }
 
   const handleNextStep = (e: React.FormEvent) => {
@@ -41,9 +43,7 @@ export const AuthorCreateSubmissionView: React.FC<
     setIsSubmitting(true)
     setTimeout(() => {
       setIsSubmitting(false)
-      alert(
-        'Đã lưu thông tin Bước 1! Đang chuyển tiếp sang Bước 2: Danh sách Đồng tác giả.'
-      )
+      toast.info('Chức năng hiện chưa khả dụng.')
     }, 600)
   }
 
@@ -52,11 +52,6 @@ export const AuthorCreateSubmissionView: React.FC<
       {/* Header Bar */}
       <div className="view-header-bar">
         <div>
-          <div className="text-xs text-slate-500 mb-1 flex items-center gap-1.5">
-            <span>Tác giả</span>
-            <span>/</span>
-            <span>Hội thảo VCAI 2026</span>
-          </div>
           <h1 className="view-title-main">Quy trình Nộp Bản thảo Mới (Submission Wizard)</h1>
           <p className="view-sub-text">
             Hoàn thiện 4 bước để gửi bài báo tham dự hội thảo khoa học chuẩn quốc tế.
@@ -219,7 +214,7 @@ export const AuthorCreateSubmissionView: React.FC<
                 className="p-6 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-slate-50 transition-colors flex flex-col items-center justify-center text-center cursor-pointer"
                 onClick={() => {
                   setUploadedFile('Ban_thao_VCAI_2026_an_danh.pdf (4.2 MB)')
-                  alert('Đã đính kèm tệp bản thảo PDF ẩn danh thành công!')
+                  toast.info('Chức năng hiện chưa khả dụng.')
                 }}
               >
                 <div className="w-10 h-10 rounded-full bg-blue-50 text-[#1E40AF] flex items-center justify-center mb-2">

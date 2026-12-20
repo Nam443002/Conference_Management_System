@@ -228,7 +228,7 @@ $env:Jwt__ExpirationMinutes = "60"
 Khi PostgreSQL dùng cổng Windows `5433`:
 
 ```powershell
-$env:ConnectionStrings__DefaultConnection = "Host=127.0.0.1;Port=5433;Database=conference_ai;Username=conference_user;Password=conference_password;SSL Mode=Disable"
+$env:ConnectionStrings__DefaultConnection = "Host=127.0.0.1;Port=5433;Database=conference_ai;Username=conference_user;Password=<POSTGRES_PASSWORD>;SSL Mode=Disable"
 ```
 
 Có thể thay thông tin local, nhưng không commit mật khẩu thật.

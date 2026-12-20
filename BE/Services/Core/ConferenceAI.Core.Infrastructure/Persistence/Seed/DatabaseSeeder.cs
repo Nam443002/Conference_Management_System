@@ -48,8 +48,7 @@ public static class DatabaseSeeder
         // ── Resolve seed password ───────────────────────────────────
         var defaultPassword =
             configuration["Seed:DefaultPassword"]
-            ?? Environment.GetEnvironmentVariable("Seed__DefaultPassword")
-            ?? "Password@123";
+            ?? Environment.GetEnvironmentVariable("Seed__DefaultPassword");
 
         // ── Seed 4 Tài khoản mẫu (Active) ───────────────────────────
         var seedUsers = new[]
@@ -87,8 +86,6 @@ public static class DatabaseSeeder
              Role: RoleNames.Reviewer)
         };
 
-        var passwordHash = passwordHasher.Hash(defaultPassword);
-
         var roles = await dbContext.Roles
             .IgnoreQueryFilters()
             .Where(r => roleNames.Contains(r.Name))
@@ -96,30 +93,39 @@ public static class DatabaseSeeder
 
         var pendingUserRoles = new List<(Guid UserId, string RoleName)>();
 
-        foreach (var (email, fullName, roleName) in seedUsers)
+        if (!string.IsNullOrWhiteSpace(defaultPassword))
         {
-            var userExists = await dbContext.Users
-                .IgnoreQueryFilters()
-                .AnyAsync(
-                    u => u.Email == email,
-                    cancellationToken);
+            var passwordHash = passwordHasher.Hash(defaultPassword);
 
-            if (userExists)
+            foreach (var (email, fullName, roleName) in seedUsers)
             {
-                continue;
+                var userExists = await dbContext.Users
+                    .IgnoreQueryFilters()
+                    .AnyAsync(
+                        u => u.Email == email,
+                        cancellationToken);
+
+                if (userExists)
+                {
+                    continue;
+                }
+
+                var user = new User(
+                    fullName: fullName,
+                    email: email,
+                    passwordHash: passwordHash,
+                    organization: "ConferenceAI",
+                    country: "Vietnam");
+
+                user.VerifyEmail();
+
+                dbContext.Users.Add(user);
+                pendingUserRoles.Add((user.Id, roleName));
             }
-
-            var user = new User(
-                fullName: fullName,
-                email: email,
-                passwordHash: passwordHash,
-                organization: "ConferenceAI",
-                country: "Vietnam");
-
-            user.VerifyEmail();
-
-            dbContext.Users.Add(user);
-            pendingUserRoles.Add((user.Id, roleName));
+        }
+        else
+        {
+            logger?.LogWarning("Seed:DefaultPassword chưa được cấu hình; bỏ qua việc tạo mới tài khoản mẫu.");
         }
 
         if (pendingUserRoles.Count > 0)

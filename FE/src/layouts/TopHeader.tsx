@@ -1,9 +1,10 @@
 import React, { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import {
-  Search,
-  Bell,
   ChevronDown,
   LogOut,
+  Menu,
+  Search,
   User as UserIcon,
 } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
@@ -18,16 +19,18 @@ interface TopHeaderProps {
 export const TopHeader: React.FC<TopHeaderProps> = ({
   title,
   subtitle,
-  showSearch = true,
+  showSearch = false,
 }) => {
   const { user, logout } = useAuth()
-  const role: UserRole = user?.role || 'Admin'
+  const navigate = useNavigate()
+  const role: UserRole = user?.role || 'Author'
   const [showDropdown, setShowDropdown] = useState(false)
 
   const roleMeta: Record<UserRole, { badge: string }> = {
-    Admin: { badge: 'Quản trị hệ thống' },
+    Administrator: { badge: 'Quản trị hệ thống' },
     Organizer: { badge: 'Ban tổ chức' },
-    Author: { badge: 'Tác giả' },
+    Reviewer: { badge: 'Phản biện viên' },
+    Author: { badge: 'Người dùng' },
   }
 
   const getInitials = (name?: string) => {
@@ -37,43 +40,47 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
     return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
   }
 
+  const handleToggleMobileMenu = () => {
+    window.dispatchEvent(new CustomEvent('conferenceai:toggle-mobile-sidebar'))
+  }
+
   return (
     <header className="app-top-header">
-      {/* Page Title */}
-      {(title || subtitle) && (
-        <div className="header-page-info">
-          {title && <h1>{title}</h1>}
-          {subtitle && <p>{subtitle}</p>}
-        </div>
-      )}
+      <div className="header-left-cluster">
+        <button
+          type="button"
+          className="mobile-menu-btn"
+          onClick={handleToggleMobileMenu}
+          aria-label="Mở menu điều hướng"
+          title="Menu"
+        >
+          <Menu size={18} />
+        </button>
 
-      {/* Search Input Box */}
-      {showSearch && (
-        <div className="header-search-wrapper">
-          <Search size={15} className="header-search-icon" aria-hidden="true" />
-          <input
-            type="text"
-            placeholder="Vui lòng nhập từ khóa tìm kiếm..."
-            className="header-search-input"
-            aria-label="Tìm kiếm trong hệ thống"
-          />
-        </div>
-      )}
+        {/* Page Title */}
+        {(title || subtitle) && (
+          <div className="header-page-info">
+            {title && <h1>{title}</h1>}
+            {subtitle && <p>{subtitle}</p>}
+          </div>
+        )}
+
+        {/* Search Input Box (only shown when explicitly enabled) */}
+        {showSearch && (
+          <div className="header-search-wrapper">
+            <Search size={15} className="header-search-icon" aria-hidden="true" />
+            <input
+              type="text"
+              placeholder="Tìm kiếm..."
+              className="header-search-input"
+              aria-label="Tìm kiếm trong hệ thống"
+            />
+          </div>
+        )}
+      </div>
 
       {/* Right Controls Cluster */}
       <div className="header-right-cluster">
-        {/* Notification Icon */}
-        <button
-          type="button"
-          className="header-notification-btn"
-          title="Thông báo hệ thống"
-          aria-label="Thông báo"
-        >
-          <Bell size={17} />
-          <span className="notification-status-dot" />
-        </button>
-
-        {/* User Profile Capsule */}
         <div className="user-profile-menu-container">
           <button
             type="button"
@@ -95,7 +102,6 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             <ChevronDown size={14} className="user-dropdown-arrow" />
           </button>
 
-          {/* Flyout Menu */}
           {showDropdown && (
             <div className="user-flyout-dropdown">
               <div className="user-flyout-header">
@@ -106,7 +112,10 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
               <button
                 type="button"
                 className="user-flyout-item"
-                onClick={() => setShowDropdown(false)}
+                onClick={() => {
+                  setShowDropdown(false)
+                  navigate('/profile')
+                }}
               >
                 <UserIcon size={14} />
                 <span>Hồ sơ cá nhân</span>
