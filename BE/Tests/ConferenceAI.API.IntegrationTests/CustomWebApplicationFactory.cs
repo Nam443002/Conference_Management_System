@@ -6,6 +6,8 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -128,6 +130,12 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
                 {
                     using var scope = host.Services.CreateScope();
                     var db = scope.ServiceProvider.GetRequiredService<ConferenceDbContext>();
+                    if (db.Database.HasPendingModelChanges())
+                    {
+                        var diagnostics = DescribePendingModelChanges(db);
+                        throw new InvalidOperationException(
+                            $"Pending model changes detected on {Environment.OSVersion}:\n{diagnostics}");
+                    }
                     db.Database.Migrate();
 
                     if (!db.Roles.Any(r => r.Name == RoleNames.Author))
@@ -188,5 +196,50 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
         using var scope = Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ConferenceDbContext>();
         return await action(db);
+    }
+
+    private static string DescribePendingModelChanges(ConferenceDbContext db)
+    {
+        var migrationsAssembly = db.GetService<IMigrationsAssembly>();
+        var modelDiffer = db.GetService<IMigrationsModelDiffer>();
+        var modelRuntimeInitializer = db.GetService<IModelRuntimeInitializer>();
+        var designTimeModel = db.GetService<IDesignTimeModel>().Model;
+
+        var snapshotType = migrationsAssembly.ModelSnapshot?.GetType().FullName ?? "<null>";
+        var snapshotModel = migrationsAssembly.ModelSnapshot?.Model;
+        if (snapshotModel is IMutableModel mutableSnapshot)
+        {
+            snapshotModel = mutableSnapshot.FinalizeModel();
+        }
+        if (snapshotModel is not null)
+        {
+            snapshotModel = modelRuntimeInitializer.Initialize(snapshotModel);
+        }
+
+        var diffs = modelDiffer.GetDifferences(
+            snapshotModel?.GetRelationalModel(),
+            designTimeModel.GetRelationalModel());
+
+        var lines = new List<string>
+        {
+            $"Runtime={Environment.Version}, EF={typeof(DbContext).Assembly.GetName().Version}, NpgsqlProvider={db.Database.ProviderName}",
+            $"SnapshotType={snapshotType}, SnapshotEntities={snapshotModel?.GetEntityTypes().Count() ?? -1}, DesignTimeEntities={designTimeModel.GetEntityTypes().Count()}",
+            $"MigrationsCount={migrationsAssembly.Migrations.Count}, DiffCount={diffs.Count}"
+        };
+
+        foreach (var op in diffs.Take(30))
+        {
+            var props = op.GetType()
+                .GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)
+                .Where(p => p.Name is "Table" or "Schema" or "Name" or "Column" or "ColumnType" or "ClrType" or "IsNullable" or "IsUnique" or "MaxLength" or "DefaultValue" or "Filter" or "PrincipalTable" or "OldColumn")
+                .Select(p =>
+                {
+                    try { return $"{p.Name}={p.GetValue(op)}"; }
+                    catch { return $"{p.Name}=<err>"; }
+                });
+            lines.Add($"- {op.GetType().Name}: {string.Join(", ", props)}");
+        }
+
+        return string.Join(Environment.NewLine, lines);
     }
 }
