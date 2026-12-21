@@ -207,15 +207,24 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
 
         var snapshotType = migrationsAssembly.ModelSnapshot?.GetType().FullName ?? "<null>";
         var snapshotModel = migrationsAssembly.ModelSnapshot?.Model;
-        if (snapshotModel is IMutableModel mutableSnapshot)
-        {
-            snapshotModel = mutableSnapshot.FinalizeModel();
-        }
         if (snapshotModel is not null)
         {
-            snapshotModel = modelRuntimeInitializer.Initialize(snapshotModel);
+            try
+            {
+                if (snapshotModel is IMutableModel mutableSnapshot)
+                {
+                    snapshotModel = mutableSnapshot.FinalizeModel();
+                }
+
+                snapshotModel = modelRuntimeInitializer.Initialize(snapshotModel);
+            }
+            catch (InvalidOperationException)
+            {
+                // Already finalized and initialized by HasPendingModelChanges().
+            }
         }
 
+        // Also inspect the fresh snapshot model if needed, and compare against design-time model.
         var diffs = modelDiffer.GetDifferences(
             snapshotModel?.GetRelationalModel(),
             designTimeModel.GetRelationalModel());
@@ -231,13 +240,40 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
         {
             var props = op.GetType()
                 .GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)
-                .Where(p => p.Name is "Table" or "Schema" or "Name" or "Column" or "ColumnType" or "ClrType" or "IsNullable" or "IsUnique" or "MaxLength" or "DefaultValue" or "Filter" or "PrincipalTable" or "OldColumn")
+                .Where(p => p.Name is "Table" or "Schema" or "Name" or "Column" or "ColumnType" or "ClrType" or "IsNullable" or "IsUnique" or "MaxLength" or "DefaultValue" or "Filter" or "PrincipalTable")
                 .Select(p =>
                 {
                     try { return $"{p.Name}={p.GetValue(op)}"; }
                     catch { return $"{p.Name}=<err>"; }
-                });
+                })
+                .ToList();
+
+            var oldColProp = op.GetType().GetProperty("OldColumn");
+            if (oldColProp?.GetValue(op) is { } oldCol)
+            {
+                var oldProps = oldCol.GetType()
+                    .GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)
+                    .Where(p => p.Name is "ColumnType" or "ClrType" or "IsNullable" or "MaxLength" or "DefaultValue")
+                    .Select(p =>
+                    {
+                        try { return $"Old.{p.Name}={p.GetValue(oldCol)}"; }
+                        catch { return $"Old.{p.Name}=<err>"; }
+                    });
+                props.AddRange(oldProps);
+            }
+
             lines.Add($"- {op.GetType().Name}: {string.Join(", ", props)}");
+        }
+
+        // Fallback if relational model diff is empty (e.g. annotation-only change or provider mismatch)
+        if (diffs.Count == 0 && snapshotModel is not null)
+        {
+            var snapshotEntities = snapshotModel.GetEntityTypes().Select(e => e.Name).OrderBy(n => n).ToList();
+            var designEntities = designTimeModel.GetEntityTypes().Select(e => e.Name).OrderBy(n => n).ToList();
+            lines.Add($"SnapshotOnlyEntities=[{string.Join(", ", snapshotEntities.Except(designEntities))}]");
+            lines.Add($"DesignOnlyEntities=[{string.Join(", ", designEntities.Except(snapshotEntities))}]");
+            lines.Add($"SnapshotAnnotations=[{string.Join(", ", snapshotModel.GetAnnotations().Select(a => $"{a.Name}={a.Value}"))}]");
+            lines.Add($"DesignAnnotations=[{string.Join(", ", designTimeModel.GetAnnotations().Select(a => $"{a.Name}={a.Value}"))}]");
         }
 
         return string.Join(Environment.NewLine, lines);
