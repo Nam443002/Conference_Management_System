@@ -49,9 +49,9 @@ Báo cáo kết quả chẩn đoán các lỗi phát hiện khi chạy bộ `Con
    - **Đề xuất:** Nâng `Microsoft.Extensions.Identity.Core` lên bản vá mới nhất (chưa sửa `.csproj` trong task này).
 
 8. **`POST /api/papers` chấp nhận gắn `DocumentId` thuộc về người dùng khác (`PapersIntegrationTests.SubmitPaper_AttachingAnotherUsersDocumentId_CurrentlyAcceptedAndExposesDocument`):**
-   - **Mức độ:** Trung bình (Medium) — **cần BE xác nhận**
-   - **Hiện tượng:** `PaperService.SubmitPaperAsync` (`PaperService.cs:156-209`) không kiểm tra quyền sở hữu `dto.DocumentId`. Author khác có thể gắn `documentId` của nạn nhân vào bài báo của mình (`200 OK`), sau đó **Organizer của hội thảo kẻ tấn công tải được file PDF của nạn nhân qua `GET /api/documents/{documentId}` (`200 OK`)**.
-   - **Bước tái hiện:** Victim upload PDF (`docV`) → Attacker gọi `POST /api/papers` với `documentId = docV` → Organizer gọi `GET /api/documents/{docV}` trả `200 OK`.
+   - **Mức độ:** Cao (High) — **cần BE xác nhận**
+   - **Hiện tượng & hậu quả:** `PaperService.SubmitPaperAsync` (`PaperService.cs:156-209`) không kiểm tra quyền sở hữu `dto.DocumentId`. Author khác có thể gắn `documentId` của nạn nhân vào bài báo của mình (`200 OK`), dẫn tới hậu quả **đọc được file PDF của người khác qua `DocumentAccessService`** (`Organizer` hội thảo kẻ tấn công gọi `GET /api/documents/{documentId}` trả `200 OK`).
+   - **Bước tái hiện:** Victim upload PDF (`docV`) → Attacker gọi `POST /api/papers` với `documentId = docV` → Organizer của hội thảo kẻ tấn công gọi `GET /api/documents/{docV}` trả `200 OK`.
 
 9. **`POST /api/papers` chấp nhận `DocumentId` không tồn tại (`PapersIntegrationTests.SubmitPaper_NonExistentDocumentId_CurrentlyAccepted`):**
    - **Mức độ:** Trung bình (Medium) — **cần BE xác nhận**
@@ -65,6 +65,35 @@ Báo cáo kết quả chẩn đoán các lỗi phát hiện khi chạy bộ `Con
     - **Mức độ:** Thấp (Low) — **cần BE xác nhận**
     - **Hiện tượng:** `CreatePaperDto` và `PaperService` chưa validate độ dài tối đa trước khi ghi DB; khi `Title` dài 501 ký tự, PostgreSQL ném lỗi cột `character varying(500)` và middleware trả `500 InternalServerError`.
     - **Ghi chú test:** Đánh dấu `[PostgresOnlyFact]` vì EF Core InMemory không enforce `HasMaxLength(500)`.
+
+12. **Double-blind rò rỉ danh tính qua `Versions[].FileName` và `SubmissionNotes` (`ReviewsIntegrationTests.DoubleBlind_FileNameAndSubmissionNotesWithAuthorIdentity_CurrentlyLeakedToReviewer`):**
+    - **Mức độ:** Cao (High) — **cần BE xác nhận**
+    - **Hiện tượng:** `PaperService.MapToPaperDto` (`PaperService.cs:553-566`) trả nguyên `FileName` và `SubmissionNotes` cho Reviewer không che/lọc. Nếu tác giả đặt tên file hoặc ghi chú chứa tên/đơn vị của mình, danh tính bị lộ trực tiếp trong JSON response.
+    - **Ghi chú test:** Khi BE che/sanitized các field này cho Reviewer, test trên sẽ phải đảo assertion từ `Contains` sang `DoesNotContain`.
+
+13. **`POST /api/reviews/assignments` không kiểm tra xung đột lợi ích với đồng tác giả hoặc cùng đơn vị (`ReviewsIntegrationTests.AssignReviewer_CoAuthorAndSameOrganization_CurrentlyAllowed`):**
+    - **Mức độ:** Trung bình (Medium) — **cần BE xác nhận**
+    - **Hiện tượng:** `ReviewService.AssignReviewerAsync` (`ReviewService.cs:138-139`) chỉ chặn `paper.SubmittedByUserId == dto.ReviewerId`. Đồng tác giả (email nằm trong `paper.Authors`) và reviewer cùng `Organization` với tác giả vẫn được phân công (`200 OK`).
+
+14. **`POST /api/reviews/assignments` cho phép phân công trên bài `Withdrawn`/`Rejected`/`Accepted` (`ReviewsIntegrationTests.AssignReviewer_OnWithdrawnRejectedAndAcceptedPapers_CurrentlyAllowed`):**
+    - **Mức độ:** Trung bình (Medium) — **cần BE xác nhận**
+    - **Hiện tượng:** Service không kiểm tra trạng thái `Paper.Status` trước khi tạo `ReviewAssignment`, nên vẫn tạo được phân công mới (`200 OK`, `Assigned`) cho bài đã rút, bị từ chối hoặc đã chấp nhận.
+
+15. **`GET /api/reports/summary?conferenceId=` với Organizer hội thảo khác trả `200 OK` rỗng và lộ `TotalReviewers` toàn hệ thống (`ReportsIntegrationTests.GetSummary_OrganizerQueryingOtherConference_ReturnsOkWithEmptyStatsAndGlobalReviewerCount`):**
+    - **Mức độ:** Trung bình (Medium) — **cần BE xác nhận**
+    - **Hiện tượng:** `ReportService.GetSummaryAsync` (`ReportService.cs:38-41, 132-136`) lọc `CreatedBy == currentUserId` thay vì trả `403 Forbidden`, dẫn tới Organizer truyền `conferenceId` của người khác nhận `200 OK` với số liệu rỗng (`TotalConferences = 0, TotalSubmissions = 0`), đồng thời `TotalReviewers` luôn đếm toàn hệ thống.
+
+16. **`POST /api/reviews/assignments` không giới hạn số bài mỗi reviewer (`ReviewsIntegrationTests.AssignReviewer_NoMaxAssignmentsLimitPerReviewer_CurrentlyAllowsManyPapers`):**
+    - **Mức độ:** Thấp (Low) — **cần BE xác nhận**
+    - **Hiện tượng:** `ActiveAssignmentsCount` chỉ tính để hiển thị ở `GET /api/reviews/reviewers`; không có ngưỡng chặn khi phân công (test phân công 6 bài liên tiếp cho 1 reviewer đều trả `200 OK`).
+
+17. **`POST /api/reviews/assignments` và `submit` chấp nhận `DueDate` đã qua (`ReviewsIntegrationTests.AssignReviewerAndSubmit_WhenDueDateAlreadyPassed_CurrentlyAllowed`):**
+    - **Mức độ:** Thấp (Low) — **cần BE xác nhận**
+    - **Hiện tượng:** Không kiểm tra `DueDate` phải ở tương lai khi phân công và không chặn nộp phản biện trễ hạn (`DueDate = UtcNow.AddDays(-5)` vẫn trả `200 OK` ở cả assign lẫn submit).
+
+18. **`POST /api/reviews/assignments/{id}/submit` cho phép nộp lại/ghi đè sau khi đã `Completed` (`ReviewsIntegrationTests.SubmitReview_WhenAssigned_AutoAcceptsAndMarksCompleted_AndResubmitUpdatesReview`):**
+    - **Mức độ:** Thông tin (Info) — **cần BE xác nhận**
+    - **Hiện tượng:** `ReviewService.SubmitReviewAsync` (`ReviewService.cs:274-300`) cập nhật trực tiếp bản ghi `Review` cũ (`Id` giữ nguyên, điểm và nhận xét bị ghi đè) thay vì chặn chỉnh sửa sau `Completed`.
 
 ---
 
