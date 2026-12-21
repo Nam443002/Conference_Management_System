@@ -39,6 +39,8 @@ public interface IConferenceDbContext
 
     DbSet<PaperVersion> PaperVersions { get; }
 
+    DbSet<PaperStatusHistory> PaperStatusHistories { get; }
+
     // Reviews & Decisions
     DbSet<ReviewAssignment> ReviewAssignments { get; }
 

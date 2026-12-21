@@ -6,6 +6,7 @@ using ConferenceAI.Constants.Reviews;
 using ConferenceAI.Core.Application.Audit.Services;
 using ConferenceAI.Core.Application.Common.Interfaces;
 using ConferenceAI.Core.Application.Reviews.DTOs;
+using ConferenceAI.Core.Domain.Conferences;
 using ConferenceAI.Core.Domain.Identity;
 using ConferenceAI.Core.Domain.Reviews;
 using Microsoft.EntityFrameworkCore;
@@ -14,6 +15,8 @@ namespace ConferenceAI.Core.Application.Reviews.Services;
 
 public sealed class ReviewService : IReviewService
 {
+    private const int MaxActiveAssignmentsPerReviewer = 10;
+
     private readonly IConferenceDbContext _db;
     private readonly ICurrentUserService _currentUserService;
     private readonly IAuditLogService _auditLogService;
@@ -51,10 +54,11 @@ public sealed class ReviewService : IReviewService
             {
                 var userAssignments = assignments.Where(a => a.ReviewerId == r.Id).ToList();
                 var completed = userAssignments
-                    .Where(a => a.Status == ReviewAssignmentStatus.Completed)
+                    .Where(a => a.Status == ReviewAssignmentStatus.Completed &&
+                                a.Review != null &&
+                                a.Review.Status == ReviewStatus.Submitted)
                     .ToList();
                 var scores = completed
-                    .Where(a => a.Review != null)
                     .Select(a => a.Review!.Score)
                     .ToList();
 
@@ -85,11 +89,7 @@ public sealed class ReviewService : IReviewService
         var isAdmin = _currentUserService.IsInRole(RoleNames.Administrator);
         var isOrganizer = _currentUserService.IsInRole(RoleNames.Organizer);
 
-        var query = _db.ReviewAssignments
-            .Include(ra => ra.Paper)
-                .ThenInclude(p => p.Conference)
-            .Include(ra => ra.Review)
-            .AsQueryable();
+        var query = BuildAssignmentIncludeQuery();
 
         if (mineOnly || (!isAdmin && !isOrganizer))
         {
@@ -129,6 +129,7 @@ public sealed class ReviewService : IReviewService
 
         var paper = await _db.Papers
             .Include(p => p.Conference)
+            .Include(p => p.Authors)
             .FirstOrDefaultAsync(p => p.Id == dto.PaperId, ct)
             ?? throw new UserFriendlyException("Không tìm thấy bài báo.", statusCode: 404);
 
@@ -136,7 +137,7 @@ public sealed class ReviewService : IReviewService
             throw new UserFriendlyException("Bạn không có quyền phân công phản biện cho hội thảo này.", "FORBIDDEN", 403);
 
         if (paper.SubmittedByUserId == dto.ReviewerId)
-            throw new UserFriendlyException("Không thể phân công tác giả tự phản biện bài báo của chính mình.");
+            throw new UserFriendlyException("Không thể phân công tác giả tự phản biện bài báo của chính mình.", "COI_DETECTED", 400);
 
         var reviewer = await _db.Users
             .Include(u => u.UserRoles)
@@ -150,11 +151,38 @@ public sealed class ReviewService : IReviewService
             throw new UserFriendlyException("Người dùng này không có vai trò Reviewer đang hoạt động.");
         }
 
+        // UC-07: Kiểm tra xung đột lợi ích (COI) với danh sách đồng tác giả theo email.
+        var hasCoAuthorConflict = paper.Authors.Any(a =>
+            !string.IsNullOrWhiteSpace(a.Email) &&
+            a.Email.Trim().Equals(reviewer.Email.Trim(), StringComparison.OrdinalIgnoreCase));
+
+        if (hasCoAuthorConflict)
+        {
+            throw new UserFriendlyException(
+                "Phát hiện xung đột lợi ích (COI): email người phản biện trùng với tác giả/đồng tác giả của bài báo.",
+                "COI_DETECTED",
+                400);
+        }
+
         var exists = await _db.ReviewAssignments
             .AnyAsync(ra => ra.PaperId == dto.PaperId && ra.ReviewerId == dto.ReviewerId, ct);
 
         if (exists)
             throw new UserFriendlyException("Phản biện viên này đã được phân công cho bài báo.");
+
+        var activeLoad = await _db.ReviewAssignments
+            .CountAsync(ra =>
+                ra.ReviewerId == dto.ReviewerId &&
+                (ra.Status == ReviewAssignmentStatus.Assigned || ra.Status == ReviewAssignmentStatus.Accepted),
+                ct);
+
+        if (activeLoad >= MaxActiveAssignmentsPerReviewer)
+        {
+            throw new UserFriendlyException(
+                $"Người phản biện đã đạt giới hạn tải công việc ({MaxActiveAssignmentsPerReviewer} bài đang xử lý).",
+                "REVIEWER_OVERLOADED",
+                400);
+        }
 
         var dueDate = dto.DueDate == default
             ? DateTime.UtcNow.AddDays(14)
@@ -170,7 +198,16 @@ public sealed class ReviewService : IReviewService
         _db.ReviewAssignments.Add(assignment);
 
         if (paper.Status == PaperStatus.Submitted)
+        {
+            var previousStatus = paper.Status;
             paper.ChangeStatus(PaperStatus.UnderReview, currentUserId);
+            _db.PaperStatusHistories.Add(new Domain.Papers.PaperStatusHistory(
+                paper.Id,
+                previousStatus,
+                PaperStatus.UnderReview,
+                currentUserId,
+                $"Chuyển sang đang phản biện khi phân công {reviewer.Email}."));
+        }
 
         await _db.SaveChangesAsync(ct);
 
@@ -182,23 +219,56 @@ public sealed class ReviewService : IReviewService
             $"Phân công {reviewer.Email} phản biện bài {paper.Code}",
             ct);
 
-        var loaded = await _db.ReviewAssignments
-            .Include(ra => ra.Paper)
-                .ThenInclude(p => p.Conference)
-            .Include(ra => ra.Review)
+        var loaded = await BuildAssignmentIncludeQuery()
             .FirstAsync(ra => ra.Id == assignment.Id, ct);
 
         return MapToDto(loaded, reviewer);
+    }
+
+    public async Task CancelAssignmentAsync(Guid assignmentId, CancellationToken ct = default)
+    {
+        var currentUserId = GetCurrentUserId();
+        var isAdmin = _currentUserService.IsInRole(RoleNames.Administrator);
+
+        var assignment = await _db.ReviewAssignments
+            .Include(ra => ra.Paper)
+                .ThenInclude(p => p.Conference)
+            .Include(ra => ra.Review)
+            .FirstOrDefaultAsync(ra => ra.Id == assignmentId, ct)
+            ?? throw new UserFriendlyException("Không tìm thấy phân công phản biện.", statusCode: 404);
+
+        if (!isAdmin && assignment.Paper.Conference.CreatedBy != currentUserId)
+            throw new UserFriendlyException("Bạn không có quyền hủy phân công phản biện này.", "FORBIDDEN", 403);
+
+        if (assignment.Status == ReviewAssignmentStatus.Completed ||
+            assignment.Review?.Status == ReviewStatus.Submitted)
+        {
+            throw new UserFriendlyException(
+                "Không thể hủy phân công đã nộp đánh giá chính thức.",
+                "REVIEW_ALREADY_SUBMITTED",
+                400);
+        }
+
+        var conferenceId = assignment.Paper.ConferenceId;
+        var paperCode = assignment.Paper.Code;
+
+        _db.ReviewAssignments.Remove(assignment);
+        await _db.SaveChangesAsync(ct);
+
+        await _auditLogService.LogAsync(
+            AuditAction.Delete,
+            "ReviewAssignment",
+            assignmentId.ToString(),
+            conferenceId,
+            $"Hủy phân công phản biện bài {paperCode}",
+            ct);
     }
 
     public async Task<ReviewAssignmentDto> AcceptAssignmentAsync(Guid assignmentId, CancellationToken ct = default)
     {
         var currentUserId = GetCurrentUserId();
 
-        var assignment = await _db.ReviewAssignments
-            .Include(ra => ra.Paper)
-                .ThenInclude(p => p.Conference)
-            .Include(ra => ra.Review)
+        var assignment = await BuildAssignmentIncludeQuery()
             .FirstOrDefaultAsync(ra => ra.Id == assignmentId, ct)
             ?? throw new UserFriendlyException("Không tìm thấy phân công phản biện.", statusCode: 404);
 
@@ -222,10 +292,7 @@ public sealed class ReviewService : IReviewService
     {
         var currentUserId = GetCurrentUserId();
 
-        var assignment = await _db.ReviewAssignments
-            .Include(ra => ra.Paper)
-                .ThenInclude(p => p.Conference)
-            .Include(ra => ra.Review)
+        var assignment = await BuildAssignmentIncludeQuery()
             .FirstOrDefaultAsync(ra => ra.Id == assignmentId, ct)
             ?? throw new UserFriendlyException("Không tìm thấy phân công phản biện.", statusCode: 404);
 
@@ -242,38 +309,47 @@ public sealed class ReviewService : IReviewService
         return MapToDto(assignment, reviewer);
     }
 
-    public async Task<ReviewAssignmentDto> SubmitReviewAsync(
+    public async Task<ReviewAssignmentDto> SaveDraftReviewAsync(
         Guid assignmentId,
         SubmitReviewDto dto,
         CancellationToken ct = default)
     {
         var currentUserId = GetCurrentUserId();
 
-        var assignment = await _db.ReviewAssignments
-            .Include(ra => ra.Paper)
-                .ThenInclude(p => p.Conference)
-            .Include(ra => ra.Review)
+        var assignment = await BuildAssignmentIncludeQuery()
             .FirstOrDefaultAsync(ra => ra.Id == assignmentId, ct)
             ?? throw new UserFriendlyException("Không tìm thấy phân công phản biện.", statusCode: 404);
 
         if (assignment.ReviewerId != currentUserId)
-            throw new UserFriendlyException("Bạn không có quyền nộp phản biện cho phân công này.", "FORBIDDEN", 403);
+            throw new UserFriendlyException("Bạn không có quyền lưu nháp cho phân công này.", "FORBIDDEN", 403);
 
         if (assignment.Status == ReviewAssignmentStatus.Declined)
-            throw new UserFriendlyException("Không thể nộp đánh giá cho lời mời đã từ chối.");
+            throw new UserFriendlyException("Không thể lưu nháp cho lời mời đã từ chối.");
+
+        if (assignment.Review?.Status == ReviewStatus.Submitted)
+        {
+            throw new UserFriendlyException(
+                "Phản biện đã được gửi chính thức, không thể lưu nháp hoặc chỉnh sửa.",
+                "REVIEW_LOCKED",
+                400);
+        }
 
         if (dto.Score < 0 || dto.Score > 10)
             throw new UserFriendlyException("Điểm đánh giá phải nằm trong khoảng từ 0 đến 10.");
 
-        if (string.IsNullOrWhiteSpace(dto.EvaluationSummary))
-            throw new UserFriendlyException("Tóm tắt đánh giá không được để trống.");
+        var conferenceCriteria = await _db.ReviewCriteria
+            .Where(c => c.ConferenceId == assignment.Paper.ConferenceId)
+            .ToListAsync(ct);
+
+        ValidateCriteriaScores(conferenceCriteria, dto.CriteriaScores, requireAllCriteria: false);
 
         if (assignment.Status == ReviewAssignmentStatus.Assigned)
             assignment.AcceptInvitation();
 
+        Review review;
         if (assignment.Review is null)
         {
-            var review = new Review(
+            review = Review.CreateDraft(
                 assignment.Id,
                 dto.Score,
                 dto.EvaluationSummary,
@@ -288,7 +364,8 @@ public sealed class ReviewService : IReviewService
         }
         else
         {
-            assignment.Review.Update(
+            review = assignment.Review;
+            review.SaveDraft(
                 dto.Score,
                 dto.EvaluationSummary,
                 dto.Recommendation,
@@ -299,7 +376,91 @@ public sealed class ReviewService : IReviewService
                 currentUserId);
         }
 
+        SyncCriteriaScores(review, dto.CriteriaScores);
+        await _db.SaveChangesAsync(ct);
+
+        var reviewer = await _db.Users.FirstOrDefaultAsync(u => u.Id == currentUserId, ct);
+        var updated = await BuildAssignmentIncludeQuery()
+            .FirstAsync(ra => ra.Id == assignmentId, ct);
+
+        return MapToDto(updated, reviewer);
+    }
+
+    public async Task<ReviewAssignmentDto> SubmitReviewAsync(
+        Guid assignmentId,
+        SubmitReviewDto dto,
+        CancellationToken ct = default)
+    {
+        var currentUserId = GetCurrentUserId();
+
+        var assignment = await BuildAssignmentIncludeQuery()
+            .FirstOrDefaultAsync(ra => ra.Id == assignmentId, ct)
+            ?? throw new UserFriendlyException("Không tìm thấy phân công phản biện.", statusCode: 404);
+
+        if (assignment.ReviewerId != currentUserId)
+            throw new UserFriendlyException("Bạn không có quyền nộp phản biện cho phân công này.", "FORBIDDEN", 403);
+
+        if (assignment.Status == ReviewAssignmentStatus.Declined)
+            throw new UserFriendlyException("Không thể nộp đánh giá cho lời mời đã từ chối.");
+
+        if (assignment.Review?.Status == ReviewStatus.Submitted)
+        {
+            throw new UserFriendlyException(
+                "Phản biện đã được gửi chính thức và đã bị khóa, không thể chỉnh sửa.",
+                "REVIEW_LOCKED",
+                400);
+        }
+
+        if (dto.Score < 0 || dto.Score > 10)
+            throw new UserFriendlyException("Điểm đánh giá phải nằm trong khoảng từ 0 đến 10.");
+
+        if (string.IsNullOrWhiteSpace(dto.EvaluationSummary))
+            throw new UserFriendlyException("Tóm tắt đánh giá không được để trống.");
+
+        var conferenceCriteria = await _db.ReviewCriteria
+            .Where(c => c.ConferenceId == assignment.Paper.ConferenceId)
+            .ToListAsync(ct);
+
+        ValidateCriteriaScores(conferenceCriteria, dto.CriteriaScores, requireAllCriteria: conferenceCriteria.Count > 0);
+
+        if (assignment.Status == ReviewAssignmentStatus.Assigned)
+            assignment.AcceptInvitation();
+
+        Review review;
+        if (assignment.Review is null)
+        {
+            review = new Review(
+                assignment.Id,
+                dto.Score,
+                dto.EvaluationSummary,
+                dto.Recommendation,
+                dto.Strengths,
+                dto.Weaknesses,
+                dto.DetailedComments,
+                dto.ConfidentialCommentsToChair,
+                currentUserId,
+                ReviewStatus.Draft);
+
+            _db.Reviews.Add(review);
+        }
+        else
+        {
+            review = assignment.Review;
+            review.Update(
+                dto.Score,
+                dto.EvaluationSummary,
+                dto.Recommendation,
+                dto.Strengths,
+                dto.Weaknesses,
+                dto.DetailedComments,
+                dto.ConfidentialCommentsToChair,
+                currentUserId);
+        }
+
+        SyncCriteriaScores(review, dto.CriteriaScores);
+        review.Submit(assignment.PaperId, currentUserId);
         assignment.MarkCompleted();
+
         await _db.SaveChangesAsync(ct);
 
         await _auditLogService.LogAsync(
@@ -307,17 +468,107 @@ public sealed class ReviewService : IReviewService
             "Review",
             assignment.Id.ToString(),
             assignment.Paper.ConferenceId,
-            $"Nộp đánh giá phản biện cho bài {assignment.Paper.Code}",
+            $"Nộp chính thức đánh giá phản biện cho bài {assignment.Paper.Code}",
             ct);
 
         var reviewer = await _db.Users.FirstOrDefaultAsync(u => u.Id == currentUserId, ct);
-        var updated = await _db.ReviewAssignments
-            .Include(ra => ra.Paper)
-                .ThenInclude(p => p.Conference)
-            .Include(ra => ra.Review)
+        var updated = await BuildAssignmentIncludeQuery()
             .FirstAsync(ra => ra.Id == assignmentId, ct);
 
         return MapToDto(updated, reviewer);
+    }
+
+    private IQueryable<ReviewAssignment> BuildAssignmentIncludeQuery() =>
+        _db.ReviewAssignments
+            .Include(ra => ra.Paper)
+                .ThenInclude(p => p.Conference)
+            .Include(ra => ra.Review)
+                .ThenInclude(r => r!.CriteriaScores)
+                    .ThenInclude(cs => cs.ReviewCriterion);
+
+    private static void ValidateCriteriaScores(
+        IReadOnlyList<ReviewCriterion> conferenceCriteria,
+        IReadOnlyList<CriteriaScoreInputDto>? scoreInputs,
+        bool requireAllCriteria)
+    {
+        if (scoreInputs is null || scoreInputs.Count == 0)
+        {
+            if (requireAllCriteria && conferenceCriteria.Count > 0)
+            {
+                throw new UserFriendlyException(
+                    "Vui lòng nhập đầy đủ điểm cho các tiêu chí phản biện của hội thảo.",
+                    "CRITERIA_SCORES_REQUIRED",
+                    400);
+            }
+
+            return;
+        }
+
+        var criteriaMap = conferenceCriteria.ToDictionary(c => c.Id);
+        var seen = new HashSet<Guid>();
+
+        foreach (var input in scoreInputs)
+        {
+            if (!criteriaMap.TryGetValue(input.ReviewCriterionId, out var criterion))
+            {
+                throw new UserFriendlyException(
+                    "Tiêu chí chấm điểm không thuộc hội thảo của bài báo.",
+                    "INVALID_CRITERION",
+                    400);
+            }
+
+            if (!seen.Add(input.ReviewCriterionId))
+            {
+                throw new UserFriendlyException(
+                    $"Tiêu chí '{criterion.Name}' bị gửi trùng lặp.",
+                    "DUPLICATE_CRITERION_SCORE",
+                    400);
+            }
+
+            if (input.Score < 0 || input.Score > criterion.MaxScore)
+            {
+                throw new UserFriendlyException(
+                    $"Điểm cho tiêu chí '{criterion.Name}' phải nằm trong khoảng từ 0 đến {criterion.MaxScore}.",
+                    "CRITERION_SCORE_OUT_OF_RANGE",
+                    400);
+            }
+        }
+
+        if (requireAllCriteria && seen.Count < conferenceCriteria.Count)
+        {
+            throw new UserFriendlyException(
+                "Vui lòng nhập đầy đủ điểm cho tất cả tiêu chí phản biện của hội thảo.",
+                "CRITERIA_SCORES_REQUIRED",
+                400);
+        }
+    }
+
+    private void SyncCriteriaScores(
+        Review review,
+        IReadOnlyList<CriteriaScoreInputDto>? scoreInputs)
+    {
+        if (scoreInputs is null)
+            return;
+
+        var existingMap = review.CriteriaScores.ToDictionary(cs => cs.ReviewCriterionId);
+
+        foreach (var input in scoreInputs)
+        {
+            if (existingMap.TryGetValue(input.ReviewCriterionId, out var existing))
+            {
+                existing.UpdateScore(input.Score, input.Comments);
+            }
+            else
+            {
+                var score = new ReviewCriteriaScore(
+                    review.Id,
+                    input.ReviewCriterionId,
+                    input.Score,
+                    input.Comments);
+                review.CriteriaScores.Add(score);
+                _db.ReviewCriteriaScores.Add(score);
+            }
+        }
     }
 
     private static ReviewAssignmentDto MapToDto(
@@ -352,7 +603,21 @@ public sealed class ReviewService : IReviewService
                     DetailedComments = ra.Review.DetailedComments,
                     ConfidentialCommentsToChair = ra.Review.ConfidentialCommentsToChair,
                     Recommendation = ra.Review.Recommendation,
-                    CreatedAt = ra.Review.CreatedAt
+                    Status = ra.Review.Status,
+                    SubmittedAt = ra.Review.SubmittedAt,
+                    CreatedAt = ra.Review.CreatedAt,
+                    CriteriaScores = ra.Review.CriteriaScores
+                        .Select(cs => new CriteriaScoreDto
+                        {
+                            ReviewCriterionId = cs.ReviewCriterionId,
+                            CriterionName = cs.ReviewCriterion?.Name ?? string.Empty,
+                            Weight = cs.ReviewCriterion?.Weight ?? 1.0,
+                            MaxScore = cs.ReviewCriterion?.MaxScore ?? 10.0,
+                            Score = cs.Score,
+                            Comments = cs.Comments
+                        })
+                        .ToList()
+                        .AsReadOnly()
                 }
         };
 

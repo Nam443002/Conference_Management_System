@@ -45,7 +45,17 @@ public class PapersController : ApiControllerBase
         CancellationToken cancellationToken)
     {
         var result = await _paperService.SubmitPaperAsync(dto, cancellationToken);
-        return Success(result, "Nộp bài báo thành công.");
+        var message = dto.SaveAsDraft ? "Đã lưu nháp bài báo." : "Nộp bài báo thành công.";
+        return Success(result, message);
+    }
+
+    [HttpPost("{id:guid}/submit")]
+    public async Task<IActionResult> SubmitDraft(
+        Guid id,
+        CancellationToken cancellationToken)
+    {
+        var result = await _paperService.SubmitDraftPaperAsync(id, cancellationToken);
+        return Success(result, "Đã nộp chính thức bài báo nháp.");
     }
 
     [HttpPut("{id:guid}")]
@@ -95,6 +105,16 @@ public class PapersController : ApiControllerBase
         CancellationToken cancellationToken)
     {
         var result = await _paperService.MakeDecisionAsync(id, dto, cancellationToken);
-        return Success(result, "Đã lưu quyết định học thuật cho bài báo.");
+        return Success(result, "Đã lưu quyết định (chưa công bố) cho bài báo.");
+    }
+
+    [Authorize(Roles = $"{RoleNames.Administrator},{RoleNames.Organizer}")]
+    [HttpPost("{id:guid}/decision/publish")]
+    public async Task<IActionResult> PublishDecision(
+        Guid id,
+        CancellationToken cancellationToken)
+    {
+        var result = await _paperService.PublishDecisionAsync(id, cancellationToken);
+        return Success(result, "Đã công bố kết quả cho tác giả.");
     }
 }

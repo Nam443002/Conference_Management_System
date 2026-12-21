@@ -44,6 +44,8 @@ public class ConferenceDbContext : DbContext, IConferenceDbContext
 
     public DbSet<PaperVersion> PaperVersions => Set<PaperVersion>();
 
+    public DbSet<PaperStatusHistory> PaperStatusHistories => Set<PaperStatusHistory>();
+
     // Reviews & Decisions
     public DbSet<ReviewAssignment> ReviewAssignments => Set<ReviewAssignment>();
 
