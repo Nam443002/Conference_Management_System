@@ -1,4 +1,5 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
+import axios from 'axios'
 import {
   Download,
   FileText,
@@ -12,6 +13,7 @@ import {
   type AIProcessingJob,
   type DocumentAnalysisResult,
 } from '../api/aiApi'
+import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../components/ui/ToastProvider'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { getApiErrorMessage } from '../types/apiResponse'
@@ -21,15 +23,76 @@ interface UploadedItem extends StoredDocument {
   analysis?: DocumentAnalysisResult
 }
 
+type PersistedUploadedItem = Omit<UploadedItem, 'job'>
+
+function getDocumentsStorageKey(userId?: string): string {
+  return `conference_ai_documents_${userId ?? 'anonymous'}`
+}
+
+function loadStoredDocuments(storageKey: string): UploadedItem[] {
+  try {
+    const raw = localStorage.getItem(storageKey)
+    if (!raw) return []
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    return parsed.filter(
+      (entry): entry is PersistedUploadedItem =>
+        entry !== null &&
+        typeof entry === 'object' &&
+        typeof (entry as PersistedUploadedItem).id === 'string' &&
+        typeof (entry as PersistedUploadedItem).originalFileName === 'string',
+    )
+  } catch {
+    return []
+  }
+}
+
+function saveStoredDocuments(storageKey: string, items: UploadedItem[]): void {
+  try {
+    const persisted: PersistedUploadedItem[] = items.map((item) => ({
+      id: item.id,
+      originalFileName: item.originalFileName,
+      contentType: item.contentType,
+      length: item.length,
+      ownerId: item.ownerId,
+      createdAtUtc: item.createdAtUtc,
+      analysis: item.analysis,
+    }))
+    localStorage.setItem(storageKey, JSON.stringify(persisted))
+  } catch {
+    // Ignore storage quota or private browsing errors
+  }
+}
+
+function isNotFoundError(err: unknown): boolean {
+  if (axios.isAxiosError(err)) {
+    return err.response?.status === 404
+  }
+  if (err instanceof Error && err.cause && axios.isAxiosError(err.cause)) {
+    return err.cause.response?.status === 404
+  }
+  return false
+}
+
 export const DocumentsPage: React.FC = () => {
+  const { user } = useAuth()
+  const storageKey = getDocumentsStorageKey(user?.id)
+  return <DocumentsWorkspace key={storageKey} storageKey={storageKey} />
+}
+
+const DocumentsWorkspace: React.FC<{ storageKey: string }> = ({ storageKey }) => {
   const toast = useToast()
 
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [uploading, setUploading] = useState(false)
-  const [items, setItems] = useState<UploadedItem[]>([])
+  const [items, setItems] = useState<UploadedItem[]>(() => loadStoredDocuments(storageKey))
   const [analyzingId, setAnalyzingId] = useState<string | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<UploadedItem | null>(null)
   const [deleting, setDeleting] = useState(false)
+
+  useEffect(() => {
+    saveStoredDocuments(storageKey, items)
+  }, [storageKey, items])
 
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -62,7 +125,14 @@ export const DocumentsPage: React.FC = () => {
       link.remove()
       URL.revokeObjectURL(url)
     } catch (err) {
-      toast.error(getApiErrorMessage(err))
+      if (isNotFoundError(err)) {
+        setItems((prev) => prev.filter((x) => x.id !== item.id))
+        toast.error(
+          `Tài liệu "${item.originalFileName}" không còn tồn tại trên máy chủ và đã được gỡ khỏi danh sách.`,
+        )
+      } else {
+        toast.error(getApiErrorMessage(err))
+      }
     }
   }
 
@@ -81,7 +151,14 @@ export const DocumentsPage: React.FC = () => {
       )
       toast.success(`Đã hoàn tất phân tích AI cho ${item.originalFileName}.`)
     } catch (err) {
-      toast.error(getApiErrorMessage(err))
+      if (isNotFoundError(err)) {
+        setItems((prev) => prev.filter((x) => x.id !== item.id))
+        toast.error(
+          `Tài liệu "${item.originalFileName}" không còn tồn tại trên máy chủ và đã được gỡ khỏi danh sách.`,
+        )
+      } else {
+        toast.error(getApiErrorMessage(err))
+      }
     } finally {
       setAnalyzingId(null)
     }
@@ -142,7 +219,7 @@ export const DocumentsPage: React.FC = () => {
 
       {items.length === 0 ? (
         <div className="card" style={{ textAlign: 'center', padding: '48px', color: '#64748b' }}>
-          Chưa có tài liệu PDF nào được tải lên trong phiên làm việc này.
+          Chưa có tài liệu PDF nào được tải lên. Danh sách tài liệu sẽ được ghi nhớ trên trình duyệt này theo từng tài khoản.
         </div>
       ) : (
         <div className="space-y-4">

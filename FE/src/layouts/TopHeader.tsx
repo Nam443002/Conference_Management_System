@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   ChevronDown,
@@ -14,17 +14,44 @@ interface TopHeaderProps {
   title?: string
   subtitle?: string
   showSearch?: boolean
+  searchValue?: string
+  onSearchChange?: (value: string) => void
+  searchPlaceholder?: string
 }
 
 export const TopHeader: React.FC<TopHeaderProps> = ({
   title,
   subtitle,
   showSearch = false,
+  searchValue,
+  onSearchChange,
+  searchPlaceholder,
 }) => {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
   const role: UserRole = user?.role || 'Author'
   const [showDropdown, setShowDropdown] = useState(false)
+  const dropdownRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!showDropdown) return
+    const handleMouseDown = (e: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+        setShowDropdown(false)
+      }
+    }
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowDropdown(false)
+      }
+    }
+    document.addEventListener('mousedown', handleMouseDown)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handleMouseDown)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [showDropdown])
 
   const roleMeta: Record<UserRole, { badge: string }> = {
     Administrator: { badge: 'Quản trị hệ thống' },
@@ -71,9 +98,11 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             <Search size={15} className="header-search-icon" aria-hidden="true" />
             <input
               type="text"
-              placeholder="Tìm kiếm..."
+              value={searchValue ?? ''}
+              onChange={(e) => onSearchChange?.(e.target.value)}
+              placeholder={searchPlaceholder ?? 'Tìm kiếm...'}
               className="header-search-input"
-              aria-label="Tìm kiếm trong hệ thống"
+              aria-label={searchPlaceholder ?? 'Tìm kiếm trong hệ thống'}
             />
           </div>
         )}
@@ -81,7 +110,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
 
       {/* Right Controls Cluster */}
       <div className="header-right-cluster">
-        <div className="user-profile-menu-container">
+        <div className="user-profile-menu-container" ref={dropdownRef}>
           <button
             type="button"
             className="user-profile-capsule"

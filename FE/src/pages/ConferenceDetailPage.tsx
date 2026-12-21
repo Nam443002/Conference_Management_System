@@ -4,16 +4,21 @@ import {
   Calendar,
   CheckCircle2,
   MapPin,
+  Pencil,
   Plus,
   Save,
   Send,
   Trash2,
   UploadCloud,
+  X,
 } from 'lucide-react'
 import {
   conferencesApi,
   type ConferenceDto,
+  type DeadlineDto,
   type DeadlineTypeValue,
+  type TopicDto,
+  type TopicStatusValue,
 } from '../api/conferencesApi'
 import { documentsApi } from '../api/documentsApi'
 import { papersApi } from '../api/papersApi'
@@ -32,6 +37,13 @@ const DEADLINE_TYPE_LABELS: Record<DeadlineTypeValue, string> = {
   5: 'Thông báo kết quả',
   6: 'Hạn đăng ký tham dự',
   7: 'Khác',
+}
+
+function toDateTimeLocalInput(iso: string): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
 export const ConferenceDetailPage: React.FC = () => {
@@ -56,6 +68,19 @@ export const ConferenceDetailPage: React.FC = () => {
   const [deadlineDueDate, setDeadlineDueDate] = useState('')
   const [deadlineDesc, setDeadlineDesc] = useState('')
   const [savingDeadline, setSavingDeadline] = useState(false)
+
+  const [editingTopic, setEditingTopic] = useState<TopicDto | null>(null)
+  const [editTopicName, setEditTopicName] = useState('')
+  const [editTopicDesc, setEditTopicDesc] = useState('')
+  const [editTopicStatus, setEditTopicStatus] = useState<TopicStatusValue>(1)
+  const [updatingTopic, setUpdatingTopic] = useState(false)
+
+  const [editingDeadline, setEditingDeadline] = useState<DeadlineDto | null>(null)
+  const [editDeadlineType, setEditDeadlineType] = useState<DeadlineTypeValue>(2)
+  const [editDeadlineName, setEditDeadlineName] = useState('')
+  const [editDeadlineDueDate, setEditDeadlineDueDate] = useState('')
+  const [editDeadlineDesc, setEditDeadlineDesc] = useState('')
+  const [updatingDeadline, setUpdatingDeadline] = useState(false)
 
   const [criteriaText, setCriteriaText] = useState('')
   const [savingCriteria, setSavingCriteria] = useState(false)
@@ -188,6 +213,62 @@ export const ConferenceDetailPage: React.FC = () => {
       toast.error(getApiErrorMessage(err))
     } finally {
       setSavingDeadline(false)
+    }
+  }
+
+  const handleOpenEditTopic = (topic: TopicDto) => {
+    setEditingTopic(topic)
+    setEditTopicName(topic.name)
+    setEditTopicDesc(topic.description ?? '')
+    setEditTopicStatus(topic.status)
+  }
+
+  const handleUpdateTopic = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!editingTopic || !editTopicName.trim()) return
+    setUpdatingTopic(true)
+    try {
+      await conferencesApi.updateTopic(conference.id, editingTopic.id, {
+        name: editTopicName.trim(),
+        description: editTopicDesc.trim() || undefined,
+        status: editTopicStatus,
+      })
+      toast.success('Đã cập nhật chủ đề thành công.')
+      setEditingTopic(null)
+      await loadConference()
+    } catch (err) {
+      toast.error(getApiErrorMessage(err))
+    } finally {
+      setUpdatingTopic(false)
+    }
+  }
+
+  const handleOpenEditDeadline = (deadline: DeadlineDto) => {
+    setEditingDeadline(deadline)
+    setEditDeadlineType(deadline.type)
+    setEditDeadlineName(deadline.name)
+    setEditDeadlineDueDate(toDateTimeLocalInput(deadline.dueDate))
+    setEditDeadlineDesc(deadline.description ?? '')
+  }
+
+  const handleUpdateDeadline = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!editingDeadline || !editDeadlineName.trim() || !editDeadlineDueDate) return
+    setUpdatingDeadline(true)
+    try {
+      await conferencesApi.updateDeadline(conference.id, editingDeadline.id, {
+        type: editDeadlineType,
+        name: editDeadlineName.trim(),
+        dueDate: new Date(editDeadlineDueDate).toISOString(),
+        description: editDeadlineDesc.trim() || undefined,
+      })
+      toast.success('Đã cập nhật mốc thời hạn thành công.')
+      setEditingDeadline(null)
+      await loadConference()
+    } catch (err) {
+      toast.error(getApiErrorMessage(err))
+    } finally {
+      setUpdatingDeadline(false)
     }
   }
 
@@ -449,6 +530,14 @@ export const ConferenceDetailPage: React.FC = () => {
                             <button
                               type="button"
                               className="btn btn-secondary btn-sm"
+                              title="Chỉnh sửa chủ đề"
+                              onClick={() => handleOpenEditTopic(topic)}
+                            >
+                              <Pencil size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
                               onClick={async () => {
                                 try {
                                   await conferencesApi.toggleTopicStatus(
@@ -469,6 +558,7 @@ export const ConferenceDetailPage: React.FC = () => {
                               type="button"
                               className="btn btn-secondary btn-sm"
                               style={{ color: '#DC2626' }}
+                              title="Xóa chủ đề"
                               onClick={() =>
                                 setConfirmState({
                                   title: 'Xóa chủ đề',
@@ -588,24 +678,35 @@ export const ConferenceDetailPage: React.FC = () => {
                       <td className="text-slate-600">{dl.description || '—'}</td>
                       {canManage && (
                         <td>
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            style={{ color: '#DC2626' }}
-                            onClick={() =>
-                              setConfirmState({
-                                title: 'Xóa mốc thời hạn',
-                                message: `Xác nhận xóa mốc "${dl.name}"?`,
-                                action: async () => {
-                                  await conferencesApi.deleteDeadline(conference.id, dl.id)
-                                  toast.success('Đã xóa mốc thời hạn.')
-                                  await loadConference()
-                                },
-                              })
-                            }
-                          >
-                            <Trash2 size={13} />
-                          </button>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              title="Chỉnh sửa mốc thời hạn"
+                              onClick={() => handleOpenEditDeadline(dl)}
+                            >
+                              <Pencil size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              style={{ color: '#DC2626' }}
+                              title="Xóa mốc thời hạn"
+                              onClick={() =>
+                                setConfirmState({
+                                  title: 'Xóa mốc thời hạn',
+                                  message: `Xác nhận xóa mốc "${dl.name}"?`,
+                                  action: async () => {
+                                    await conferencesApi.deleteDeadline(conference.id, dl.id)
+                                    toast.success('Đã xóa mốc thời hạn.')
+                                    await loadConference()
+                                  },
+                                })
+                              }
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </div>
                         </td>
                       )}
                     </tr>
@@ -736,6 +837,164 @@ export const ConferenceDetailPage: React.FC = () => {
                 </button>
                 <button type="submit" className="btn btn-primary" disabled={submittingPaper}>
                   {submittingPaper ? 'Đang nộp bài...' : 'Nộp bài báo'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {editingTopic && (
+        <div
+          className="ui-dialog-overlay"
+          onClick={() => !updatingTopic && setEditingTopic(null)}
+        >
+          <div className="ui-dialog-panel" onClick={(e) => e.stopPropagation()}>
+            <div className="ui-dialog-header">
+              <h3 className="ui-dialog-title">Chỉnh sửa chủ đề</h3>
+              <button
+                type="button"
+                className="ui-dialog-close"
+                aria-label="Đóng"
+                disabled={updatingTopic}
+                onClick={() => setEditingTopic(null)}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleUpdateTopic} className="space-y-4">
+              <div>
+                <label className="auth-form-label">Tên chủ đề *</label>
+                <input
+                  type="text"
+                  required
+                  className="enterprise-input w-full p-2.5 mt-1"
+                  value={editTopicName}
+                  onChange={(e) => setEditTopicName(e.target.value)}
+                />
+              </div>
+
+              <div>
+                <label className="auth-form-label">Mô tả</label>
+                <textarea
+                  rows={3}
+                  className="enterprise-input w-full p-2.5 mt-1"
+                  value={editTopicDesc}
+                  onChange={(e) => setEditTopicDesc(e.target.value)}
+                />
+              </div>
+
+              <div>
+                <label className="auth-form-label">Trạng thái</label>
+                <select
+                  className="enterprise-select w-full p-2.5 mt-1"
+                  value={editTopicStatus}
+                  onChange={(e) => setEditTopicStatus(Number(e.target.value) as TopicStatusValue)}
+                >
+                  <option value={1}>Đang hoạt động</option>
+                  <option value={2}>Tạm ngưng</option>
+                </select>
+              </div>
+
+              <div className="ui-dialog-actions">
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={updatingTopic}
+                  onClick={() => setEditingTopic(null)}
+                >
+                  Hủy
+                </button>
+                <button type="submit" className="btn btn-primary" disabled={updatingTopic}>
+                  {updatingTopic ? 'Đang lưu...' : 'Lưu thay đổi'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {editingDeadline && (
+        <div
+          className="ui-dialog-overlay"
+          onClick={() => !updatingDeadline && setEditingDeadline(null)}
+        >
+          <div className="ui-dialog-panel" onClick={(e) => e.stopPropagation()}>
+            <div className="ui-dialog-header">
+              <h3 className="ui-dialog-title">Chỉnh sửa mốc thời hạn</h3>
+              <button
+                type="button"
+                className="ui-dialog-close"
+                aria-label="Đóng"
+                disabled={updatingDeadline}
+                onClick={() => setEditingDeadline(null)}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleUpdateDeadline} className="space-y-4">
+              <div>
+                <label className="auth-form-label">Loại mốc hạn *</label>
+                <select
+                  className="enterprise-select w-full p-2.5 mt-1"
+                  value={editDeadlineType}
+                  onChange={(e) =>
+                    setEditDeadlineType(Number(e.target.value) as DeadlineTypeValue)
+                  }
+                >
+                  {Object.entries(DEADLINE_TYPE_LABELS).map(([val, label]) => (
+                    <option key={val} value={val}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="auth-form-label">Tên mốc thời hạn *</label>
+                <input
+                  type="text"
+                  required
+                  className="enterprise-input w-full p-2.5 mt-1"
+                  value={editDeadlineName}
+                  onChange={(e) => setEditDeadlineName(e.target.value)}
+                />
+              </div>
+
+              <div>
+                <label className="auth-form-label">Hạn chót *</label>
+                <input
+                  type="datetime-local"
+                  required
+                  className="enterprise-input w-full p-2.5 mt-1"
+                  value={editDeadlineDueDate}
+                  onChange={(e) => setEditDeadlineDueDate(e.target.value)}
+                />
+              </div>
+
+              <div>
+                <label className="auth-form-label">Ghi chú</label>
+                <textarea
+                  rows={2}
+                  className="enterprise-input w-full p-2.5 mt-1"
+                  value={editDeadlineDesc}
+                  onChange={(e) => setEditDeadlineDesc(e.target.value)}
+                />
+              </div>
+
+              <div className="ui-dialog-actions">
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={updatingDeadline}
+                  onClick={() => setEditingDeadline(null)}
+                >
+                  Hủy
+                </button>
+                <button type="submit" className="btn btn-primary" disabled={updatingDeadline}>
+                  {updatingDeadline ? 'Đang lưu...' : 'Lưu thay đổi'}
                 </button>
               </div>
             </form>

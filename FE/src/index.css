@@ -1318,6 +1318,53 @@ textarea {
   z-index: 10;
 }
 
+.auth-split-shell--register {
+  max-width: 1080px;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.15fr);
+}
+
+.auth-split-shell--register .auth-brand-panel {
+  padding: 32px 34px;
+  gap: 24px;
+}
+
+.auth-split-shell--register .auth-form-panel {
+  padding: 28px 34px;
+}
+
+.auth-split-shell--register .auth-card {
+  max-width: 520px;
+}
+
+.auth-split-shell--register .auth-brand-header {
+  margin-bottom: 16px;
+}
+
+.auth-split-shell--register .auth-logo-row {
+  margin-bottom: 8px;
+}
+
+.auth-split-shell--register .auth-form-body {
+  gap: 12px;
+}
+
+.auth-split-shell--register .auth-bottom-switch {
+  margin-top: 16px;
+  padding-top: 14px;
+}
+
+.auth-form-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 640px) {
+  .auth-form-grid-2 {
+    grid-template-columns: 1fr;
+  }
+}
+
 .auth-brand-panel {
   background: linear-gradient(155deg, #0F172A 0%, #1E3A8A 58%, #2563EB 100%);
   color: #FFFFFF;
@@ -2693,7 +2740,8 @@ textarea {
 }
 
 @media (max-width: 960px) {
-  .auth-split-shell {
+  .auth-split-shell,
+  .auth-split-shell--register {
     grid-template-columns: 1fr;
     max-width: 480px;
   }

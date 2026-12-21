@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { Eye, Lock, Search, Shield, Unlock, X } from 'lucide-react'
+import { CheckCircle2, Clock, Eye, Lock, Search, Shield, Unlock, Users, X } from 'lucide-react'
 import { usersApi, type ManagedUserDto } from '../api/usersApi'
 import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../components/ui/ToastProvider'
@@ -81,6 +81,11 @@ export const UsersPage: React.FC = () => {
     }
   }, [loadUsers])
 
+  const totalCount = users.length
+  const activeCount = users.filter((u) => u.status === 2).length
+  const lockedCount = users.filter((u) => u.status === 3).length
+  const pendingCount = users.filter((u) => u.status === 1).length
+
   const filteredUsers = users.filter((u) => {
     const q = search.trim().toLowerCase()
     const matchSearch =
@@ -150,6 +155,45 @@ export const UsersPage: React.FC = () => {
           <p className="view-sub-text">
             Quản trị danh sách tài khoản, phân quyền vai trò và trạng thái khóa/mở khóa
           </p>
+        </div>
+      </div>
+
+      <div className="stat-grid-4">
+        <div className="stat-card">
+          <div className="stat-card-info">
+            <span className="stat-card-label">Tổng tài khoản</span>
+            <span className="stat-card-value">{loading ? '—' : totalCount}</span>
+          </div>
+          <div className="stat-card-icon blue">
+            <Users size={24} />
+          </div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-card-info">
+            <span className="stat-card-label">Đang hoạt động</span>
+            <span className="stat-card-value">{loading ? '—' : activeCount}</span>
+          </div>
+          <div className="stat-card-icon green">
+            <CheckCircle2 size={24} />
+          </div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-card-info">
+            <span className="stat-card-label">Đang bị khóa</span>
+            <span className="stat-card-value">{loading ? '—' : lockedCount}</span>
+          </div>
+          <div className="stat-card-icon amber">
+            <Lock size={24} />
+          </div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-card-info">
+            <span className="stat-card-label">Chờ xác minh email</span>
+            <span className="stat-card-value">{loading ? '—' : pendingCount}</span>
+          </div>
+          <div className="stat-card-icon purple">
+            <Clock size={24} />
+          </div>
         </div>
       </div>
 

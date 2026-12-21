@@ -79,7 +79,7 @@ export const RegisterPage: React.FC = () => {
 
   return (
     <div className="auth-wrapper">
-      <div className="auth-split-shell">
+      <div className="auth-split-shell auth-split-shell--register">
         {/* Left Branding Panel */}
         <section className="auth-brand-panel" aria-label="Giới thiệu ConferenceAI">
           <div className="auth-panel-top">
@@ -124,7 +124,7 @@ export const RegisterPage: React.FC = () => {
 
         {/* Right Form Panel */}
         <div className="auth-form-panel">
-          <div className="auth-card" style={{ maxWidth: '460px' }}>
+          <div className="auth-card">
             {/* Brand Header */}
             <div className="auth-brand-header">
               <div className="auth-logo-row">
@@ -141,117 +141,129 @@ export const RegisterPage: React.FC = () => {
             {error && <div className="auth-alert-error" role="alert">{error}</div>}
 
             <form onSubmit={handleSubmit} className="auth-form-body">
-              {/* Full Name */}
-              <div className="auth-form-group">
-                <label className="auth-form-label" htmlFor="fullname-input">
-                  Họ và tên *
-                </label>
-                <div className="auth-input-wrapper">
-                  <User size={16} className="auth-field-icon" aria-hidden="true" />
-                  <input
-                    id="fullname-input"
-                    type="text"
-                    required
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    placeholder="VD: TS. Nguyễn Văn A"
-                    className="auth-text-input"
-                  />
+              <div className="auth-form-grid-2">
+                {/* Full Name */}
+                <div className="auth-form-group">
+                  <label className="auth-form-label" htmlFor="fullname-input">
+                    Họ và tên *
+                  </label>
+                  <div className="auth-input-wrapper">
+                    <User size={16} className="auth-field-icon" aria-hidden="true" />
+                    <input
+                      id="fullname-input"
+                      type="text"
+                      required
+                      autoComplete="name"
+                      value={fullName}
+                      onChange={(e) => setFullName(e.target.value)}
+                      placeholder="VD: TS. Nguyễn Văn A"
+                      className="auth-text-input"
+                    />
+                  </div>
+                </div>
+
+                {/* Email */}
+                <div className="auth-form-group">
+                  <label className="auth-form-label" htmlFor="reg-email-input">
+                    Email học thuật *
+                  </label>
+                  <div className="auth-input-wrapper">
+                    <Mail size={16} className="auth-field-icon" aria-hidden="true" />
+                    <input
+                      id="reg-email-input"
+                      type="email"
+                      required
+                      autoComplete="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="name@university.edu.vn"
+                      className="auth-text-input"
+                    />
+                  </div>
                 </div>
               </div>
 
-              {/* Email */}
-              <div className="auth-form-group">
-                <label className="auth-form-label" htmlFor="reg-email-input">
-                  Email học thuật *
-                </label>
-                <div className="auth-input-wrapper">
-                  <Mail size={16} className="auth-field-icon" aria-hidden="true" />
-                  <input
-                    id="reg-email-input"
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="name@university.edu.vn"
-                    className="auth-text-input"
-                  />
+              <div className="auth-form-grid-2">
+                {/* Organization */}
+                <div className="auth-form-group">
+                  <label className="auth-form-label" htmlFor="reg-institution-input">
+                    Đơn vị / Cơ quan công tác *
+                  </label>
+                  <div className="auth-input-wrapper">
+                    <Building2 size={16} className="auth-field-icon" aria-hidden="true" />
+                    <input
+                      id="reg-institution-input"
+                      type="text"
+                      required
+                      autoComplete="organization"
+                      value={organization}
+                      onChange={(e) => setOrganization(e.target.value)}
+                      placeholder="VD: ĐH Bách khoa Hà Nội"
+                      className="auth-text-input"
+                    />
+                  </div>
+                </div>
+
+                {/* Country */}
+                <div className="auth-form-group">
+                  <label className="auth-form-label" htmlFor="reg-country-input">
+                    Quốc gia / Khu vực *
+                  </label>
+                  <div className="auth-input-wrapper">
+                    <Globe size={16} className="auth-field-icon" aria-hidden="true" />
+                    <input
+                      id="reg-country-input"
+                      type="text"
+                      required
+                      autoComplete="country-name"
+                      value={country}
+                      onChange={(e) => setCountry(e.target.value)}
+                      placeholder="Vietnam"
+                      className="auth-text-input"
+                    />
+                  </div>
                 </div>
               </div>
 
-              {/* Organization */}
-              <div className="auth-form-group">
-                <label className="auth-form-label" htmlFor="reg-institution-input">
-                  Đơn vị / Cơ quan công tác *
-                </label>
-                <div className="auth-input-wrapper">
-                  <Building2 size={16} className="auth-field-icon" aria-hidden="true" />
-                  <input
-                    id="reg-institution-input"
-                    type="text"
-                    required
-                    value={organization}
-                    onChange={(e) => setOrganization(e.target.value)}
-                    placeholder="VD: ĐH Bách khoa Hà Nội"
-                    className="auth-text-input"
-                  />
+              <div className="auth-form-grid-2">
+                {/* Password */}
+                <div className="auth-form-group">
+                  <label className="auth-form-label" htmlFor="reg-pw-input">
+                    Mật khẩu *
+                  </label>
+                  <div className="auth-input-wrapper">
+                    <Lock size={16} className="auth-field-icon" aria-hidden="true" />
+                    <input
+                      id="reg-pw-input"
+                      type="password"
+                      required
+                      autoComplete="new-password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Tối thiểu 8 ký tự"
+                      className="auth-text-input"
+                    />
+                  </div>
                 </div>
-              </div>
 
-              {/* Country */}
-              <div className="auth-form-group">
-                <label className="auth-form-label" htmlFor="reg-country-input">
-                  Quốc gia / Khu vực *
-                </label>
-                <div className="auth-input-wrapper">
-                  <Globe size={16} className="auth-field-icon" aria-hidden="true" />
-                  <input
-                    id="reg-country-input"
-                    type="text"
-                    required
-                    value={country}
-                    onChange={(e) => setCountry(e.target.value)}
-                    placeholder="Vietnam"
-                    className="auth-text-input"
-                  />
-                </div>
-              </div>
-
-              {/* Password */}
-              <div className="auth-form-group">
-                <label className="auth-form-label" htmlFor="reg-pw-input">
-                  Mật khẩu *
-                </label>
-                <div className="auth-input-wrapper">
-                  <Lock size={16} className="auth-field-icon" aria-hidden="true" />
-                  <input
-                    id="reg-pw-input"
-                    type="password"
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Tối thiểu 8 ký tự"
-                    className="auth-text-input"
-                  />
-                </div>
-              </div>
-
-              {/* Confirm Password */}
-              <div className="auth-form-group">
-                <label className="auth-form-label" htmlFor="reg-confirm-pw-input">
-                  Xác nhận mật khẩu *
-                </label>
-                <div className="auth-input-wrapper">
-                  <Lock size={16} className="auth-field-icon" aria-hidden="true" />
-                  <input
-                    id="reg-confirm-pw-input"
-                    type="password"
-                    required
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Nhập lại mật khẩu"
-                    className="auth-text-input"
-                  />
+                {/* Confirm Password */}
+                <div className="auth-form-group">
+                  <label className="auth-form-label" htmlFor="reg-confirm-pw-input">
+                    Xác nhận mật khẩu *
+                  </label>
+                  <div className="auth-input-wrapper">
+                    <Lock size={16} className="auth-field-icon" aria-hidden="true" />
+                    <input
+                      id="reg-confirm-pw-input"
+                      type="password"
+                      required
+                      autoComplete="new-password"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder="Nhập lại mật khẩu"
+                      className="auth-text-input"
+                    />
+                  </div>
                 </div>
               </div>
 

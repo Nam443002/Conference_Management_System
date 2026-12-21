@@ -2,8 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Activity, Database, Settings, Shield } from 'lucide-react'
 import { TopHeader } from '../layouts/TopHeader'
-import { getHealth } from '../api/healthApi'
-import { axiosClient } from '../api/axiosClient'
+import { getDatabaseHealth, getHealth } from '../api/healthApi'
 
 export const SettingsPage: React.FC = () => {
   const [apiHealth, setApiHealth] = useState<string>('Đang kiểm tra...')
@@ -22,13 +21,11 @@ export const SettingsPage: React.FC = () => {
       }
 
       try {
-        const dbRes = await axiosClient.get<{ success: boolean; data?: { database: string } }>(
-          '/health/database',
-        )
+        const dbRes = await getDatabaseHealth()
         if (active) {
           setDbHealth(
-            dbRes.data?.success
-              ? `Đã kết nối (${dbRes.data.data?.database ?? 'PostgreSQL'})`
+            dbRes.success
+              ? `Đã kết nối (${dbRes.data?.database ?? 'PostgreSQL'})`
               : 'Lỗi kết nối DB',
           )
         }
