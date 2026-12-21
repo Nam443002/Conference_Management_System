@@ -46,10 +46,15 @@
 ## 3. Chạy BE và FE riêng (không dùng Docker cho app)
 
 ### Backend (`BE/`)
-```powershell
-cd BE
-dotnet run --project Services/Core/ConferenceAI.Core.API/ConferenceAI.Core.API.csproj
-```
+1. Nếu chạy BE local ngoài Docker và cần cấu hình riêng, copy file mẫu thành `appsettings.Development.json` (file thật đã được `.gitignore` bỏ qua) rồi điền mật khẩu DB, JWT Secret, `Seed:DefaultPassword`:
+   ```powershell
+   Copy-Item BE/Services/Core/ConferenceAI.Core.API/appsettings.Development.example.json BE/Services/Core/ConferenceAI.Core.API/appsettings.Development.json
+   ```
+2. Chạy Backend:
+   ```powershell
+   cd BE
+   dotnet run --project Services/Core/ConferenceAI.Core.API/ConferenceAI.Core.API.csproj
+   ```
 - Cổng mặc định theo `launchSettings.json`: `http://localhost:5070` (profile `https`: `https://localhost:7091;http://localhost:5070`).
 
 ### Frontend (`FE/`)
@@ -78,7 +83,7 @@ $env:Jwt__SecretKey="test_secret_key_that_has_more_than_32_characters"
 $env:Jwt__ExpirationMinutes="60"
 dotnet test BE/HuceConference.sln --logger "console;verbosity=minimal"
 ```
-*(Lưu ý: 12 test entries gắn `[PostgresOnlyFact]`/`[PostgresOnlyTheory]` sẽ tự động **skip** ở chế độ InMemory vì phụ thuộc PostgreSQL.)*
+*(Lưu ý: 1 test gắn `[PostgresOnlyFact]` là `SubmitPaper_TitleExceeds500Chars_ReturnsInternalServerErrorOnPostgres` sẽ tự động **skip** ở chế độ InMemory vì EF Core InMemory không enforce `HasMaxLength(500)`.)*
 
 ### Chạy với PostgreSQL thật (`USE_IN_MEMORY_DB=false`)
 Đảm bảo PostgreSQL đang chạy ở `127.0.0.1:5433`:
@@ -144,11 +149,17 @@ Conference_Management_System/
 
 ## 8. Trạng thái tính năng (Đối chiếu FE/BE)
 
-- **Đã có & hoạt động trên BE:** Xác thực (`AuthController`), Quản lý người dùng (`UsersController`), Hội thảo/Chủ đề/Deadline (`ConferencesController`, `TopicsController`, `DeadlinesController`), Yêu cầu làm reviewer (`ReviewerRequestsController`), Upload/tải/xóa PDF (`DocumentsController`), AI Jobs (`AIController`), Audit Logs (`AuditLogsController`), Health Check (`HealthController`).
-- **Chưa nối API hoàn chỉnh trên FE:**
-  - **Nộp bài (`AuthorCreateSubmissionView.tsx`):** Wizard 4 bước hiện chỉ lưu state local; `SubmissionsPage.tsx` gọi `/api/papers` chưa có ở BE.
-  - **Phản biện (`ReviewersPage.tsx`):** Gọi `/api/reviews/*` chưa có ở BE.
-  - **Tóm tắt AI từ UI (`PaperDetailPage.tsx`):** Vẫn gọi `/api/ai/summarize` thay vì async job `/api/ai/jobs`.
+- **Đã có & nối API trên BE/FE:**
+  - Xác thực, hồ sơ, avatar, minh chứng học vị, mật khẩu mạnh, SĐT bắt buộc (`AuthController`, `authApi.ts`).
+  - Quản lý người dùng & khóa/mở khóa (`UsersController`), Yêu cầu làm reviewer (`ReviewerRequestsController`).
+  - Hội thảo, Chủ đề, Deadline, Tiêu chí phản biện (`ConferencesController`, `TopicsController`, `DeadlinesController`).
+  - Nộp bài báo, phiên bản (`PaperVersions`), rút bài, phân tích AI, quyết định học thuật (`PapersController`, `papersApi.ts` — dùng tại `ConferenceDetailPage`, `SubmissionsPage`, `PaperDetailPage`, `DashboardPage`).
+  - Phân công phản biện, accept/decline/submit review, ẩn danh double-blind (`ReviewsController`, `reviewsApi.ts` — dùng tại `ReviewersPage`, `PaperDetailPage`).
+  - Báo cáo thống kê (`ReportsController`, `reportsApi.ts` — dùng tại `ReportsPage`).
+  - Upload/tải/xóa PDF có kiểm tra quyền chéo vai trò (`DocumentsController`, `DocumentAccessService`).
+  - AI Jobs bất đồng bộ qua Ollama local (`AIController`, `aiApi.ts` gọi `/api/ai/jobs` — dùng tại `DocumentsPage`, `PaperDetailPage`).
+  - Audit Logs (`AuditLogsController`) và Health Check (`HealthController`).
+- **Lưu ý bảo mật / hành vi còn cần BE hoàn thiện:** xem danh sách đã sắp xếp theo mức độ trong [BUG_REPORT.md](BUG_REPORT.md) (nổi bật: gắn `DocumentId` người khác khi nộp bài, rò rỉ `FileName`/`SubmissionNotes` trong double-blind, `BUG-PROMPT-INJECTION`, cảnh báo NuGet `Microsoft.Extensions.Identity.Core 10.0.4`).
 
 ---
 

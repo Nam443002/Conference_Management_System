@@ -46,6 +46,29 @@ public class AuthIntegrationTests : IClassFixture<CustomWebApplicationFactory>
     }
 
     [Fact]
+    public async Task Register_DuplicateEmailWhenUserIsActive_ReturnsBadRequestWithEmailExists()
+    {
+        using var existing = await _factory.CreatePersistedUserClientAsync(new[] { RoleNames.Author });
+        using var client = _factory.CreateClient();
+
+        var response = await client.PostAsJsonAsync("/api/auth/register", new
+        {
+            fullName = "Duplicate Active User",
+            email = existing.Email,
+            password = "StrongPassword@123",
+            confirmPassword = "StrongPassword@123",
+            organization = "HUCE",
+            country = "Vietnam",
+            acceptTerms = true
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var body = await IntegrationTestHelpers.ReadApiResponseAsync<object>(response);
+        Assert.False(body.Success);
+        Assert.Contains("EMAIL_EXISTS", body.Errors!);
+    }
+
+    [Fact]
     public async Task Register_WeakPassword_ReturnsBadRequest()
     {
         using var client = _factory.CreateClient();
