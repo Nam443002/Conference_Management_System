@@ -209,9 +209,9 @@ export const ConferenceDetailPage: React.FC = () => {
     e.preventDefault()
     setSubmittingPaper(true)
     try {
-      let documentId: string | undefined
-      let fileName: string | undefined
-      let fileSize: number | undefined
+      let documentId: string | null = null
+      let fileName: string | null = null
+      let fileSize: number | null = null
 
       if (paperFile) {
         const stored = await documentsApi.uploadPdf(paperFile)
@@ -224,8 +224,8 @@ export const ConferenceDetailPage: React.FC = () => {
         conferenceId: conference.id,
         title: paperTitle.trim(),
         abstract: paperAbstract.trim(),
-        keywords: paperKeywords.trim() || undefined,
-        primaryTopicId: paperTopicId || undefined,
+        keywords: paperKeywords.trim() || null,
+        primaryTopicId: paperTopicId.trim() || null,
         documentId,
         fileName,
         fileSize,

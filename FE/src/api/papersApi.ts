@@ -73,30 +73,43 @@ export interface BackendPaperDto {
   decisions: BackendPaperDecisionDto[]
 }
 
+function toNullableGuid(value?: string | null): string | null {
+  if (!value) return null
+  const trimmed = value.trim()
+  if (!trimmed) return null
+
+  const cleanHex = trimmed.replace(/-/g, '')
+  if (/^[a-f0-9]{32}$/i.test(cleanHex)) {
+    return `${cleanHex.slice(0, 8)}-${cleanHex.slice(8, 12)}-${cleanHex.slice(12, 16)}-${cleanHex.slice(16, 20)}-${cleanHex.slice(20)}`
+  }
+
+  return trimmed
+}
+
 export interface CreatePaperPayload {
   conferenceId: string
   title: string
   abstract: string
-  keywords?: string
-  primaryTopicId?: string
-  documentId?: string
-  fileName?: string
-  fileSize?: number
-  submissionNotes?: string
+  keywords?: string | null
+  primaryTopicId?: string | null
+  documentId?: string | null
+  fileName?: string | null
+  fileSize?: number | null
+  submissionNotes?: string | null
   authors?: {
     fullName: string
     email: string
     organization: string
     country: string
     isCorresponding: boolean
-  }[]
+  }[] | null
 }
 
 export interface UpdatePaperPayload {
   title: string
   abstract: string
-  keywords?: string
-  primaryTopicId?: string
+  keywords?: string | null
+  primaryTopicId?: string | null
 }
 
 export interface MakeDecisionPayload {
@@ -123,12 +136,38 @@ export const papersApi = {
   },
 
   submit: async (payload: CreatePaperPayload): Promise<BackendPaperDto> => {
-    const response = await axiosClient.post<ApiResponse<BackendPaperDto>>('/papers', payload)
+    const normalizedPayload = {
+      conferenceId: toNullableGuid(payload.conferenceId) ?? payload.conferenceId,
+      title: payload.title.trim(),
+      abstract: payload.abstract.trim(),
+      keywords: payload.keywords?.trim() || null,
+      primaryTopicId: toNullableGuid(payload.primaryTopicId),
+      documentId: toNullableGuid(payload.documentId),
+      fileName: payload.fileName?.trim() || null,
+      fileSize: payload.fileSize ?? null,
+      submissionNotes: payload.submissionNotes?.trim() || null,
+      authors: payload.authors && payload.authors.length > 0 ? payload.authors : null,
+    }
+    const response = await axiosClient.post<ApiResponse<BackendPaperDto>>(
+      '/papers',
+      normalizedPayload,
+      { headers: { 'Content-Type': 'application/json' } },
+    )
     return unwrapApiResponse(response.data)
   },
 
   update: async (id: string, payload: UpdatePaperPayload): Promise<BackendPaperDto> => {
-    const response = await axiosClient.put<ApiResponse<BackendPaperDto>>(`/papers/${id}`, payload)
+    const normalizedPayload = {
+      title: payload.title.trim(),
+      abstract: payload.abstract.trim(),
+      keywords: payload.keywords?.trim() || null,
+      primaryTopicId: toNullableGuid(payload.primaryTopicId),
+    }
+    const response = await axiosClient.put<ApiResponse<BackendPaperDto>>(
+      `/papers/${id}`,
+      normalizedPayload,
+      { headers: { 'Content-Type': 'application/json' } },
+    )
     return unwrapApiResponse(response.data)
   },
 
@@ -138,12 +177,19 @@ export const papersApi = {
       documentId: string
       fileName: string
       fileSize: number
-      submissionNotes?: string
+      submissionNotes?: string | null
     },
   ): Promise<BackendPaperDto> => {
+    const normalizedPayload = {
+      documentId: toNullableGuid(payload.documentId) ?? payload.documentId,
+      fileName: payload.fileName.trim(),
+      fileSize: payload.fileSize,
+      submissionNotes: payload.submissionNotes?.trim() || null,
+    }
     const response = await axiosClient.post<ApiResponse<BackendPaperDto>>(
       `/papers/${id}/versions`,
-      payload,
+      normalizedPayload,
+      { headers: { 'Content-Type': 'application/json' } },
     )
     return unwrapApiResponse(response.data)
   },

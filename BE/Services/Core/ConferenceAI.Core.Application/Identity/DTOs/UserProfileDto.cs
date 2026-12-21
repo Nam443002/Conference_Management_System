@@ -26,6 +26,12 @@ public sealed class UserProfileDto
 
     public string? ProfileUrl { get; set; }
 
+    public string? AvatarUrl { get; set; }
+
+    public string? AcademicProofFileName { get; set; }
+
+    public bool HasAcademicProof { get; set; }
+
     public UserStatus Status { get; set; }
 
     public DateTime? EmailVerifiedAt { get; set; }

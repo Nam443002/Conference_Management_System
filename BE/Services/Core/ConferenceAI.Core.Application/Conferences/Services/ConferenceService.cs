@@ -623,6 +623,8 @@ public sealed class ConferenceService : IConferenceService
     public async Task<DashboardSummaryDto> GetDashboardSummaryAsync(
         CancellationToken ct = default)
     {
+        var isAdmin = _currentUserService.IsInRole(RoleNames.Administrator);
+
         var totalUsers = await _db.Users.CountAsync(ct);
         var totalAuthors = await _db.UserRoles
             .Where(ur => ur.Role.Name == RoleNames.Author)
@@ -637,16 +639,34 @@ public sealed class ConferenceService : IConferenceService
         var pendingReviewerRequests = await _db.ReviewerRequests
             .CountAsync(r => r.Status == ReviewerRequestStatus.Pending, ct);
 
-        var totalConferences = await _db.Conferences.CountAsync(ct);
-        var openConferences = await _db.Conferences
-            .CountAsync(c => c.Status == ConferenceStatus.OpenForSubmission, ct);
-        var underReviewConferences = await _db.Conferences
-            .CountAsync(c => c.Status == ConferenceStatus.UnderReview, ct);
-        var completedConferences = await _db.Conferences
-            .CountAsync(c => c.Status == ConferenceStatus.Completed, ct);
-        var totalTopics = await _db.Topics.CountAsync(ct);
+        var confQuery = _db.Conferences.AsQueryable();
+        var topicQuery = _db.Topics.AsQueryable();
+        var auditQuery = _db.AuditLogs.AsQueryable();
 
-        var recentAuditLogs = await _db.AuditLogs
+        if (!isAdmin)
+        {
+            var currentUserId = GetCurrentUserId();
+            confQuery = confQuery.Where(c => c.CreatedBy == currentUserId);
+
+            var ownedConferenceIds = await confQuery
+                .Select(c => c.Id)
+                .ToListAsync(ct);
+
+            topicQuery = topicQuery.Where(t => ownedConferenceIds.Contains(t.ConferenceId));
+            auditQuery = auditQuery.Where(a =>
+                a.ConferenceId.HasValue && ownedConferenceIds.Contains(a.ConferenceId.Value));
+        }
+
+        var totalConferences = await confQuery.CountAsync(ct);
+        var openConferences = await confQuery
+            .CountAsync(c => c.Status == ConferenceStatus.OpenForSubmission, ct);
+        var underReviewConferences = await confQuery
+            .CountAsync(c => c.Status == ConferenceStatus.UnderReview, ct);
+        var completedConferences = await confQuery
+            .CountAsync(c => c.Status == ConferenceStatus.Completed, ct);
+        var totalTopics = await topicQuery.CountAsync(ct);
+
+        var recentAuditLogs = await auditQuery
             .OrderByDescending(a => a.CreatedAt)
             .Take(10)
             .Select(a => new AuditLogDto

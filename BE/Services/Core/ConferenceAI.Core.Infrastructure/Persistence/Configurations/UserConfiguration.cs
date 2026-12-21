@@ -56,6 +56,15 @@ public class UserConfiguration :
         builder.Property(x => x.ProfileUrl)
             .HasMaxLength(500);
 
+        builder.Property(x => x.AvatarUrl)
+            .HasMaxLength(500);
+
+        builder.Property(x => x.AcademicProofFileName)
+            .HasMaxLength(255);
+
+        builder.Property(x => x.AcademicProofFilePath)
+            .HasMaxLength(500);
+
         builder.Property(x => x.Status)
             .HasConversion<int>()
             .IsRequired();

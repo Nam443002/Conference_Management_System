@@ -1,7 +1,9 @@
 using ConferenceAI.ApplicationBase.Exceptions;
 using ConferenceAI.Core.Application.AIProcessing.Interfaces;
 using ConferenceAI.Core.Application.AIProcessing.Models;
+using ConferenceAI.Core.Application.Common.Interfaces;
 using ConferenceAI.InfrastructureBase.FileStorage;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using System.Collections.Concurrent;
@@ -30,17 +32,20 @@ public sealed class AIProcessingJobService :
     private readonly IPdfTextExtractor _pdfTextExtractor;
     private readonly IDocumentAIAnalyzer _documentAIAnalyzer;
     private readonly ILogger<AIProcessingJobService> _logger;
+    private readonly IServiceScopeFactory? _scopeFactory;
 
     public AIProcessingJobService(
         IFileStorageService fileStorage,
         IPdfTextExtractor pdfTextExtractor,
         IDocumentAIAnalyzer documentAIAnalyzer,
-        ILogger<AIProcessingJobService> logger)
+        ILogger<AIProcessingJobService> logger,
+        IServiceScopeFactory? scopeFactory = null)
     {
         _fileStorage = fileStorage;
         _pdfTextExtractor = pdfTextExtractor;
         _documentAIAnalyzer = documentAIAnalyzer;
         _logger = logger;
+        _scopeFactory = scopeFactory;
     }
 
     public async Task<AIProcessingJobDto> EnqueueAsync(
@@ -48,13 +53,44 @@ public sealed class AIProcessingJobService :
         Guid ownerId,
         CancellationToken cancellationToken = default)
     {
-        if (await _fileStorage.GetAsync(
-                documentId,
-                ownerId,
-                cancellationToken) is null)
+        Guid fileOwnerId;
+
+        if (_scopeFactory is null)
         {
-            throw new KeyNotFoundException(
-                "Không tìm thấy tài liệu PDF.");
+            var stored = await _fileStorage.GetAsync(
+                    documentId,
+                    ownerId,
+                    cancellationToken)
+                ?? throw new KeyNotFoundException(
+                    "Không tìm thấy tài liệu PDF.");
+
+            fileOwnerId = stored.OwnerId;
+        }
+        else
+        {
+            var stored = await _fileStorage.GetByIdAsync(
+                    documentId,
+                    cancellationToken)
+                ?? throw new KeyNotFoundException(
+                    "Không tìm thấy tài liệu PDF.");
+
+            using var scope = _scopeFactory.CreateScope();
+            var documentAccess = scope.ServiceProvider
+                .GetRequiredService<IDocumentAccessService>();
+
+            if (!await documentAccess.CanReadDocumentAsync(
+                    documentId,
+                    stored.OwnerId,
+                    ownerId,
+                    cancellationToken))
+            {
+                throw new UserFriendlyException(
+                    "Bạn không có quyền phân tích tài liệu PDF này.",
+                    "FORBIDDEN",
+                    403);
+            }
+
+            fileOwnerId = stored.OwnerId;
         }
 
         var activeKey = BuildActiveKey(ownerId, documentId);
@@ -97,6 +133,7 @@ public sealed class AIProcessingJobService :
                     job.Id,
                     documentId,
                     ownerId,
+                    fileOwnerId,
                     activeKey)))
             {
                 _jobs.TryRemove(job.Id, out _);
@@ -159,7 +196,7 @@ public sealed class AIProcessingJobService :
         {
             await using var stream = await _fileStorage.OpenReadAsync(
                 queued.DocumentId,
-                queued.OwnerId,
+                queued.FileOwnerId,
                 cancellationToken);
             var extraction = await _pdfTextExtractor.ExtractAsync(
                 stream,
@@ -310,6 +347,7 @@ public sealed class AIProcessingJobService :
     private sealed record QueuedJob(
         Guid JobId,
         string DocumentId,
-        Guid OwnerId,
+        Guid RequesterId,
+        Guid FileOwnerId,
         string ActiveKey);
 }

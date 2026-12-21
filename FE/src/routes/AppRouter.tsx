@@ -82,7 +82,14 @@ export function AppRouter() {
             }
           />
           <Route path="profile" element={<ProfilePage />} />
-          <Route path="settings" element={<SettingsPage />} />
+          <Route
+            path="settings"
+            element={
+              <ProtectedRoute roles={['Administrator']}>
+                <SettingsPage />
+              </ProtectedRoute>
+            }
+          />
         </Route>
 
         {/* Fallback */}

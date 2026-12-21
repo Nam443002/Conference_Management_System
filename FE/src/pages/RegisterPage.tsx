@@ -6,11 +6,15 @@ import {
   ArrowRight,
   User,
   Building2,
-  Globe,
   Sparkles,
   CheckCircle2,
+  Eye,
+  EyeOff,
 } from 'lucide-react'
 import { BrandLogo } from '../components/BrandLogo'
+import { PasswordStrengthIndicator } from '../components/PasswordStrengthIndicator'
+import { CountrySelect } from '../components/CountrySelect'
+import { isStrongPassword } from '../utils/passwordStrength'
 import { authApi } from '../api/authApi'
 import { useToast } from '../components/ui/ToastProvider'
 import { getApiErrorMessage } from '../types/apiResponse'
@@ -24,6 +28,8 @@ export const RegisterPage: React.FC = () => {
   const [country, setCountry] = useState('Vietnam')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [acceptTerms, setAcceptTerms] = useState(true)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -42,8 +48,10 @@ export const RegisterPage: React.FC = () => {
       return
     }
 
-    if (password.length < 8) {
-      setError('Mật khẩu phải có ít nhất 8 ký tự.')
+    if (!isStrongPassword(password)) {
+      setError(
+        'Mật khẩu phải có ít nhất 8 ký tự, bao gồm chữ in hoa, chữ in thường, chữ số và ký tự đặc biệt.',
+      )
       return
     }
 
@@ -203,18 +211,13 @@ export const RegisterPage: React.FC = () => {
                 <label className="auth-form-label" htmlFor="reg-country-input">
                   Quốc gia / Khu vực *
                 </label>
-                <div className="auth-input-wrapper">
-                  <Globe size={16} className="auth-field-icon" aria-hidden="true" />
-                  <input
-                    id="reg-country-input"
-                    type="text"
-                    required
-                    value={country}
-                    onChange={(e) => setCountry(e.target.value)}
-                    placeholder="Vietnam"
-                    className="auth-text-input"
-                  />
-                </div>
+                <CountrySelect
+                  id="reg-country-input"
+                  value={country}
+                  onChange={setCountry}
+                  variant="auth"
+                  required
+                />
               </div>
 
               {/* Password */}
@@ -226,14 +229,37 @@ export const RegisterPage: React.FC = () => {
                   <Lock size={16} className="auth-field-icon" aria-hidden="true" />
                   <input
                     id="reg-pw-input"
-                    type="password"
+                    type={showPassword ? 'text' : 'password'}
                     required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Tối thiểu 8 ký tự"
                     className="auth-text-input"
+                    style={{ paddingRight: '40px' }}
                   />
+                  <button
+                    type="button"
+                    aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    style={{
+                      position: 'absolute',
+                      right: '12px',
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      background: 'transparent',
+                      border: 'none',
+                      padding: '4px',
+                      cursor: 'pointer',
+                      color: '#64748b',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
                 </div>
+                <PasswordStrengthIndicator password={password} />
               </div>
 
               {/* Confirm Password */}
@@ -245,13 +271,35 @@ export const RegisterPage: React.FC = () => {
                   <Lock size={16} className="auth-field-icon" aria-hidden="true" />
                   <input
                     id="reg-confirm-pw-input"
-                    type="password"
+                    type={showConfirmPassword ? 'text' : 'password'}
                     required
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder="Nhập lại mật khẩu"
                     className="auth-text-input"
+                    style={{ paddingRight: '40px' }}
                   />
+                  <button
+                    type="button"
+                    aria-label={showConfirmPassword ? 'Ẩn xác nhận mật khẩu' : 'Hiện xác nhận mật khẩu'}
+                    onClick={() => setShowConfirmPassword((prev) => !prev)}
+                    style={{
+                      position: 'absolute',
+                      right: '12px',
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      background: 'transparent',
+                      border: 'none',
+                      padding: '4px',
+                      cursor: 'pointer',
+                      color: '#64748b',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    {showConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
                 </div>
               </div>
 
