@@ -1,341 +1,280 @@
-import React, { useEffect, useState } from 'react'
-import {
-  FileText,
-  FileSpreadsheet,
-  Sparkles,
-  RotateCw,
-  Sliders,
-  CheckCircle2,
-  Award,
-  Check,
-} from 'lucide-react'
-import { reportsApi } from '../api/reportsApi'
-import type { ReportData } from '../types/report'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { Award, Calendar, FileText, Users } from 'lucide-react'
+import { conferencesApi, type ConferenceDto } from '../api/conferencesApi'
+import { reportsApi, type BackendReportSummaryDto } from '../api/reportsApi'
 import { BarChart } from '../components/charts/BarChart'
-import { LineChart } from '../components/charts/LineChart'
 import { DonutChart } from '../components/charts/DonutChart'
 import { HorizontalBarChart } from '../components/charts/HorizontalBarChart'
+import { LineChart } from '../components/charts/LineChart'
+import { useAuth } from '../contexts/AuthContext'
+import { useToast } from '../components/ui/ToastProvider'
+import { ErrorStateBlock } from '../components/ui/ErrorStateBlock'
+import { getApiErrorMessage } from '../types/apiResponse'
 
 export const ReportsPage: React.FC = () => {
-  const [report, setReport] = useState<ReportData | null>(null)
-  const [selectedConference, setSelectedConference] = useState('all')
-  const [isGenerating, setIsGenerating] = useState(false)
-  const [toastMessage, setToastMessage] = useState<string | null>(null)
+  const { user } = useAuth()
+  const toast = useToast()
+
+  const isAdmin = (user?.roles ?? []).includes('Administrator')
+
+  const [report, setReport] = useState<BackendReportSummaryDto | null>(null)
+  const [conferences, setConferences] = useState<ConferenceDto[]>([])
+  const [selectedConferenceId, setSelectedConferenceId] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const requestSeqRef = useRef(0)
+
+  const loadReport = useCallback(async () => {
+    const seq = ++requestSeqRef.current
+    const [summaryRes, confRes] = await Promise.allSettled([
+      reportsApi.getSummaryReport(selectedConferenceId || undefined),
+      conferencesApi.getAll(),
+    ])
+
+    if (seq !== requestSeqRef.current) return
+
+    if (confRes.status === 'fulfilled') {
+      const visible = isAdmin
+        ? confRes.value
+        : confRes.value.filter((c) => c.createdBy === user?.id)
+      setConferences(visible)
+    }
+
+    if (summaryRes.status === 'fulfilled') {
+      setReport(summaryRes.value)
+      setLoadError(null)
+    } else {
+      const msg = getApiErrorMessage(summaryRes.reason)
+      setLoadError(msg)
+      toast.error(msg)
+    }
+
+    setLoading(false)
+  }, [isAdmin, selectedConferenceId, toast, user?.id])
+
+  const handleRetry = () => {
+    setLoading(true)
+    setLoadError(null)
+    void loadReport()
+  }
 
   useEffect(() => {
-    const fetchReport = async () => {
-      const data = await reportsApi.getSummaryReport()
-      setReport(data)
+    let active = true
+    void Promise.resolve().then(() => {
+      if (active) void loadReport()
+    })
+    return () => {
+      active = false
     }
-    fetchReport()
-  }, [])
+  }, [loadReport])
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg)
-    setTimeout(() => setToastMessage(null), 3000)
-  }
-
-  const handleRegenerate = async () => {
-    setIsGenerating(true)
-    setTimeout(() => {
-      setIsGenerating(false)
-      showToast('Đã tổng hợp lại toàn bộ phân tích dữ liệu AI cho ICSE 2026!')
-    }, 1200)
-  }
-
-  if (!report) {
+  if (loading || loadError || !report) {
     return (
-      <div className="page-container" style={{ padding: '60px', textAlign: 'center' }}>
-        <p style={{ color: '#64748b' }}>Đang nạp dữ liệu phân tích báo cáo...</p>
+      <div className="page-container">
+        <div className="card" style={{ padding: '48px', textAlign: 'center' }}>
+          {loading ? (
+            <p style={{ color: '#64748b' }}>Đang tổng hợp báo cáo từ dữ liệu thực tế...</p>
+          ) : loadError ? (
+            <ErrorStateBlock message={loadError} onRetry={handleRetry} />
+          ) : (
+            <p style={{ color: '#64748b' }}>Chưa có dữ liệu.</p>
+          )}
+        </div>
       </div>
     )
   }
 
-  // Acceptance segments
-  const acceptanceSegments = report?.acceptanceStats
-    ? [
-        {
-          name: `Chấp nhận (${report.acceptanceStats.acceptedPercent}%)`,
-          percentage: report.acceptanceStats.acceptedPercent,
-          color: '#10b981',
-          count: report.acceptanceStats.accepted,
-        },
-        {
-          name: `Từ chối (${report.acceptanceStats.rejectedPercent}%)`,
-          percentage: report.acceptanceStats.rejectedPercent,
-          color: '#ef4444',
-          count: report.acceptanceStats.rejected,
-        },
-        {
-          name: `Đang xét (${report.acceptanceStats.pendingPercent}%)`,
-          percentage: report.acceptanceStats.pendingPercent,
-          color: '#f59e0b',
-          count: report.acceptanceStats.pending,
-        },
-      ]
-    : []
+  const acceptanceSegments =
+    report.acceptanceStats.total === 0
+      ? []
+      : [
+          {
+            name: `Chấp nhận (${report.acceptanceStats.accepted})`,
+            percentage: report.acceptanceStats.acceptedPercent,
+            color: '#16A34A',
+          },
+          {
+            name: `Từ chối (${report.acceptanceStats.rejected})`,
+            percentage: report.acceptanceStats.rejectedPercent,
+            color: '#DC2626',
+          },
+          {
+            name: `Đang xét / Khác (${report.acceptanceStats.pending})`,
+            percentage: report.acceptanceStats.pendingPercent,
+            color: '#F59E0B',
+          },
+        ].filter((s) => s.percentage > 0)
 
-  // Track bar items
-  const trackBars = (report?.topicDistribution || []).map((t) => ({
+  const topicBars = report.topicDistribution.map((t) => ({
     label: t.topic,
     value: t.count,
     displayValue: `${t.count}`,
   }))
 
-  // Timeline line data
-  const timelinePoints = (report?.timelineProgress || []).map((p) => ({
+  const timelinePoints = report.timelineProgress.map((p) => ({
     label: p.month,
     val1: p.submittedCount,
     val2: p.reviewedCount,
   }))
 
-  // Top 5 topics
-  const topTopicsData = (report?.topTopics || []).map((t) => ({
+  const topTopicBars = report.topicDistribution.slice(0, 5).map((t) => ({
     label: t.topic,
     value: t.count,
   }))
 
   return (
-    <div style={{ backgroundColor: '#f8fafc', minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
-      {/* Toast Alert */}
-      {toastMessage && (
-        <div
-          style={{
-            position: 'fixed',
-            top: '20px',
-            right: '24px',
-            backgroundColor: '#1e293b',
-            color: '#ffffff',
-            padding: '12px 20px',
-            borderRadius: '8px',
-            boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
-            zIndex: 1000,
-            fontSize: '14px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-          }}
-        >
-          <Check size={16} color="#34d399" />
-          <span>{toastMessage}</span>
-        </div>
-      )}
-
-      <div className="page-container">
-        {/* Header matching Screenshot 6 */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '16px',
-            flexWrap: 'wrap',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-            <h1 style={{ fontSize: '24px', fontWeight: 700, color: '#0f172a' }}>
-              {report.conferenceName}
-            </h1>
-            <select
-              value={selectedConference}
-              onChange={(e) => setSelectedConference(e.target.value)}
-              style={{
-                padding: '6px 12px',
-                border: '1px solid #e2e8f0',
-                borderRadius: '8px',
-                fontSize: '13px',
-                color: '#475569',
-                backgroundColor: '#ffffff',
-                cursor: 'pointer',
-              }}
-            >
-              <option value="all">Toàn bộ hội thảo</option>
-              <option value="icse-main">ICSE Main Track</option>
-              <option value="ai-track">AI & ML Track</option>
-            </select>
-          </div>
-
-          <div style={{ display: 'flex', gap: '10px' }}>
-            <button
-              onClick={() => showToast('Bắt đầu kết xuất báo cáo tổng hợp PDF...')}
-              className="btn btn-secondary btn-sm"
-            >
-              <FileText size={15} />
-              <span>Xuất PDF</span>
-            </button>
-            <button
-              onClick={() => showToast('Bắt đầu tải file dữ liệu báo cáo Excel...')}
-              className="btn btn-secondary btn-sm"
-            >
-              <FileSpreadsheet size={15} />
-              <span>Xuất Excel</span>
-            </button>
-          </div>
+    <div className="page-container">
+      <div className="view-header-bar">
+        <div>
+          <h1 className="view-title-main">Báo cáo Thống kê Hội thảo</h1>
+          <p className="view-sub-text">Phạm vi dữ liệu thực tế: {report.scopeName}</p>
         </div>
 
-        {/* AI Executive Summary Card */}
-        <div
-          className="card"
-          style={{
-            border: '1.5px solid #bfdbfe',
-            backgroundColor: '#ffffff',
-          }}
+        <select
+          value={selectedConferenceId}
+          onChange={(e) => setSelectedConferenceId(e.target.value)}
+          className="filter-select-craft"
         >
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              color: '#2563eb',
-              fontWeight: 600,
-              fontSize: '15px',
-              marginBottom: '12px',
-            }}
-          >
-            <Sparkles size={18} />
-            <span>Tóm tắt tổng quan do AI tổng hợp</span>
+          <option value="">Toàn bộ hội thảo trong phạm vi</option>
+          {conferences.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.acronym} – {c.title}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div className="stat-grid-4">
+        <div className="stat-card">
+          <div className="stat-card-info">
+            <span className="stat-card-label">Số hội thảo</span>
+            <span className="stat-card-value">{report.totalConferences}</span>
           </div>
-
-          <p style={{ fontSize: '13px', lineHeight: 1.7, color: '#334155' }}>
-            {report.aiSummary}
-          </p>
-
-          <div style={{ display: 'flex', gap: '10px', marginTop: '16px' }}>
-            <button
-              onClick={handleRegenerate}
-              disabled={isGenerating}
-              className="btn btn-secondary btn-sm"
-            >
-              <RotateCw size={13} className={isGenerating ? 'spin' : ''} />
-              <span>{isGenerating ? 'Đang phân tích...' : 'Tạo lại báo cáo'}</span>
-            </button>
-            <button
-              onClick={() => showToast('Mở thanh điều chỉnh độ dài & mức chi tiết của bản tóm tắt AI')}
-              className="btn btn-secondary btn-sm"
-            >
-              <Sliders size={13} />
-              <span>Tùy chỉnh độ dài</span>
-            </button>
+          <div className="stat-card-icon blue">
+            <Calendar size={22} />
           </div>
         </div>
-
-        {/* 2x2 Charts Grid */}
-        <div className="charts-grid-2">
-          {/* Chart 1: Bar chart track/topic */}
-          <div className="card">
-            <div className="card-header">
-              <h2 className="card-title">Số bài nộp theo track/chủ đề</h2>
-            </div>
-            <BarChart data={trackBars} height={190} badgeOnTop={true} unit="" />
+        <div className="stat-card">
+          <div className="stat-card-info">
+            <span className="stat-card-label">Tổng số bài nộp</span>
+            <span className="stat-card-value">{report.totalSubmissions}</span>
           </div>
+          <div className="stat-card-icon green">
+            <FileText size={22} />
+          </div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-card-info">
+            <span className="stat-card-label">Tổng số Reviewer</span>
+            <span className="stat-card-value">{report.totalReviewers}</span>
+          </div>
+          <div className="stat-card-icon purple">
+            <Users size={22} />
+          </div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-card-info">
+            <span className="stat-card-label">Tỷ lệ chấp nhận</span>
+            <span className="stat-card-value">{report.acceptanceStats.acceptedPercent}%</span>
+          </div>
+          <div className="stat-card-icon amber">
+            <Award size={22} />
+          </div>
+        </div>
+      </div>
 
-          {/* Chart 2: Timeline progress line chart */}
-          <div className="card">
-            <div className="card-header">
-              <h2 className="card-title">Tiến độ nộp bài & phản biện theo thời gian</h2>
-            </div>
+      <div className="charts-grid-2">
+        <div className="card">
+          <div className="card-header">
+            <h2 className="card-title">Số bài nộp theo chủ đề</h2>
+          </div>
+          {topicBars.length === 0 ? (
+            <p className="text-sm text-slate-500">Chưa có dữ liệu bài nộp theo chủ đề.</p>
+          ) : (
+            <BarChart data={topicBars} height={190} badgeOnTop={true} unit="" />
+          )}
+        </div>
+
+        <div className="card">
+          <div className="card-header">
+            <h2 className="card-title">Tiến độ nộp bài &amp; phản biện theo tháng</h2>
+          </div>
+          {timelinePoints.length < 2 ? (
+            <p className="text-sm text-slate-500">
+              Cần ít nhất 2 mốc thời gian nộp bài để vẽ biểu đồ xu hướng (hiện có {timelinePoints.length} mốc).
+            </p>
+          ) : (
             <LineChart data={timelinePoints} height={210} />
-          </div>
+          )}
+        </div>
 
-          {/* Chart 3: Acceptance Donut Chart */}
-          <div className="card">
-            <div className="card-header">
-              <h2 className="card-title">Tỷ lệ chấp nhận/từ chối bài báo</h2>
-            </div>
+        <div className="card">
+          <div className="card-header">
+            <h2 className="card-title">Tỷ lệ chấp nhận / từ chối</h2>
+          </div>
+          {acceptanceSegments.length === 0 ? (
+            <p className="text-sm text-slate-500">Chưa có bài báo nào để thống kê.</p>
+          ) : (
             <DonutChart
               segments={acceptanceSegments}
               centerNumber={report.acceptanceStats.total}
               centerLabel="Bài nộp"
               size={200}
             />
-          </div>
-
-          {/* Chart 4: Top 5 Topics Horizontal Bar Chart */}
-          <div className="card">
-            <div className="card-header">
-              <h2 className="card-title" style={{ color: '#2563eb' }}>
-                <Sparkles size={16} />
-                <span>Top 5 chủ đề phổ biến nhất (AI phân loại)</span>
-              </h2>
-            </div>
-            <HorizontalBarChart data={topTopicsData} />
-          </div>
+          )}
         </div>
 
-        {/* Top Active Reviewers */}
         <div className="card">
           <div className="card-header">
-            <h2 className="card-title">
-              <Award size={18} color="#2563eb" />
-              <span>Top phản biện tích cực nhất</span>
-            </h2>
+            <h2 className="card-title">Top chủ đề nhiều bài nộp</h2>
           </div>
+          {topTopicBars.length === 0 ? (
+            <p className="text-sm text-slate-500">Chưa có dữ liệu.</p>
+          ) : (
+            <HorizontalBarChart data={topTopicBars} />
+          )}
+        </div>
+      </div>
 
-          <div className="table-container">
-            <table className="custom-table">
-              <thead>
+      <div className="card">
+        <div className="card-header">
+          <h2 className="card-title">
+            <Award size={18} color="#2563EB" />
+            <span>Thống kê Phản biện viên tích cực</span>
+          </h2>
+        </div>
+
+        <div className="table-container">
+          <table className="custom-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>PHẢN BIỆN VIÊN</th>
+                <th>EMAIL</th>
+                <th>SỐ BÀI ĐÃ HOÀN TẤT</th>
+                <th>ĐIỂM ĐÁNH GIÁ TB</th>
+              </tr>
+            </thead>
+            <tbody>
+              {report.topReviewers.length === 0 ? (
                 <tr>
-                  <th style={{ width: '50px' }}>#</th>
-                  <th>TÊN PHẢN BIỆN</th>
-                  <th>SỐ BÀI ĐÃ REVIEW</th>
-                  <th>THỜI GIAN PHẢN HỒI TB</th>
-                  <th>ĐIỂM ĐÁNH GIÁ</th>
+                  <td colSpan={5} style={{ textAlign: 'center', color: '#64748b' }}>
+                    Chưa có bài phản biện nào hoàn tất.
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {report.topReviewers.map((rev) => (
+              ) : (
+                report.topReviewers.map((rev) => (
                   <tr key={rev.rank}>
-                    <td style={{ color: '#64748b', fontWeight: 600 }}>{rev.rank}</td>
-                    <td>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        <img
-                          src={rev.avatar}
-                          alt={rev.name}
-                          style={{ width: '32px', height: '32px', borderRadius: '50%', objectFit: 'cover' }}
-                        />
-                        <span style={{ fontWeight: 600, color: '#0f172a' }}>{rev.name}</span>
-                      </div>
-                    </td>
-                    <td>{rev.reviewedCount} bài</td>
-                    <td style={{ color: '#64748b' }}>{rev.avgResponseDays} ngày</td>
-                    <td style={{ fontWeight: 600, color: '#f59e0b' }}>⭐ {rev.rating}/5.0</td>
+                    <td className="tabular-nums font-semibold">{rev.rank}</td>
+                    <td style={{ fontWeight: 600 }}>{rev.name}</td>
+                    <td className="font-mono-code text-xs text-slate-600">{rev.email}</td>
+                    <td className="tabular-nums">{rev.reviewedCount} bài</td>
+                    <td className="tabular-nums font-semibold">{rev.averageScore}/10</td>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        {/* AI Recommendations Card */}
-        <div className="card">
-          <div className="card-header">
-            <h2 className="card-title" style={{ color: '#2563eb' }}>
-              <Sparkles size={18} />
-              <span>Nhận xét & khuyến nghị từ AI</span>
-            </h2>
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            {report.aiRecommendations.map((rec, idx) => (
-              <div
-                key={idx}
-                style={{
-                  backgroundColor: '#eff6ff',
-                  border: '1px solid #dbeafe',
-                  borderRadius: '10px',
-                  padding: '14px 16px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '12px',
-                  fontSize: '13px',
-                  color: '#1e3a8a',
-                }}
-              >
-                <CheckCircle2 size={18} color="#2563eb" style={{ flexShrink: 0 }} />
-                <span>{rec}</span>
-              </div>
-            ))}
-          </div>
+                ))
+              )}
+            </tbody>
+          </table>
         </div>
       </div>
     </div>

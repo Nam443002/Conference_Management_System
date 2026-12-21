@@ -46,7 +46,7 @@ Content-Type: {{contentType}}
 
 {
   "email": "admin@conference.ai",
-  "password": "Password@123"
+  "password": "<DEV_SEED_PASSWORD>"
 }
 
 ### 2.2 Đăng nhập tài khoản Ban tổ chức (Organizer)
@@ -56,7 +56,7 @@ Content-Type: {{contentType}}
 
 {
   "email": "organizer@conference.ai",
-  "password": "Password@123"
+  "password": "<DEV_SEED_PASSWORD>"
 }
 
 ### 2.3 Đăng nhập tài khoản Tác giả (Author)
@@ -66,7 +66,7 @@ Content-Type: {{contentType}}
 
 {
   "email": "author@conference.ai",
-  "password": "Password@123"
+  "password": "<DEV_SEED_PASSWORD>"
 }
 
 ### 2.4 Kiểm tra Ngoại lệ 1: Đăng nhập sai mật khẩu (Kỳ vọng: 401 chung)
@@ -84,7 +84,7 @@ Content-Type: {{contentType}}
 
 {
   "email": "nonexistent@conference.ai",
-  "password": "Password@123"
+  "password": "<DEV_SEED_PASSWORD>"
 }
 
 
@@ -99,8 +99,8 @@ Content-Type: {{contentType}}
 {
   "fullName": "Tran Van Test",
   "email": "tranvantest@conference.ai",
-  "password": "Password@123",
-  "confirmPassword": "Password@123",
+  "password": "<DEV_SEED_PASSWORD>",
+  "confirmPassword": "<DEV_SEED_PASSWORD>",
   "organization": "Đại học Xây dựng Hà Nội",
   "country": "Vietnam",
   "academicTitle": "Thạc sĩ",
@@ -119,8 +119,8 @@ Content-Type: {{contentType}}
 {
   "fullName": "Tran Van Test",
   "email": "tranvantest@conference.ai",
-  "password": "Password@123",
-  "confirmPassword": "Password@123",
+  "password": "<DEV_SEED_PASSWORD>",
+  "confirmPassword": "<DEV_SEED_PASSWORD>",
   "organization": "Đại học Xây dựng Hà Nội",
   "country": "Vietnam",
   "acceptTerms": true

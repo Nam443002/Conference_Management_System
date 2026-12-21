@@ -1,24 +1,44 @@
 import { axiosClient } from './axiosClient'
-import type { ReportData } from '../types/report'
-import type { ApiResponse } from '../types/api'
-import { mockReportData } from '../mock/conferenceData'
+import { unwrapApiResponse, type ApiResponse } from '../types/apiResponse'
+
+export interface BackendReportSummaryDto {
+  scopeName: string
+  totalConferences: number
+  totalSubmissions: number
+  totalReviewers: number
+  acceptanceStats: {
+    total: number
+    accepted: number
+    rejected: number
+    pending: number
+    acceptedPercent: number
+    rejectedPercent: number
+    pendingPercent: number
+  }
+  topicDistribution: {
+    topic: string
+    count: number
+  }[]
+  timelineProgress: {
+    month: string
+    submittedCount: number
+    reviewedCount: number
+  }[]
+  topReviewers: {
+    rank: number
+    name: string
+    email: string
+    reviewedCount: number
+    averageScore: number
+  }[]
+}
 
 export const reportsApi = {
-  getSummaryReport: async (conferenceId?: string): Promise<ReportData> => {
-    try {
-      const response = await axiosClient.get<ApiResponse<ReportData> | ReportData>(
-        conferenceId ? `/reports/${conferenceId}/summary` : '/reports/summary'
-      )
-      const data = response.data
-      if (data && 'acceptanceStats' in data && Array.isArray(data.topicDistribution)) {
-        return data as ReportData
-      }
-      if (data && 'data' in data && data.data && Array.isArray(data.data.topicDistribution)) {
-        return data.data
-      }
-      return mockReportData
-    } catch {
-      return mockReportData
-    }
+  getSummaryReport: async (conferenceId?: string): Promise<BackendReportSummaryDto> => {
+    const response = await axiosClient.get<ApiResponse<BackendReportSummaryDto>>(
+      '/reports/summary',
+      { params: conferenceId ? { conferenceId } : undefined },
+    )
+    return unwrapApiResponse(response.data)
   },
 }

@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { Search, UserPlus, Filter, Edit, Lock, Unlock } from 'lucide-react'
+import { useToast } from '../../components/ui/ToastProvider'
 
 interface AdminAccountsViewProps {
   onNavigateToCreatePartner?: () => void
@@ -57,6 +58,7 @@ const mockAccounts: UserAccountRow[] = [
 export const AdminAccountsView: React.FC<AdminAccountsViewProps> = ({
   onNavigateToCreatePartner,
 }) => {
+  const toast = useToast()
   const [searchTerm, setSearchTerm] = useState('')
   const [selectedRole, setSelectedRole] = useState('all')
   const [selectedStatus, setSelectedStatus] = useState('all')
@@ -225,9 +227,7 @@ export const AdminAccountsView: React.FC<AdminAccountsViewProps> = ({
                       <button
                         type="button"
                         className="btn-secondary-craft py-1 px-2.5 text-[11px]"
-                        onClick={() =>
-                          alert(`Chỉnh sửa thông tin tài khoản: ${acc.name}`)
-                        }
+                        onClick={() => toast.info('Chức năng hiện chưa khả dụng.')}
                       >
                         <Edit size={12} />
                         <span>Sửa</span>

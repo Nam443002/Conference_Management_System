@@ -152,8 +152,20 @@ postgres-data/
 !Directory.Build.rsp
 !dotnet-tools.json
 !.config/dotnet-tools.json
-``
+# ============================================
 # Coverage & Test Results
+# ============================================
+
 coverage-report/
 TestResults/
 BE/TestResults/
+
+# ============================================
+# Backups, sensitive local configs & tool caches
+# ============================================
+
+backups/
+*.dump
+*.bak
+**/.tsupgrader/
+BE/Services/Core/ConferenceAI.Core.API/appsettings.Development.json
