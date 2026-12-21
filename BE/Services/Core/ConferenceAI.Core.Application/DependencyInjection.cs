@@ -1,4 +1,6 @@
 using ConferenceAI.Core.Application.Audit.Services;
+using ConferenceAI.Core.Application.Common.Interfaces;
+using ConferenceAI.Core.Application.Common.Services;
 using ConferenceAI.Core.Application.Conferences.Services;
 using ConferenceAI.Core.Application.Identity.Services;
 using ConferenceAI.Core.Application.Papers.Services;
@@ -19,6 +21,7 @@ public static class DependencyInjection
         services.AddScoped<IPaperService, PaperService>();
         services.AddScoped<IReviewService, ReviewService>();
         services.AddScoped<IReportService, ReportService>();
+        services.AddScoped<IDocumentAccessService, DocumentAccessService>();
 
         return services;
     }
