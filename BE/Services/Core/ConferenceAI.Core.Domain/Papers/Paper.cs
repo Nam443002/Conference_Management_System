@@ -19,7 +19,8 @@ public class Paper : AuditedEntity
         Guid submittedByUserId,
         Guid? primaryTopicId = null,
         string? keywords = null,
-        Guid? documentId = null)
+        Guid? documentId = null,
+        PaperStatus initialStatus = PaperStatus.Submitted)
     {
         if (conferenceId == Guid.Empty)
             throw new ArgumentException("Id hội thảo không hợp lệ.");
@@ -36,6 +37,9 @@ public class Paper : AuditedEntity
         if (submittedByUserId == Guid.Empty)
             throw new ArgumentException("Người nộp bài không hợp lệ.");
 
+        if (initialStatus is not (PaperStatus.Draft or PaperStatus.Submitted))
+            throw new ArgumentException("Trạng thái khởi tạo bài báo chỉ được là Draft hoặc Submitted.");
+
         ConferenceId = conferenceId;
         Code = code.Trim();
         Title = title.Trim();
@@ -44,7 +48,7 @@ public class Paper : AuditedEntity
         PrimaryTopicId = primaryTopicId;
         Keywords = keywords?.Trim();
         DocumentId = documentId;
-        Status = PaperStatus.Submitted;
+        Status = initialStatus;
         CreatedBy = submittedByUserId;
         CreatedAt = DateTime.UtcNow;
     }
@@ -91,6 +95,9 @@ public class Paper : AuditedEntity
     public ICollection<Decision> Decisions { get; private set; }
         = new List<Decision>();
 
+    public ICollection<PaperStatusHistory> StatusHistories { get; private set; }
+        = new List<PaperStatusHistory>();
+
     public void UpdateDetails(
         string title,
         string @abstract,
@@ -112,12 +119,55 @@ public class Paper : AuditedEntity
         UpdatedBy = updatedByUserId;
     }
 
+    public void Submit(Guid submittedByUserId)
+    {
+        if (Status != PaperStatus.Draft)
+            throw new InvalidOperationException("Chỉ có thể nộp bài báo đang ở trạng thái Nháp (Draft).");
+
+        ChangeStatus(PaperStatus.Submitted, submittedByUserId);
+    }
+
     public void ChangeStatus(PaperStatus newStatus, Guid? updatedByUserId = null)
     {
+        if (Status == newStatus)
+            return;
+
+        if (!IsValidTransition(Status, newStatus))
+        {
+            throw new InvalidOperationException(
+                $"Chuyển trạng thái bài báo không hợp lệ: không thể chuyển từ {Status} sang {newStatus}.");
+        }
+
         Status = newStatus;
         UpdatedAt = DateTime.UtcNow;
         UpdatedBy = updatedByUserId;
     }
+
+    public static bool IsValidTransition(PaperStatus fromStatus, PaperStatus toStatus) =>
+        (fromStatus, toStatus) switch
+        {
+            (PaperStatus.Draft, PaperStatus.Submitted) => true,
+            (PaperStatus.Draft, PaperStatus.Withdrawn) => true,
+
+            (PaperStatus.Submitted, PaperStatus.UnderReview) => true,
+            (PaperStatus.Submitted, PaperStatus.RevisionRequired) => true,
+            (PaperStatus.Submitted, PaperStatus.Accepted) => true,
+            (PaperStatus.Submitted, PaperStatus.Rejected) => true,
+            (PaperStatus.Submitted, PaperStatus.Withdrawn) => true,
+
+            (PaperStatus.UnderReview, PaperStatus.RevisionRequired) => true,
+            (PaperStatus.UnderReview, PaperStatus.Accepted) => true,
+            (PaperStatus.UnderReview, PaperStatus.Rejected) => true,
+            (PaperStatus.UnderReview, PaperStatus.Withdrawn) => true,
+
+            (PaperStatus.RevisionRequired, PaperStatus.Submitted) => true,
+            (PaperStatus.RevisionRequired, PaperStatus.UnderReview) => true,
+            (PaperStatus.RevisionRequired, PaperStatus.Accepted) => true,
+            (PaperStatus.RevisionRequired, PaperStatus.Rejected) => true,
+            (PaperStatus.RevisionRequired, PaperStatus.Withdrawn) => true,
+
+            _ => false
+        };
 
     public void AttachDocument(Guid documentId, Guid? updatedByUserId = null)
     {

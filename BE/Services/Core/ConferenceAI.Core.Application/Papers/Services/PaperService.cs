@@ -153,6 +153,11 @@ public sealed class PaperService : IPaperService
         var shortSuffix = Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
         var code = $"{conference.Acronym}-{DateTime.UtcNow.Year}-{shortSuffix}";
 
+        if (dto.DocumentId.HasValue && dto.DocumentId.Value == Guid.Empty)
+            throw new UserFriendlyException("DocumentId không hợp lệ.");
+
+        var initialStatus = dto.SaveAsDraft ? PaperStatus.Draft : PaperStatus.Submitted;
+
         var paper = new Paper(
             conference.Id,
             code,
@@ -161,7 +166,8 @@ public sealed class PaperService : IPaperService
             currentUserId,
             dto.PrimaryTopicId,
             dto.Keywords,
-            dto.DocumentId);
+            dto.DocumentId,
+            initialStatus);
 
         if (dto.Authors is { Count: > 0 })
         {
@@ -209,6 +215,12 @@ public sealed class PaperService : IPaperService
         }
 
         _db.Papers.Add(paper);
+        _db.PaperStatusHistories.Add(new PaperStatusHistory(
+            paper.Id,
+            initialStatus,
+            initialStatus,
+            currentUserId,
+            dto.SaveAsDraft ? "Tạo bài báo nháp." : "Nộp bài báo mới."));
         await _db.SaveChangesAsync(ct);
 
         await _auditLogService.LogAsync(
@@ -216,7 +228,65 @@ public sealed class PaperService : IPaperService
             "Paper",
             paper.Id.ToString(),
             paper.ConferenceId,
-            $"Nộp bài báo {paper.Code}: {paper.Title}",
+            dto.SaveAsDraft
+                ? $"Lưu nháp bài báo {paper.Code}: {paper.Title}"
+                : $"Nộp bài báo {paper.Code}: {paper.Title}",
+            ct);
+
+        return await GetPaperByIdAsync(paper.Id, ct);
+    }
+
+    public async Task<PaperDto> SubmitDraftPaperAsync(Guid id, CancellationToken ct = default)
+    {
+        var currentUserId = GetCurrentUserId();
+        var isAdmin = _currentUserService.IsInRole(RoleNames.Administrator);
+
+        var paper = await _db.Papers
+            .Include(p => p.Conference)
+                .ThenInclude(c => c.Deadlines)
+            .Include(p => p.Authors)
+            .FirstOrDefaultAsync(p => p.Id == id, ct)
+            ?? throw new UserFriendlyException("Không tìm thấy bài báo.", statusCode: 404);
+
+        if (!isAdmin && paper.SubmittedByUserId != currentUserId)
+            throw new UserFriendlyException("Bạn không có quyền nộp bài báo này.", "FORBIDDEN", 403);
+
+        if (paper.Status != PaperStatus.Draft)
+            throw new UserFriendlyException("Chỉ có thể nộp bài báo đang ở trạng thái Nháp (Draft).", "INVALID_PAPER_STATUS", 400);
+
+        if (paper.Conference.Status != ConferenceStatus.OpenForSubmission)
+            throw new UserFriendlyException("Hội thảo hiện không mở cổng nhận bài báo.", "CONFERENCE_NOT_OPEN", 400);
+
+        var submissionDeadlines = paper.Conference.Deadlines
+            .Where(d => d.Type is DeadlineType.FullPaperSubmission or DeadlineType.AbstractSubmission)
+            .ToList();
+
+        if (submissionDeadlines.Count > 0 &&
+            submissionDeadlines.Max(d => d.DueDate) < DateTime.UtcNow)
+        {
+            throw new UserFriendlyException("Đã quá hạn nộp bài cho hội thảo này.", "SUBMISSION_DEADLINE_PASSED", 400);
+        }
+
+        if (paper.Authors.Count == 0)
+            throw new UserFriendlyException("Mỗi bài báo phải có ít nhất một tác giả.");
+
+        var previousStatus = paper.Status;
+        paper.Submit(currentUserId);
+        _db.PaperStatusHistories.Add(new PaperStatusHistory(
+            paper.Id,
+            previousStatus,
+            PaperStatus.Submitted,
+            currentUserId,
+            "Nộp chính thức từ bài báo nháp."));
+
+        await _db.SaveChangesAsync(ct);
+
+        await _auditLogService.LogAsync(
+            AuditAction.StatusChange,
+            "Paper",
+            paper.Id.ToString(),
+            paper.ConferenceId,
+            $"Nộp chính thức bài báo nháp {paper.Code}",
             ct);
 
         return await GetPaperByIdAsync(paper.Id, ct);
@@ -236,10 +306,10 @@ public sealed class PaperService : IPaperService
         if (!isAdmin && paper.SubmittedByUserId != currentUserId)
             throw new UserFriendlyException("Bạn không có quyền chỉnh sửa bài báo này.", "FORBIDDEN", 403);
 
-        if (!isAdmin && paper.Status is not (PaperStatus.Submitted or PaperStatus.RevisionRequired))
+        if (!isAdmin && paper.Status is not (PaperStatus.Draft or PaperStatus.Submitted or PaperStatus.RevisionRequired))
         {
             throw new UserFriendlyException(
-                "Chỉ có thể chỉnh sửa bài báo khi ở trạng thái Mới nộp hoặc Cần chỉnh sửa.",
+                "Chỉ có thể chỉnh sửa bài báo khi ở trạng thái Nháp, Mới nộp hoặc Cần chỉnh sửa.",
                 "PAPER_LOCKED",
                 400);
         }
@@ -280,8 +350,13 @@ public sealed class PaperService : IPaperService
         if (!isAdmin && paper.SubmittedByUserId != currentUserId)
             throw new UserFriendlyException("Bạn không có quyền tải phiên bản cho bài báo này.", "FORBIDDEN", 403);
 
-        if (paper.Status is PaperStatus.Rejected or PaperStatus.Withdrawn)
-            throw new UserFriendlyException("Không thể thêm phiên bản cho bài báo đã bị từ chối hoặc đã rút.");
+        if (paper.Status is not (PaperStatus.Draft or PaperStatus.Submitted or PaperStatus.RevisionRequired))
+        {
+            throw new UserFriendlyException(
+                "Chỉ có thể tải phiên bản mới khi bài báo ở trạng thái Nháp, Mới nộp hoặc Cần chỉnh sửa.",
+                "PAPER_VERSION_LOCKED",
+                400);
+        }
 
         if (dto.DocumentId == Guid.Empty)
             throw new UserFriendlyException("DocumentId không hợp lệ.");
@@ -301,6 +376,17 @@ public sealed class PaperService : IPaperService
 
         _db.PaperVersions.Add(version);
         paper.AttachDocument(dto.DocumentId, currentUserId);
+
+        if (paper.Status == PaperStatus.RevisionRequired)
+        {
+            _db.PaperStatusHistories.Add(new PaperStatusHistory(
+                paper.Id,
+                paper.Status,
+                paper.Status,
+                currentUserId,
+                $"Tác giả nộp bản chỉnh sửa v{nextVersion}."));
+        }
+
         await _db.SaveChangesAsync(ct);
 
         await _auditLogService.LogAsync(
@@ -326,10 +412,17 @@ public sealed class PaperService : IPaperService
         if (!isAdmin && paper.SubmittedByUserId != currentUserId)
             throw new UserFriendlyException("Bạn không có quyền rút bài báo này.", "FORBIDDEN", 403);
 
-        if (paper.Status is PaperStatus.Accepted or PaperStatus.Rejected or PaperStatus.Withdrawn)
+        if (!Paper.IsValidTransition(paper.Status, PaperStatus.Withdrawn))
             throw new UserFriendlyException("Không thể rút bài báo ở trạng thái hiện tại.");
 
+        var previousStatus = paper.Status;
         paper.ChangeStatus(PaperStatus.Withdrawn, currentUserId);
+        _db.PaperStatusHistories.Add(new PaperStatusHistory(
+            paper.Id,
+            previousStatus,
+            PaperStatus.Withdrawn,
+            currentUserId,
+            "Tác giả rút bài báo."));
         await _db.SaveChangesAsync(ct);
 
         await _auditLogService.LogAsync(
@@ -373,11 +466,16 @@ public sealed class PaperService : IPaperService
 
     public async Task<PaperDto> MakeDecisionAsync(Guid id, MakeDecisionDto dto, CancellationToken ct = default)
     {
+        const int minRequiredSubmittedReviews = 2;
+
         var currentUserId = GetCurrentUserId();
         var isAdmin = _currentUserService.IsInRole(RoleNames.Administrator);
 
         var paper = await _db.Papers
             .Include(p => p.Conference)
+            .Include(p => p.ReviewAssignments)
+                .ThenInclude(ra => ra.Review)
+            .Include(p => p.Decisions)
             .FirstOrDefaultAsync(p => p.Id == id, ct)
             ?? throw new UserFriendlyException("Không tìm thấy bài báo.", statusCode: 404);
 
@@ -387,23 +485,35 @@ public sealed class PaperService : IPaperService
         if (paper.Status == PaperStatus.Withdrawn)
             throw new UserFriendlyException("Không thể ra quyết định cho bài báo đã rút.");
 
+        var submittedReviewsCount = paper.ReviewAssignments.Count(ra =>
+            ra.Review != null && ra.Review.Status == ReviewStatus.Submitted);
+
+        if (submittedReviewsCount < minRequiredSubmittedReviews &&
+            string.IsNullOrWhiteSpace(dto.ExceptionReason))
+        {
+            throw new UserFriendlyException(
+                $"Bài báo cần tối thiểu {minRequiredSubmittedReviews} phản biện chính thức trước khi ra quyết định (hiện có {submittedReviewsCount}). Nếu là trường hợp ngoại lệ, vui lòng cung cấp ExceptionReason.",
+                "INSUFFICIENT_REVIEWS",
+                400);
+        }
+
+        var internalNotes = dto.InternalNotes;
+        if (!string.IsNullOrWhiteSpace(dto.ExceptionReason))
+        {
+            var reasonNote = $"[Lý do ngoại lệ]: {dto.ExceptionReason.Trim()}";
+            internalNotes = string.IsNullOrWhiteSpace(internalNotes)
+                ? reasonNote
+                : $"{internalNotes.Trim()}\n{reasonNote}";
+        }
+
         var decision = new Decision(
             paper.Id,
             dto.DecisionType,
             currentUserId,
             dto.CommentsToAuthor,
-            dto.InternalNotes);
-
-        var nextPaperStatus = dto.DecisionType switch
-        {
-            DecisionType.Accept => PaperStatus.Accepted,
-            DecisionType.MinorRevision or DecisionType.MajorRevision => PaperStatus.RevisionRequired,
-            DecisionType.Reject => PaperStatus.Rejected,
-            _ => paper.Status
-        };
+            internalNotes);
 
         _db.Decisions.Add(decision);
-        paper.ChangeStatus(nextPaperStatus, currentUserId);
         await _db.SaveChangesAsync(ct);
 
         await _auditLogService.LogAsync(
@@ -411,7 +521,71 @@ public sealed class PaperService : IPaperService
             "Decision",
             decision.Id.ToString(),
             paper.ConferenceId,
-            $"Ra quyết định {dto.DecisionType} cho bài báo {paper.Code}",
+            $"Lưu quyết định (chưa công bố) {dto.DecisionType} cho bài báo {paper.Code}",
+            ct);
+
+        return await GetPaperByIdAsync(paper.Id, ct);
+    }
+
+    public async Task<PaperDto> PublishDecisionAsync(Guid id, CancellationToken ct = default)
+    {
+        var currentUserId = GetCurrentUserId();
+        var isAdmin = _currentUserService.IsInRole(RoleNames.Administrator);
+
+        var paper = await _db.Papers
+            .Include(p => p.Conference)
+            .Include(p => p.Decisions)
+            .FirstOrDefaultAsync(p => p.Id == id, ct)
+            ?? throw new UserFriendlyException("Không tìm thấy bài báo.", statusCode: 404);
+
+        if (!isAdmin && paper.Conference.CreatedBy != currentUserId)
+            throw new UserFriendlyException("Bạn không có quyền công bố quyết định cho bài báo thuộc hội thảo này.", "FORBIDDEN", 403);
+
+        if (paper.Status == PaperStatus.Withdrawn)
+            throw new UserFriendlyException("Không thể công bố quyết định cho bài báo đã rút.");
+
+        var latestDecision = paper.Decisions
+            .OrderByDescending(d => d.DecisionDate)
+            .FirstOrDefault()
+            ?? throw new UserFriendlyException("Bài báo chưa có quyết định để công bố.", "DECISION_NOT_FOUND", 400);
+
+        if (latestDecision.IsPublished)
+            throw new UserFriendlyException("Quyết định của bài báo đã được công bố trước đó.", "DECISION_ALREADY_PUBLISHED", 400);
+
+        latestDecision.Publish(currentUserId);
+
+        var nextPaperStatus = latestDecision.DecisionType switch
+        {
+            DecisionType.Accept => PaperStatus.Accepted,
+            DecisionType.MinorRevision or DecisionType.MajorRevision => PaperStatus.RevisionRequired,
+            DecisionType.Reject => PaperStatus.Rejected,
+            _ => paper.Status
+        };
+
+        if (!Paper.IsValidTransition(paper.Status, nextPaperStatus))
+        {
+            throw new UserFriendlyException(
+                $"Không thể chuyển trạng thái bài báo từ {paper.Status} sang {nextPaperStatus}.",
+                "INVALID_PAPER_TRANSITION",
+                400);
+        }
+
+        var previousStatus = paper.Status;
+        paper.ChangeStatus(nextPaperStatus, currentUserId);
+        _db.PaperStatusHistories.Add(new PaperStatusHistory(
+            paper.Id,
+            previousStatus,
+            nextPaperStatus,
+            currentUserId,
+            $"Công bố quyết định {latestDecision.DecisionType}."));
+        await _db.SaveChangesAsync(ct);
+
+        await _auditLogService.LogAsync(
+            AuditAction.StatusChange,
+            "Decision",
+            latestDecision.Id.ToString(),
+            paper.ConferenceId,
+            $"Công bố quyết định {latestDecision.DecisionType} cho bài báo {paper.Code}",
             ct);
 
         return await GetPaperByIdAsync(paper.Id, ct);
@@ -425,7 +599,8 @@ public sealed class PaperService : IPaperService
             .Include(p => p.Versions)
             .Include(p => p.ReviewAssignments)
                 .ThenInclude(ra => ra.Review)
-            .Include(p => p.Decisions);
+            .Include(p => p.Decisions)
+            .Include(p => p.StatusHistories);
 
     private void EnsureCanViewPaper(Paper paper, Guid currentUserId, bool isAdmin)
     {
@@ -492,7 +667,9 @@ public sealed class PaperService : IPaperService
         var visibleAssignments = isManager
             ? paper.ReviewAssignments.ToList()
             : isSubmitter
-                ? paper.ReviewAssignments.Where(ra => ra.Review != null).ToList()
+                ? paper.ReviewAssignments
+                    .Where(ra => ra.Review != null && ra.Review.Status == ReviewStatus.Submitted)
+                    .ToList()
                 : paper.ReviewAssignments.Where(ra => ra.ReviewerId == currentUserId).ToList();
 
         var reviews = visibleAssignments
@@ -516,6 +693,7 @@ public sealed class PaperService : IPaperService
 
         var decisions = (isManager || isSubmitter)
             ? paper.Decisions
+                .Where(d => isManager || d.IsPublished)
                 .OrderByDescending(d => d.DecisionDate)
                 .Select(d => new PaperDecisionDto
                 {
@@ -523,7 +701,9 @@ public sealed class PaperService : IPaperService
                     DecisionType = d.DecisionType,
                     DecisionDate = d.DecisionDate,
                     CommentsToAuthor = d.CommentsToAuthor,
-                    InternalNotes = isManager ? d.InternalNotes : null
+                    InternalNotes = isManager ? d.InternalNotes : null,
+                    IsPublished = d.IsPublished,
+                    PublishedAt = d.PublishedAt
                 })
                 .ToList()
             : new List<PaperDecisionDto>();
@@ -565,7 +745,22 @@ public sealed class PaperService : IPaperService
                 .ToList()
                 .AsReadOnly(),
             Reviews = reviews.AsReadOnly(),
-            Decisions = decisions.AsReadOnly()
+            Decisions = decisions.AsReadOnly(),
+            StatusHistory = (isManager || isSubmitter)
+                ? paper.StatusHistories
+                    .OrderByDescending(h => h.ChangedAt)
+                    .Select(h => new PaperStatusHistoryDto
+                    {
+                        Id = h.Id,
+                        FromStatus = h.FromStatus,
+                        ToStatus = h.ToStatus,
+                        ChangedByUserId = h.ChangedByUserId,
+                        ChangedAt = h.ChangedAt,
+                        Note = h.Note
+                    })
+                    .ToList()
+                    .AsReadOnly()
+                : Array.Empty<PaperStatusHistoryDto>()
         };
     }
 

@@ -68,6 +68,11 @@ public class PaperConfiguration : IEntityTypeConfiguration<Paper>
             .HasForeignKey(x => x.PaperId)
             .OnDelete(DeleteBehavior.Cascade);
 
+        builder.HasMany(x => x.StatusHistories)
+            .WithOne(x => x.Paper)
+            .HasForeignKey(x => x.PaperId)
+            .OnDelete(DeleteBehavior.Cascade);
+
         builder.HasIndex(x => new { x.ConferenceId, x.Status });
         builder.HasIndex(x => x.SubmittedByUserId);
 

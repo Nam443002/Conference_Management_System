@@ -46,6 +46,16 @@ public class ReviewsController : ApiControllerBase
         return Success(result, "Đã phân công phản biện thành công.");
     }
 
+    [Authorize(Roles = $"{RoleNames.Administrator},{RoleNames.Organizer}")]
+    [HttpDelete("assignments/{id:guid}")]
+    public async Task<IActionResult> CancelAssignment(
+        Guid id,
+        CancellationToken cancellationToken)
+    {
+        await _reviewService.CancelAssignmentAsync(id, cancellationToken);
+        return Success(true, "Đã hủy phân công phản biện.");
+    }
+
     [Authorize(Roles = RoleNames.Reviewer)]
     [HttpPost("assignments/{id:guid}/accept")]
     public async Task<IActionResult> AcceptAssignment(
@@ -65,6 +75,17 @@ public class ReviewsController : ApiControllerBase
     {
         var result = await _reviewService.DeclineAssignmentAsync(id, dto, cancellationToken);
         return Success(result, "Đã từ chối lời mời phản biện.");
+    }
+
+    [Authorize(Roles = RoleNames.Reviewer)]
+    [HttpPut("assignments/{id:guid}/draft")]
+    public async Task<IActionResult> SaveDraftReview(
+        Guid id,
+        [FromBody] SubmitReviewDto dto,
+        CancellationToken cancellationToken)
+    {
+        var result = await _reviewService.SaveDraftReviewAsync(id, dto, cancellationToken);
+        return Success(result, "Đã lưu nháp đánh giá phản biện.");
     }
 
     [Authorize(Roles = RoleNames.Reviewer)]

@@ -32,6 +32,8 @@ public sealed class PaperDecisionDto
     public DateTime DecisionDate { get; init; }
     public string? CommentsToAuthor { get; init; }
     public string? InternalNotes { get; init; }
+    public bool IsPublished { get; init; }
+    public DateTime? PublishedAt { get; init; }
 }
 
 public sealed class PaperReviewSummaryDto
@@ -47,6 +49,16 @@ public sealed class PaperReviewSummaryDto
     public string? Weaknesses { get; init; }
     public string? DetailedComments { get; init; }
     public string? ConfidentialCommentsToChair { get; init; }
+}
+
+public sealed class PaperStatusHistoryDto
+{
+    public Guid Id { get; init; }
+    public PaperStatus FromStatus { get; init; }
+    public PaperStatus ToStatus { get; init; }
+    public Guid ChangedByUserId { get; init; }
+    public DateTime ChangedAt { get; init; }
+    public string? Note { get; init; }
 }
 
 public sealed class PaperDto
@@ -74,6 +86,7 @@ public sealed class PaperDto
     public IReadOnlyList<PaperVersionDto> Versions { get; init; } = Array.Empty<PaperVersionDto>();
     public IReadOnlyList<PaperReviewSummaryDto> Reviews { get; init; } = Array.Empty<PaperReviewSummaryDto>();
     public IReadOnlyList<PaperDecisionDto> Decisions { get; init; } = Array.Empty<PaperDecisionDto>();
+    public IReadOnlyList<PaperStatusHistoryDto> StatusHistory { get; init; } = Array.Empty<PaperStatusHistoryDto>();
 }
 
 public sealed class CreatePaperAuthorDto
@@ -96,6 +109,7 @@ public sealed class CreatePaperDto
     public string? FileName { get; init; }
     public long? FileSize { get; init; }
     public string? SubmissionNotes { get; init; }
+    public bool SaveAsDraft { get; init; }
     public IReadOnlyList<CreatePaperAuthorDto>? Authors { get; init; }
 }
 
@@ -128,4 +142,5 @@ public sealed class MakeDecisionDto
     public DecisionType DecisionType { get; init; }
     public string? CommentsToAuthor { get; init; }
     public string? InternalNotes { get; init; }
+    public string? ExceptionReason { get; init; }
 }

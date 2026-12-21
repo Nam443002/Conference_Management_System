@@ -15,6 +15,8 @@ public interface IPaperService
 
     Task<PaperDto> SubmitPaperAsync(CreatePaperDto dto, CancellationToken ct = default);
 
+    Task<PaperDto> SubmitDraftPaperAsync(Guid id, CancellationToken ct = default);
+
     Task<PaperDto> UpdatePaperAsync(Guid id, UpdatePaperDto dto, CancellationToken ct = default);
 
     Task<PaperDto> AddPaperVersionAsync(Guid id, AddPaperVersionDto dto, CancellationToken ct = default);
@@ -24,4 +26,6 @@ public interface IPaperService
     Task<PaperDto> UpdateAiAnalysisAsync(Guid id, UpdatePaperAiDto dto, CancellationToken ct = default);
 
     Task<PaperDto> MakeDecisionAsync(Guid id, MakeDecisionDto dto, CancellationToken ct = default);
+
+    Task<PaperDto> PublishDecisionAsync(Guid id, CancellationToken ct = default);
 }
