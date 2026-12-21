@@ -48,6 +48,24 @@ Báo cáo kết quả chẩn đoán các lỗi phát hiện khi chạy bộ `Con
    - **Dự án bị ảnh hưởng:** `ConferenceAI.Utilities`, `ConferenceAI.Core.Application`, `ConferenceAI.Core.Infrastructure`.
    - **Đề xuất:** Nâng `Microsoft.Extensions.Identity.Core` lên bản vá mới nhất (chưa sửa `.csproj` trong task này).
 
+8. **`POST /api/papers` chấp nhận gắn `DocumentId` thuộc về người dùng khác (`PapersIntegrationTests.SubmitPaper_AttachingAnotherUsersDocumentId_CurrentlyAcceptedAndExposesDocument`):**
+   - **Mức độ:** Trung bình (Medium) — **cần BE xác nhận**
+   - **Hiện tượng:** `PaperService.SubmitPaperAsync` (`PaperService.cs:156-209`) không kiểm tra quyền sở hữu `dto.DocumentId`. Author khác có thể gắn `documentId` của nạn nhân vào bài báo của mình (`200 OK`), sau đó **Organizer của hội thảo kẻ tấn công tải được file PDF của nạn nhân qua `GET /api/documents/{documentId}` (`200 OK`)**.
+   - **Bước tái hiện:** Victim upload PDF (`docV`) → Attacker gọi `POST /api/papers` với `documentId = docV` → Organizer gọi `GET /api/documents/{docV}` trả `200 OK`.
+
+9. **`POST /api/papers` chấp nhận `DocumentId` không tồn tại (`PapersIntegrationTests.SubmitPaper_NonExistentDocumentId_CurrentlyAccepted`):**
+   - **Mức độ:** Trung bình (Medium) — **cần BE xác nhận**
+   - **Hiện tượng:** Truyền `DocumentId = Guid.NewGuid()` (không tồn tại trong storage) vẫn trả `200 OK` và lưu nguyên `DocumentId` giả vào bảng `Papers` và `PaperVersions`.
+
+10. **`POST /api/papers/{id}/decision` cho phép ghi đè `Accepted` thành `Rejected` (`PapersIntegrationTests.MakeDecision_OverwritingAcceptedWithRejected_CurrentlyAllowedAndAppendsDecision`):**
+    - **Mức độ:** Trung bình (Medium) — **cần BE xác nhận**
+    - **Hiện tượng:** `PaperService.MakeDecisionAsync` (`PaperService.cs:387`) chỉ chặn trạng thái `Withdrawn`. Gọi decision `Reject` trên bài đã `Accepted` vẫn trả `200 OK`, đổi trạng thái thành `Rejected` và nối thêm bản ghi thứ 2 vào `Decisions` (`Decisions.Count == 2`).
+
+11. **`POST /api/papers` với `Title` vượt quá 500 ký tự trả `500 InternalServerError` trên PostgreSQL (`PapersIntegrationTests.SubmitPaper_TitleExceeds500Chars_ReturnsInternalServerErrorOnPostgres`):**
+    - **Mức độ:** Thấp (Low) — **cần BE xác nhận**
+    - **Hiện tượng:** `CreatePaperDto` và `PaperService` chưa validate độ dài tối đa trước khi ghi DB; khi `Title` dài 501 ký tự, PostgreSQL ném lỗi cột `character varying(500)` và middleware trả `500 InternalServerError`.
+    - **Ghi chú test:** Đánh dấu `[PostgresOnlyFact]` vì EF Core InMemory không enforce `HasMaxLength(500)`.
+
 ---
 
 ## 3. Lỗi payload test đã sửa (Pass trên PostgreSQL)
