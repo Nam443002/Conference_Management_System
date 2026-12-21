@@ -29,6 +29,7 @@ export const DashboardPage: React.FC = () => {
   const userRoles = user?.roles ?? []
   const isManager =
     userRoles.includes('Administrator') || userRoles.includes('Organizer')
+  const isReviewer = userRoles.includes('Reviewer')
 
   const [summary, setSummary] = useState<DashboardSummaryDto | null>(null)
   const [conferences, setConferences] = useState<ConferenceDto[]>([])
@@ -162,7 +163,9 @@ export const DashboardPage: React.FC = () => {
         subtitle={
           isManager
             ? 'Thống kê thực tế hội thảo, tài khoản, bài nộp và tiến độ phản biện'
-            : 'Theo dõi hội thảo đang mở và danh sách bài báo của bạn'
+            : isReviewer
+              ? 'Theo dõi hội thảo đang mở, bài nộp của bạn và các bài được phân công phản biện'
+              : 'Theo dõi hội thảo đang mở và danh sách bài báo của bạn'
         }
       />
 

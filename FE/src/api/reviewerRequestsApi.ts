@@ -10,6 +10,8 @@ export interface ReviewerRequestDto {
   email: string
   institution: string
   expertise: string
+  academicProofFileName?: string | null
+  hasAcademicProof?: boolean
   status: ReviewerRequestStatusValue
   reviewedBy?: string | null
   reviewedAt?: string | null

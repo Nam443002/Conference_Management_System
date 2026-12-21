@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { CheckCircle2, Send, XCircle } from 'lucide-react'
+import { CheckCircle2, FileText, Send, XCircle } from 'lucide-react'
+import { authApi } from '../api/authApi'
 import {
   reviewerRequestsApi,
   type ReviewerRequestDto,
@@ -52,6 +53,7 @@ export const ReviewerRequestsPage: React.FC = () => {
   const [approveTarget, setApproveTarget] = useState<ReviewerRequestDto | null>(null)
   const [rejectTarget, setRejectTarget] = useState<ReviewerRequestDto | null>(null)
   const [processingAction, setProcessingAction] = useState(false)
+  const [viewingProofUserId, setViewingProofUserId] = useState<string | null>(null)
 
   const requestSeqRef = useRef(0)
 
@@ -178,6 +180,26 @@ export const ReviewerRequestsPage: React.FC = () => {
       toast.error(getApiErrorMessage(err))
     } finally {
       setProcessingAction(false)
+    }
+  }
+
+  const handleViewAcademicProof = async (req: ReviewerRequestDto) => {
+    setViewingProofUserId(req.userId)
+    try {
+      const blob = await authApi.fetchAcademicProofBlob(req.userId)
+      const blobUrl = URL.createObjectURL(blob)
+      const opened = window.open(blobUrl, '_blank', 'noopener,noreferrer')
+      if (!opened) {
+        const link = document.createElement('a')
+        link.href = blobUrl
+        link.download = req.academicProofFileName || 'academic-proof'
+        link.click()
+      }
+      window.setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000)
+    } catch (err) {
+      toast.error(getApiErrorMessage(err))
+    } finally {
+      setViewingProofUserId(null)
     }
   }
 
@@ -355,31 +377,49 @@ export const ReviewerRequestsPage: React.FC = () => {
                         <td>{req.expertise}</td>
                         <td>{getRequestStatusBadge(req.status)}</td>
                         <td>
-                          {req.status === 1 ? (
-                            <div className="flex items-center gap-2">
-                              <button
-                                type="button"
-                                className="btn btn-primary btn-sm"
-                                onClick={() => setApproveTarget(req)}
-                              >
-                                <CheckCircle2 size={13} />
-                                <span>Phê duyệt</span>
-                              </button>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            {req.hasAcademicProof && (
                               <button
                                 type="button"
                                 className="btn btn-secondary btn-sm"
-                                style={{ color: '#DC2626' }}
-                                onClick={() => setRejectTarget(req)}
+                                disabled={viewingProofUserId === req.userId}
+                                title={req.academicProofFileName || 'Xem minh chứng học vị'}
+                                onClick={() => void handleViewAcademicProof(req)}
                               >
-                                <XCircle size={13} />
-                                <span>Từ chối</span>
+                                <FileText size={13} />
+                                <span>
+                                  {viewingProofUserId === req.userId ? 'Đang mở...' : 'Xem minh chứng'}
+                                </span>
                               </button>
-                            </div>
-                          ) : (
-                            <span className="text-xs text-slate-500">
-                              {req.rejectionReason || 'Đã xử lý'}
-                            </span>
-                          )}
+                            )}
+                            {req.status === 1 ? (
+                              <>
+                                <button
+                                  type="button"
+                                  className="btn btn-primary btn-sm"
+                                  onClick={() => setApproveTarget(req)}
+                                >
+                                  <CheckCircle2 size={13} />
+                                  <span>Phê duyệt</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-secondary btn-sm"
+                                  style={{ color: '#DC2626' }}
+                                  onClick={() => setRejectTarget(req)}
+                                >
+                                  <XCircle size={13} />
+                                  <span>Từ chối</span>
+                                </button>
+                              </>
+                            ) : (
+                              !req.hasAcademicProof && (
+                                <span className="text-xs text-slate-500">
+                                  {req.rejectionReason || 'Đã xử lý'}
+                                </span>
+                              )
+                            )}
+                          </div>
                         </td>
                       </tr>
                     ))

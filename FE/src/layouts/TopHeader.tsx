@@ -16,6 +16,33 @@ interface TopHeaderProps {
   showSearch?: boolean
 }
 
+const HeaderAvatar: React.FC<{
+  avatarUrl?: string | null
+  fullName?: string
+  initials: string
+}> = ({ avatarUrl, fullName, initials }) => {
+  const [imgError, setImgError] = useState(false)
+
+  if (avatarUrl && !imgError) {
+    return (
+      <img
+        src={avatarUrl}
+        alt={fullName || 'Ảnh đại diện'}
+        onError={() => setImgError(true)}
+        style={{
+          width: '100%',
+          height: '100%',
+          objectFit: 'cover',
+          borderRadius: '9999px',
+          display: 'block',
+        }}
+      />
+    )
+  }
+
+  return <span>{initials}</span>
+}
+
 export const TopHeader: React.FC<TopHeaderProps> = ({
   title,
   subtitle,
@@ -23,15 +50,22 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
 }) => {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
-  const role: UserRole = user?.role || 'Author'
+  const userRoles: UserRole[] = user?.roles?.length
+    ? user.roles
+    : user?.role
+      ? [user.role]
+      : ['Author']
   const [showDropdown, setShowDropdown] = useState(false)
 
-  const roleMeta: Record<UserRole, { badge: string }> = {
-    Administrator: { badge: 'Quản trị hệ thống' },
-    Organizer: { badge: 'Ban tổ chức' },
-    Reviewer: { badge: 'Phản biện viên' },
-    Author: { badge: 'Người dùng' },
+  const getRoleDisplayLabel = (roles: UserRole[]): string => {
+    if (roles.includes('Administrator')) return 'Quản trị hệ thống'
+    if (roles.includes('Organizer')) return 'Ban tổ chức'
+    if (roles.includes('Author') && roles.includes('Reviewer')) return 'Tác giả • Phản biện'
+    if (roles.includes('Reviewer')) return 'Phản biện viên'
+    return 'Tác giả'
   }
+
+  const roleBadgeLabel = getRoleDisplayLabel(userRoles)
 
   const getInitials = (name?: string) => {
     if (!name) return 'U'
@@ -89,14 +123,19 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             aria-expanded={showDropdown}
             aria-haspopup="true"
           >
-            <div className="user-avatar-circle">
-              <span>{getInitials(user?.fullName)}</span>
+            <div className="user-avatar-circle" style={{ overflow: 'hidden' }}>
+              <HeaderAvatar
+                key={user?.avatarUrl ?? 'initials'}
+                avatarUrl={user?.avatarUrl}
+                fullName={user?.fullName}
+                initials={getInitials(user?.fullName)}
+              />
             </div>
             <div className="user-details-text">
               <span className="user-fullname">{user?.fullName || 'Người dùng'}</span>
               <span className="user-role-badge">
                 <span className="user-role-dot" aria-hidden="true" />
-                {user?.academicTitle || roleMeta[role].badge}
+                {user?.academicTitle ? `${user.academicTitle} · ${roleBadgeLabel}` : roleBadgeLabel}
               </span>
             </div>
             <ChevronDown size={14} className="user-dropdown-arrow" />
