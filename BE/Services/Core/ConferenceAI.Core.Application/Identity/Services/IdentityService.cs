@@ -1,4 +1,5 @@
 using ConferenceAI.ApplicationBase.Exceptions;
+using ConferenceAI.Constants.AuditLog;
 using ConferenceAI.Core.Application.Audit.Services;
 using ConferenceAI.Constants.Authorization;
 using ConferenceAI.Core.Application.Common.Interfaces;
@@ -402,6 +403,16 @@ public sealed class IdentityService : IIdentityService
         }
 
         await _db.SaveChangesAsync(ct);
+
+        if (_auditLogService != null)
+        {
+            await _auditLogService.LogAsync(
+                AuditAction.Approve,
+                "ReviewerRequest",
+                request.Id.ToString(),
+                details: $"Phê duyệt yêu cầu Reviewer {request.Id} cho người dùng {request.UserId}.",
+                ct: ct);
+        }
     }
 
     public async Task RejectReviewerRequestAsync(Guid requestId, RejectReviewerRequestDto dto, CancellationToken ct = default)
@@ -414,6 +425,16 @@ public sealed class IdentityService : IIdentityService
 
         request.Reject(reviewerUserId, dto.Reason);
         await _db.SaveChangesAsync(ct);
+
+        if (_auditLogService != null)
+        {
+            await _auditLogService.LogAsync(
+                AuditAction.Reject,
+                "ReviewerRequest",
+                request.Id.ToString(),
+                details: $"Từ chối yêu cầu Reviewer {request.Id} của người dùng {request.UserId}. Lý do: {dto.Reason}",
+                ct: ct);
+        }
     }
 
     // ─────────────────────────────────────────────────────────
@@ -454,6 +475,16 @@ public sealed class IdentityService : IIdentityService
 
         user.Lock();
         await _db.SaveChangesAsync(ct);
+
+        if (_auditLogService != null)
+        {
+            await _auditLogService.LogAsync(
+                AuditAction.StatusChange,
+                "User",
+                user.Id.ToString(),
+                details: $"Khóa tài khoản người dùng {user.Id} ({user.Email}).",
+                ct: ct);
+        }
     }
 
     public async Task UnlockUserAsync(Guid userId, CancellationToken ct = default)
@@ -464,6 +495,16 @@ public sealed class IdentityService : IIdentityService
 
         user.Unlock();
         await _db.SaveChangesAsync(ct);
+
+        if (_auditLogService != null)
+        {
+            await _auditLogService.LogAsync(
+                AuditAction.StatusChange,
+                "User",
+                user.Id.ToString(),
+                details: $"Mở khóa tài khoản người dùng {user.Id} ({user.Email}).",
+                ct: ct);
+        }
     }
 
 
