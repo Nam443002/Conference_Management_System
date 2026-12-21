@@ -98,27 +98,6 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
                 services.AddScoped<IConferenceDbContext>(provider =>
                     provider.GetRequiredService<ConferenceDbContext>());
             }
-            else
-            {
-                lock (MigrationLock)
-                {
-                    if (!_postgresMigrated)
-                    {
-                        using var sp = services.BuildServiceProvider();
-                        using var scope = sp.CreateScope();
-                        var db = scope.ServiceProvider.GetRequiredService<ConferenceDbContext>();
-                        db.Database.Migrate();
-
-                        if (!db.Roles.Any(r => r.Name == RoleNames.Author))
-                        {
-                            db.Roles.Add(new Role(RoleNames.Author, "Default author role"));
-                            db.SaveChanges();
-                        }
-
-                        _postgresMigrated = true;
-                    }
-                }
-            }
         });
     }
 
@@ -139,6 +118,26 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
             {
                 db.Roles.Add(new Role(RoleNames.Author, "Default author role"));
                 db.SaveChanges();
+            }
+        }
+        else
+        {
+            lock (MigrationLock)
+            {
+                if (!_postgresMigrated)
+                {
+                    using var scope = host.Services.CreateScope();
+                    var db = scope.ServiceProvider.GetRequiredService<ConferenceDbContext>();
+                    db.Database.Migrate();
+
+                    if (!db.Roles.Any(r => r.Name == RoleNames.Author))
+                    {
+                        db.Roles.Add(new Role(RoleNames.Author, "Default author role"));
+                        db.SaveChanges();
+                    }
+
+                    _postgresMigrated = true;
+                }
             }
         }
 
