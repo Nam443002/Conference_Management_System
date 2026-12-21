@@ -24,6 +24,13 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
 {
     private static readonly object MigrationLock = new();
     private static bool _postgresMigrated;
+    private static readonly string[] AllRoles =
+    [
+        RoleNames.Administrator,
+        RoleNames.Organizer,
+        RoleNames.Reviewer,
+        RoleNames.Author
+    ];
 
     public string? CustomConnectionString { get; set; }
     public bool UseInMemoryDatabase { get; set; }
@@ -115,12 +122,7 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
             using var scope = host.Services.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<ConferenceDbContext>();
             db.Database.EnsureCreated();
-
-            if (!db.Roles.Any(r => r.Name == RoleNames.Author))
-            {
-                db.Roles.Add(new Role(RoleNames.Author, "Default author role"));
-                db.SaveChanges();
-            }
+            SeedRoles(db);
         }
         else
         {
@@ -137,12 +139,7 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
                             $"Pending model changes detected on {Environment.OSVersion}:\n{diagnostics}");
                     }
                     db.Database.Migrate();
-
-                    if (!db.Roles.Any(r => r.Name == RoleNames.Author))
-                    {
-                        db.Roles.Add(new Role(RoleNames.Author, "Default author role"));
-                        db.SaveChanges();
-                    }
+                    SeedRoles(db);
 
                     _postgresMigrated = true;
                 }
@@ -176,6 +173,93 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
             new AuthenticationHeaderValue("Bearer", tokenResult.AccessToken);
 
         return client;
+    }
+
+    /// <summary>
+    /// Lưu User thật (mặc định đã xác thực email / Active) và UserRole vào DB của factory,
+    /// rồi trả HttpClient kèm JWT hợp lệ mang đúng UserId và các role chỉ định.
+    /// </summary>
+    public async Task<TestUserContext> CreatePersistedUserClientAsync(
+        string[] roles,
+        string? fullName = null,
+        string? email = null,
+        string organization = "HUCE Test University",
+        string country = "Vietnam",
+        bool verifyEmail = true)
+    {
+        if (roles.Length == 0)
+        {
+            throw new ArgumentException("Cần ít nhất một vai trò.", nameof(roles));
+        }
+
+        var client = CreateClient();
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var resolvedEmail = (email ?? $"user_{roles[0].ToLowerInvariant()}_{suffix}@test.local")
+            .Trim()
+            .ToLowerInvariant();
+        var resolvedName = fullName ?? $"Test {roles[0]} {suffix}";
+
+        using var scope = Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ConferenceDbContext>();
+        var tokenService = scope.ServiceProvider.GetRequiredService<ITokenService>();
+        var passwordHasher = scope.ServiceProvider.GetRequiredService<ConferenceAI.Utilities.Security.IPasswordHasherService>();
+
+        SeedRoles(db);
+
+        var roleEntities = await db.Roles
+            .IgnoreQueryFilters()
+            .Where(r => roles.Contains(r.Name))
+            .ToListAsync();
+
+        var missingRoles = roles.Except(roleEntities.Select(r => r.Name), StringComparer.Ordinal).ToList();
+        if (missingRoles.Count > 0)
+        {
+            throw new InvalidOperationException($"Thiếu role trong DB: {string.Join(", ", missingRoles)}");
+        }
+
+        var user = new User(
+            resolvedName,
+            resolvedEmail,
+            passwordHasher.Hash("StrongTest@123"),
+            organization,
+            country);
+
+        if (verifyEmail)
+        {
+            user.VerifyEmail();
+        }
+
+        db.Users.Add(user);
+        foreach (var role in roleEntities)
+        {
+            db.UserRoles.Add(new UserRole(user.Id, role.Id));
+        }
+
+        await db.SaveChangesAsync();
+
+        var tokenResult = tokenService.CreateAccessToken(user, roles);
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", tokenResult.AccessToken);
+
+        return new TestUserContext(user.Id, user.Email, user.FullName, roles, client);
+    }
+
+    private static void SeedRoles(ConferenceDbContext db)
+    {
+        var changed = false;
+        foreach (var roleName in AllRoles)
+        {
+            if (!db.Roles.IgnoreQueryFilters().Any(r => r.Name == roleName))
+            {
+                db.Roles.Add(new Role(roleName, $"Seeded {roleName} role"));
+                changed = true;
+            }
+        }
+
+        if (changed)
+        {
+            db.SaveChanges();
+        }
     }
 
     /// <summary>
@@ -278,4 +362,14 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
 
         return string.Join(Environment.NewLine, lines);
     }
+}
+
+public sealed record TestUserContext(
+    Guid UserId,
+    string Email,
+    string FullName,
+    string[] Roles,
+    HttpClient Client) : IDisposable
+{
+    public void Dispose() => Client.Dispose();
 }
