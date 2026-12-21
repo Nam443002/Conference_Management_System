@@ -16,8 +16,7 @@ public class AuthIntegrationTests : IClassFixture<CustomWebApplicationFactory>
         _factory = factory;
     }
 
-    [PostgresOnlyFact]
-    [Trait("Category", "PostgresOnly")]
+    [Fact]
     public async Task Register_DuplicateEmail_ReturnsOkWithoutCreatingDuplicateUser()
     {
         using var client = _factory.CreateClient();
@@ -76,8 +75,7 @@ public class AuthIntegrationTests : IClassFixture<CustomWebApplicationFactory>
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
-    [PostgresOnlyFact]
-    [Trait("Category", "PostgresOnly")]
+    [Fact]
     public async Task Login_UnverifiedEmail_ReturnsBadRequestOrUnauthorized()
     {
         using var client = _factory.CreateClient();
@@ -106,8 +104,7 @@ public class AuthIntegrationTests : IClassFixture<CustomWebApplicationFactory>
         Assert.False(body.Success);
     }
 
-    [PostgresOnlyFact]
-    [Trait("Category", "PostgresOnly")]
+    [Fact]
     public async Task Login_WrongPassword_ReturnsBadRequestOrUnauthorized()
     {
         using var client = _factory.CreateClient();
@@ -136,8 +133,7 @@ public class AuthIntegrationTests : IClassFixture<CustomWebApplicationFactory>
         Assert.False(body.Success);
     }
 
-    [PostgresOnlyFact]
-    [Trait("Category", "PostgresOnly")]
+    [Fact]
     public async Task VerifyEmail_InvalidToken_ReturnsBadRequest()
     {
         using var client = _factory.CreateClient();
@@ -152,8 +148,7 @@ public class AuthIntegrationTests : IClassFixture<CustomWebApplicationFactory>
         Assert.False(body.Success);
     }
 
-    [PostgresOnlyFact]
-    [Trait("Category", "PostgresOnly")]
+    [Fact]
     public async Task ForgotPassword_And_ResetPassword_InvalidToken_ReturnsExpectedStatus()
     {
         using var client = _factory.CreateClient();

@@ -1,6 +1,7 @@
 using ConferenceAI.Constants.Authorization;
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 
 namespace ConferenceAI.API.IntegrationTests;
 
@@ -53,23 +54,64 @@ public class RoleAuthorizationIntegrationTests : IClassFixture<CustomWebApplicat
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
-    [PostgresOnlyFact]
-    [Trait("Category", "PostgresOnly")]
-    public async Task AuditLogs_WithOrganizerRole_ReturnsForbiddenForGlobal_AndOkForConference()
+    private static async Task<Guid> CreateConferenceAsync(HttpClient organizerClient)
+    {
+        var resp = await organizerClient.PostAsJsonAsync("/api/conferences", new
+        {
+            title = $"AuditConf_{Guid.NewGuid():N}",
+            acronym = $"A{Random.Shared.Next(100, 999)}",
+            description = "Conference for audit log auth tests",
+            startDate = DateTime.UtcNow.AddDays(30),
+            endDate = DateTime.UtcNow.AddDays(32),
+            location = "Hanoi"
+        });
+
+        Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+        var body = await IntegrationTestHelpers.ReadApiResponseAsync<JsonElement>(resp);
+        Assert.True(body.Success);
+        return body.Data.GetProperty("id").GetGuid();
+    }
+
+    [Fact]
+    public async Task AuditLogs_GlobalWithOrganizerRole_ReturnsForbidden()
     {
         using var client = _factory.CreateAuthenticatedClient(new[] { RoleNames.Organizer });
-
         var globalResp = await client.GetAsync("/api/audit-logs");
         Assert.Equal(HttpStatusCode.Forbidden, globalResp.StatusCode);
+    }
 
-        var confResp = await client.GetAsync($"/api/audit-logs/conferences/{Guid.NewGuid()}");
+    [Fact]
+    public async Task AuditLogs_OwnConferenceWithOrganizerRole_ReturnsOk()
+    {
+        using var client = _factory.CreateAuthenticatedClient(new[] { RoleNames.Organizer }, "Org Owner", $"org_own_{Guid.NewGuid():N}@huce.edu.vn");
+        var confId = await CreateConferenceAsync(client);
+
+        var confResp = await client.GetAsync($"/api/audit-logs/conferences/{confId}");
         Assert.Equal(HttpStatusCode.OK, confResp.StatusCode);
         var body = await IntegrationTestHelpers.ReadApiResponseAsync<object>(confResp);
         Assert.True(body.Success);
     }
 
-    [PostgresOnlyTheory]
-    [Trait("Category", "PostgresOnly")]
+    [Fact]
+    public async Task AuditLogs_NonExistentConferenceWithOrganizerRole_ReturnsNotFound()
+    {
+        using var client = _factory.CreateAuthenticatedClient(new[] { RoleNames.Organizer });
+        var confResp = await client.GetAsync($"/api/audit-logs/conferences/{Guid.NewGuid()}");
+        Assert.Equal(HttpStatusCode.NotFound, confResp.StatusCode);
+    }
+
+    [Fact]
+    public async Task AuditLogs_OtherOrganizerConference_ReturnsForbidden()
+    {
+        using var ownerClient = _factory.CreateAuthenticatedClient(new[] { RoleNames.Organizer }, "Org A", $"org_a_{Guid.NewGuid():N}@huce.edu.vn");
+        using var otherClient = _factory.CreateAuthenticatedClient(new[] { RoleNames.Organizer }, "Org B", $"org_b_{Guid.NewGuid():N}@huce.edu.vn");
+        var confId = await CreateConferenceAsync(ownerClient);
+
+        var confResp = await otherClient.GetAsync($"/api/audit-logs/conferences/{confId}");
+        Assert.Equal(HttpStatusCode.Forbidden, confResp.StatusCode);
+    }
+
+    [Theory]
     [InlineData("/api/conferences/dashboard-summary")]
     [InlineData("/api/users")]
     [InlineData("/api/users/dashboard-summary")]

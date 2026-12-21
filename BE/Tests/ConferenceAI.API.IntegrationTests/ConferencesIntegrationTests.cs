@@ -35,8 +35,7 @@ public class ConferencesIntegrationTests : IClassFixture<CustomWebApplicationFac
         return body.Data.GetProperty("id").GetGuid();
     }
 
-    [PostgresOnlyFact]
-    [Trait("Category", "PostgresOnly")]
+    [Fact]
     public async Task ConferenceLifecycle_ValidTransitions_Succeed()
     {
         using var client = _factory.CreateAuthenticatedClient(new[] { RoleNames.Organizer });
@@ -58,8 +57,7 @@ public class ConferencesIntegrationTests : IClassFixture<CustomWebApplicationFac
         Assert.Equal(HttpStatusCode.OK, archive.StatusCode);
     }
 
-    [PostgresOnlyFact]
-    [Trait("Category", "PostgresOnly")]
+    [Fact]
     public async Task ConferenceLifecycle_InvalidTransition_DraftToArchive_ReturnsBadRequest()
     {
         using var client = _factory.CreateAuthenticatedClient(new[] { RoleNames.Organizer });
@@ -72,8 +70,7 @@ public class ConferencesIntegrationTests : IClassFixture<CustomWebApplicationFac
         Assert.False(body.Success);
     }
 
-    [PostgresOnlyFact]
-    [Trait("Category", "PostgresOnly")]
+    [Fact]
     public async Task ReviewCriteria_Update_ReturnsOk()
     {
         using var client = _factory.CreateAuthenticatedClient(new[] { RoleNames.Organizer });
@@ -89,8 +86,7 @@ public class ConferencesIntegrationTests : IClassFixture<CustomWebApplicationFac
         Assert.True(body.Success);
     }
 
-    [PostgresOnlyFact]
-    [Trait("Category", "PostgresOnly")]
+    [Fact]
     public async Task Deadlines_CreateAndGet_ReturnsOk()
     {
         using var client = _factory.CreateAuthenticatedClient(new[] { RoleNames.Organizer });
@@ -114,8 +110,7 @@ public class ConferencesIntegrationTests : IClassFixture<CustomWebApplicationFac
         Assert.True(body.Data.GetArrayLength() >= 1);
     }
 
-    [PostgresOnlyFact]
-    [Trait("Category", "PostgresOnly")]
+    [Fact]
     public async Task DashboardSummary_WithOrganizer_ReturnsOk()
     {
         using var client = _factory.CreateAuthenticatedClient(new[] { RoleNames.Organizer });

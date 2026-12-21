@@ -4,11 +4,11 @@ Báo cáo kết quả chẩn đoán các lỗi phát hiện khi chạy bộ `Con
 
 ---
 
-## 1. Giới hạn hạ tầng test với `USE_IN_MEMORY_DB=true` (13 test cases)
+## 1. Giới hạn hạ tầng test với `USE_IN_MEMORY_DB=true` (ĐÃ KHẮC PHỤC)
 
-- **Phân loại:** **Test infrastructure limitation** (giới hạn của EF Core InMemory provider + `Program.cs` bỏ qua `Migrate`/seed trong môi trường `Test`, không phải bug nghiệp vụ trên PostgreSQL thật).
-- **Giải thích:** Khi chạy với `USE_IN_MEMORY_DB=true`, các endpoint phụ thuộc vào schema/seed/truy vấn PostgreSQL (`Auth/login`, `Auth/forgot-password`, `Conferences`, `Users`, `AuditLogs`, `ReviewerRequests`) trả về `500 InternalServerError`, trong khi toàn bộ các test này đều **PASS** khi chạy với PostgreSQL thật (`USE_IN_MEMORY_DB=false`).
-- **Xử lý:** Đã giữ nguyên toàn bộ test, gắn `[PostgresOnlyFact]` / `[PostgresOnlyTheory]` và `[Trait("Category", "PostgresOnly")]` để tự động skip khi `USE_IN_MEMORY_DB=true` và chạy đầy đủ trên job `test-postgres` (PostgreSQL 17).
+- **Trạng thái:** **Đã xử lý.**
+- **Giải thích:** Trước đây khi chạy với `USE_IN_MEMORY_DB=true`, `CustomWebApplicationFactory` chỉ gỡ `DbContextOptions<ConferenceDbContext>` mà chưa gỡ `IDbContextOptionsConfiguration<ConferenceDbContext>` và các service `Npgsql`, gây xung đột 2 database provider (`500 InternalServerError`).
+- **Xử lý:** Đã gỡ toàn bộ `DbContextOptions`, `IDbContextOptionsConfiguration<ConferenceDbContext>`, service `Npgsql`, dùng internal service provider riêng cho EF InMemory và gọi `EnsureCreated()` + seed role `Author` trong `CreateHost`. Toàn bộ **12 test từng gắn `[PostgresOnly]` nay đều chạy và PASS trên cả InMemory (0 skip) lẫn PostgreSQL**.
 
 ---
 
@@ -34,6 +34,19 @@ Báo cáo kết quả chẩn đoán các lỗi phát hiện khi chạy bộ `Con
 
 5. **Hạn chế test PDF mã hóa:**
    - `PdfPigTextExtractorEdgeTests.ExtractAsync_EncryptedPdfMarker_ThrowsUserFriendlyException` mới kiểm tra bằng marker `/Encrypt` giả trong header PDF, chưa dùng file PDF mã hóa thật.
+
+6. **`DocumentsController` đổi mã lỗi truy cập trái phép từ `404 NotFound` sang `403 Forbidden`:**
+   - **Mức độ:** Thông tin (Info)
+   - **Hiện tượng:** Khi user A gọi `GET` hoặc `DELETE` `/api/documents/{documentId}` của user B, API trả về `403 Forbidden` (`DocumentsController.cs:82-92`, `118-127`) thay vì `404 NotFound` như trước, nên có thể làm lộ sự tồn tại của `documentId`.
+   - **Ghi chú:** Đã cập nhật `Document_Idor_UserACannotDownloadOrDeleteUserBDocument` kiểm tra `403 Forbidden` và giữ đối chứng owner GET `200` trước/sau khi bị gọi DELETE.
+
+7. **Cảnh báo lỗ hổng bảo mật NuGet `Microsoft.Extensions.Identity.Core 10.0.4`:**
+   - **Mức độ:** Cao (High)
+   - **Chi tiết (phát hiện khi build Docker BE):**
+     - `NU1903` (High): `https://github.com/advisories/GHSA-fq9x-gv3c-8fxr`
+     - `NU1902` (Moderate): `https://github.com/advisories/GHSA-47j5-f64q-w7xc`
+   - **Dự án bị ảnh hưởng:** `ConferenceAI.Utilities`, `ConferenceAI.Core.Application`, `ConferenceAI.Core.Infrastructure`.
+   - **Đề xuất:** Nâng `Microsoft.Extensions.Identity.Core` lên bản vá mới nhất (chưa sửa `.csproj` trong task này).
 
 ---
 

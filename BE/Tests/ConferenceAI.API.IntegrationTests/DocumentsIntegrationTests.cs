@@ -106,10 +106,10 @@ public class DocumentsIntegrationTests : IClassFixture<CustomWebApplicationFacto
         Assert.Equal(HttpStatusCode.OK, getAsOwnerBefore.StatusCode);
 
         var getAsA = await userAClient.GetAsync($"/api/documents/{Uri.EscapeDataString(docId)}");
-        Assert.Equal(HttpStatusCode.NotFound, getAsA.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, getAsA.StatusCode);
 
         var delAsA = await userAClient.DeleteAsync($"/api/documents/{Uri.EscapeDataString(docId)}");
-        Assert.Equal(HttpStatusCode.NotFound, delAsA.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, delAsA.StatusCode);
 
         var getAsOwnerAfter = await userBClient.GetAsync($"/api/documents/{Uri.EscapeDataString(docId)}");
         Assert.Equal(HttpStatusCode.OK, getAsOwnerAfter.StatusCode);

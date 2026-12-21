@@ -5,9 +5,11 @@ using ConferenceAI.Core.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using System.Net.Http.Headers;
 
 namespace ConferenceAI.API.IntegrationTests;
@@ -65,15 +67,32 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
 
             if (useInMemory)
             {
-                // Gỡ bỏ cấu hình DbContext PostgreSQL mặc định
-                services.RemoveAll<DbContextOptions<ConferenceDbContext>>();
-                services.RemoveAll<ConferenceDbContext>();
-                services.RemoveAll<IConferenceDbContext>();
+                // Gỡ bỏ toàn bộ cấu hình DbContext PostgreSQL/Npgsql và IDbContextOptionsConfiguration
+                var descriptorsToRemove = services
+                    .Where(d =>
+                        d.ServiceType == typeof(DbContextOptions<ConferenceDbContext>) ||
+                        d.ServiceType == typeof(DbContextOptions) ||
+                        d.ServiceType == typeof(ConferenceDbContext) ||
+                        d.ServiceType == typeof(IConferenceDbContext) ||
+                        d.ServiceType == typeof(IDbContextOptionsConfiguration<ConferenceDbContext>) ||
+                        (d.ServiceType.Namespace?.StartsWith("Npgsql", StringComparison.Ordinal) == true) ||
+                        (d.ImplementationType?.Namespace?.StartsWith("Npgsql", StringComparison.Ordinal) == true))
+                    .ToList();
 
-                // Thay thế bằng DbContext InMemory cô lập
+                foreach (var descriptor in descriptorsToRemove)
+                {
+                    services.Remove(descriptor);
+                }
+
+                // Thay thế bằng DbContext InMemory cô lập với internal service provider riêng
+                var inMemoryProvider = new ServiceCollection()
+                    .AddEntityFrameworkInMemoryDatabase()
+                    .BuildServiceProvider();
+
                 services.AddDbContext<ConferenceDbContext>(options =>
                 {
                     options.UseInMemoryDatabase(InMemoryDbName);
+                    options.UseInternalServiceProvider(inMemoryProvider);
                 });
 
                 services.AddScoped<IConferenceDbContext>(provider =>
@@ -101,6 +120,29 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
                 }
             }
         });
+    }
+
+    protected override IHost CreateHost(IHostBuilder builder)
+    {
+        var host = base.CreateHost(builder);
+
+        var useInMemory = UseInMemoryDatabase ||
+                          string.Equals(Environment.GetEnvironmentVariable("USE_IN_MEMORY_DB"), "true", StringComparison.OrdinalIgnoreCase);
+
+        if (useInMemory)
+        {
+            using var scope = host.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ConferenceDbContext>();
+            db.Database.EnsureCreated();
+
+            if (!db.Roles.Any(r => r.Name == RoleNames.Author))
+            {
+                db.Roles.Add(new Role(RoleNames.Author, "Default author role"));
+                db.SaveChanges();
+            }
+        }
+
+        return host;
     }
 
     /// <summary>
