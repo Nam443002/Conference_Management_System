@@ -129,6 +129,16 @@ public sealed partial class LocalFileStorageService : IFileStorageService
         Guid ownerId,
         CancellationToken cancellationToken = default)
     {
+        var metadata = await GetByIdAsync(fileId, cancellationToken);
+        return metadata?.OwnerId == ownerId
+            ? metadata
+            : null;
+    }
+
+    public async Task<StoredFileDto?> GetByIdAsync(
+        string fileId,
+        CancellationToken cancellationToken = default)
+    {
         ValidateFileId(fileId);
         var metadataPath = GetMetadataPath(fileId);
 
@@ -150,7 +160,7 @@ public sealed partial class LocalFileStorageService : IFileStorageService
                 return null;
             }
 
-            return metadata?.OwnerId == ownerId && File.Exists(GetPdfPath(fileId))
+            return metadata is not null && File.Exists(GetPdfPath(fileId))
                 ? metadata
                 : null;
         }

@@ -18,13 +18,16 @@ public sealed class DocumentsController : ApiControllerBase
 {
     private readonly IFileStorageService _fileStorage;
     private readonly ICurrentUserService _currentUser;
+    private readonly IDocumentAccessService _documentAccess;
 
     public DocumentsController(
         IFileStorageService fileStorage,
-        ICurrentUserService currentUser)
+        ICurrentUserService currentUser,
+        IDocumentAccessService documentAccess)
     {
         _fileStorage = fileStorage;
         _currentUser = currentUser;
+        _documentAccess = documentAccess;
     }
 
     [HttpPost]
@@ -69,16 +72,28 @@ public sealed class DocumentsController : ApiControllerBase
         string documentId,
         CancellationToken cancellationToken)
     {
-        var ownerId = RequireOwnerId();
-        var metadata = await _fileStorage.GetAsync(
+        var currentUserId = RequireOwnerId();
+        var metadata = await _fileStorage.GetByIdAsync(
             documentId,
-            ownerId,
             cancellationToken)
             ?? throw new KeyNotFoundException(
                 "Không tìm thấy tài liệu PDF.");
+
+        if (!await _documentAccess.CanReadDocumentAsync(
+                documentId,
+                metadata.OwnerId,
+                currentUserId,
+                cancellationToken))
+        {
+            throw new UserFriendlyException(
+                "Bạn không có quyền truy cập tài liệu PDF này.",
+                "FORBIDDEN",
+                StatusCodes.Status403Forbidden);
+        }
+
         var stream = await _fileStorage.OpenReadAsync(
             documentId,
-            ownerId,
+            metadata.OwnerId,
             cancellationToken);
 
         return File(
@@ -93,9 +108,27 @@ public sealed class DocumentsController : ApiControllerBase
         string documentId,
         CancellationToken cancellationToken)
     {
+        var currentUserId = RequireOwnerId();
+        var metadata = await _fileStorage.GetByIdAsync(
+            documentId,
+            cancellationToken)
+            ?? throw new KeyNotFoundException(
+                "Không tìm thấy tài liệu PDF.");
+
+        if (!await _documentAccess.CanDeleteDocumentAsync(
+                metadata.OwnerId,
+                currentUserId,
+                cancellationToken))
+        {
+            throw new UserFriendlyException(
+                "Bạn không có quyền xóa tài liệu PDF này.",
+                "FORBIDDEN",
+                StatusCodes.Status403Forbidden);
+        }
+
         await _fileStorage.DeleteAsync(
             documentId,
-            RequireOwnerId(),
+            metadata.OwnerId,
             cancellationToken);
 
         return NoContent();

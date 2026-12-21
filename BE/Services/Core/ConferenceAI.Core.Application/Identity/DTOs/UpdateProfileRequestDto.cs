@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace ConferenceAI.Core.Application.Identity.DTOs;
 
 public sealed class UpdateProfileRequestDto
@@ -12,7 +14,8 @@ public sealed class UpdateProfileRequestDto
 
     public string? Department { get; set; }
 
-    public string? PhoneNumber { get; set; }
+    [Required(ErrorMessage = "Số điện thoại là bắt buộc.")]
+    public string PhoneNumber { get; set; } = string.Empty;
 
     public string? Orcid { get; set; }
 

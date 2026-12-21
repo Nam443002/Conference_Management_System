@@ -72,12 +72,40 @@ export function getApiErrorMessage(error: unknown): string {
               const first = errors.find((item) => typeof item === 'string' && item.trim())
               if (typeof first === 'string') return first.trim()
             } else if (errors !== null && typeof errors === 'object') {
-              for (const val of Object.values(errors as Record<string, unknown>)) {
+              const fieldErrors: { key: string; msg: string }[] = []
+              for (const [key, val] of Object.entries(errors as Record<string, unknown>)) {
                 if (Array.isArray(val)) {
-                  const firstMsg = val.find((item) => typeof item === 'string' && item.trim())
-                  if (typeof firstMsg === 'string') return firstMsg.trim()
+                  for (const item of val) {
+                    if (typeof item === 'string' && item.trim()) {
+                      fieldErrors.push({ key, msg: item.trim() })
+                    }
+                  }
                 }
               }
+
+              // Ưu tiên lỗi trường cụ thể hơn thông báo chung "The dto field is required."
+              const specificError = fieldErrors.find(
+                (entry) =>
+                  entry.key.toLowerCase() !== 'dto' &&
+                  entry.msg !== 'The dto field is required.',
+              )
+              if (specificError) {
+                const cleanField = specificError.key.replace(/^\$\./, '').trim()
+                return cleanField && cleanField !== '$'
+                  ? `${cleanField}: ${specificError.msg}`
+                  : specificError.msg
+              }
+
+              if (fieldErrors.length > 0) {
+                return fieldErrors[0].msg
+              }
+            }
+          }
+
+          if ('title' in body) {
+            const title = (body as { title?: unknown }).title
+            if (typeof title === 'string' && title.trim()) {
+              return title.trim()
             }
           }
         }

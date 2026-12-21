@@ -26,64 +26,81 @@ export interface MenuItem {
   icon: React.ComponentType<{ size?: number; className?: string }>
 }
 
-// eslint-disable-next-line react-refresh/only-export-components
-export const sidebarConfigByRole: Record<
-  UserRole,
-  {
-    categoryTitle: string
-    items: MenuItem[]
+const adminMenuItems: MenuItem[] = [
+  { id: 'dashboard', label: 'Tổng quan', route: '/dashboard', icon: LayoutDashboard },
+  { id: 'users', label: 'Tài khoản', route: '/users', icon: Users },
+  { id: 'conferences', label: 'Hội thảo', route: '/conferences', icon: Calendar },
+  { id: 'submissions', label: 'Bài nộp', route: '/submissions', icon: FileText },
+  { id: 'reviewers', label: 'Phản biện', route: '/reviewers', icon: ClipboardCheck },
+  { id: 'reviewer-requests', label: 'Duyệt Reviewer', route: '/reviewer-requests', icon: UserCheck },
+  { id: 'documents', label: 'Tài liệu & AI', route: '/documents', icon: Sparkles },
+  { id: 'reports', label: 'Báo cáo', route: '/reports', icon: BarChart3 },
+  { id: 'audit-logs', label: 'Nhật ký hệ thống', route: '/audit-logs', icon: History },
+  { id: 'settings', label: 'Cài đặt hệ thống', route: '/settings', icon: Settings },
+]
+
+const organizerMenuItems: MenuItem[] = [
+  { id: 'dashboard', label: 'Tổng quan', route: '/dashboard', icon: LayoutDashboard },
+  { id: 'conferences', label: 'Hội thảo', route: '/conferences', icon: BookOpen },
+  { id: 'submissions', label: 'Bài nộp', route: '/submissions', icon: FileText },
+  { id: 'reviewers', label: 'Phản biện', route: '/reviewers', icon: ClipboardCheck },
+  { id: 'reviewer-requests', label: 'Duyệt Reviewer', route: '/reviewer-requests', icon: UserCheck },
+  { id: 'documents', label: 'Tài liệu & AI', route: '/documents', icon: Sparkles },
+  { id: 'reports', label: 'Báo cáo', route: '/reports', icon: BarChart3 },
+  { id: 'audit-logs', label: 'Nhật ký hội thảo', route: '/audit-logs', icon: History },
+]
+
+function buildScientificUserMenuItems(includeReviewer: boolean): MenuItem[] {
+  const items: MenuItem[] = [
+    { id: 'dashboard', label: 'Tổng quan', route: '/dashboard', icon: LayoutDashboard },
+    { id: 'conferences', label: 'Hội thảo', route: '/conferences', icon: Calendar },
+    { id: 'submissions', label: 'Bài nộp của tôi', route: '/submissions', icon: FileText },
+  ]
+
+  if (includeReviewer) {
+    items.push({
+      id: 'reviewers',
+      label: 'Bài được phân công',
+      route: '/reviewers',
+      icon: ClipboardCheck,
+    })
   }
-> = {
-  Administrator: {
-    categoryTitle: 'HỆ THỐNG QUẢN TRỊ',
-    items: [
-      { id: 'dashboard', label: 'Tổng quan', route: '/dashboard', icon: LayoutDashboard },
-      { id: 'users', label: 'Tài khoản', route: '/users', icon: Users },
-      { id: 'conferences', label: 'Hội thảo', route: '/conferences', icon: Calendar },
-      { id: 'submissions', label: 'Bài nộp', route: '/submissions', icon: FileText },
-      { id: 'reviewers', label: 'Phản biện', route: '/reviewers', icon: ClipboardCheck },
-      { id: 'reviewer-requests', label: 'Duyệt Reviewer', route: '/reviewer-requests', icon: UserCheck },
-      { id: 'documents', label: 'Tài liệu & AI', route: '/documents', icon: Sparkles },
-      { id: 'reports', label: 'Báo cáo', route: '/reports', icon: BarChart3 },
-      { id: 'audit-logs', label: 'Nhật ký hệ thống', route: '/audit-logs', icon: History },
-      { id: 'settings', label: 'Cài đặt', route: '/settings', icon: Settings },
-    ],
-  },
-  Organizer: {
-    categoryTitle: 'BAN TỔ CHỨC HỘI THẢO',
-    items: [
-      { id: 'dashboard', label: 'Tổng quan', route: '/dashboard', icon: LayoutDashboard },
-      { id: 'conferences', label: 'Hội thảo', route: '/conferences', icon: BookOpen },
-      { id: 'submissions', label: 'Bài nộp', route: '/submissions', icon: FileText },
-      { id: 'reviewers', label: 'Phản biện', route: '/reviewers', icon: ClipboardCheck },
-      { id: 'reviewer-requests', label: 'Duyệt Reviewer', route: '/reviewer-requests', icon: UserCheck },
-      { id: 'documents', label: 'Tài liệu & AI', route: '/documents', icon: Sparkles },
-      { id: 'reports', label: 'Báo cáo', route: '/reports', icon: BarChart3 },
-      { id: 'audit-logs', label: 'Nhật ký hội thảo', route: '/audit-logs', icon: History },
-      { id: 'settings', label: 'Cài đặt', route: '/settings', icon: Settings },
-    ],
-  },
-  Reviewer: {
-    categoryTitle: 'HỘI ĐỒNG PHẢN BIỆN',
-    items: [
-      { id: 'dashboard', label: 'Tổng quan', route: '/dashboard', icon: LayoutDashboard },
-      { id: 'reviewers', label: 'Bài được phân công', route: '/reviewers', icon: ClipboardCheck },
-      { id: 'conferences', label: 'Hội thảo', route: '/conferences', icon: Calendar },
-      { id: 'documents', label: 'Tài liệu & AI', route: '/documents', icon: Sparkles },
-      { id: 'profile', label: 'Hồ sơ cá nhân', route: '/profile', icon: UserCog },
-    ],
-  },
-  Author: {
-    categoryTitle: 'CỔNG THÔNG TIN NGƯỜI DÙNG',
-    items: [
-      { id: 'dashboard', label: 'Tổng quan', route: '/dashboard', icon: LayoutDashboard },
-      { id: 'conferences', label: 'Hội thảo', route: '/conferences', icon: Calendar },
-      { id: 'submissions', label: 'Bài nộp của tôi', route: '/submissions', icon: FileText },
-      { id: 'documents', label: 'Tài liệu & AI', route: '/documents', icon: Sparkles },
-      { id: 'reviewer-requests', label: 'Đăng ký Reviewer', route: '/reviewer-requests', icon: UserCheck },
-      { id: 'profile', label: 'Hồ sơ cá nhân', route: '/profile', icon: UserCog },
-    ],
-  },
+
+  items.push(
+    { id: 'reviewer-requests', label: 'Đăng ký Reviewer', route: '/reviewer-requests', icon: UserCheck },
+    { id: 'documents', label: 'Tài liệu PDF', route: '/documents', icon: Sparkles },
+    { id: 'profile', label: 'Hồ sơ cá nhân', route: '/profile', icon: UserCog },
+  )
+
+  return items
+}
+
+// eslint-disable-next-line react-refresh/only-export-components
+export function getSidebarConfigForRoles(roles?: UserRole[]): {
+  categoryTitle: string
+  items: MenuItem[]
+} {
+  const userRoles = roles && roles.length > 0 ? roles : (['Author'] as UserRole[])
+
+  if (userRoles.includes('Administrator')) {
+    return {
+      categoryTitle: 'HỆ THỐNG QUẢN TRỊ',
+      items: adminMenuItems,
+    }
+  }
+
+  if (userRoles.includes('Organizer')) {
+    return {
+      categoryTitle: 'BAN TỔ CHỨC HỘI THẢO',
+      items: organizerMenuItems,
+    }
+  }
+
+  const hasReviewerRole = userRoles.includes('Reviewer')
+  return {
+    categoryTitle: hasReviewerRole ? 'NGƯỜI DÙNG & PHẢN BIỆN' : 'CỔNG THÔNG TIN NGƯỜI DÙNG',
+    items: buildScientificUserMenuItems(hasReviewerRole),
+  }
 }
 
 interface SidebarProps {
@@ -100,8 +117,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onCloseMobile,
 }) => {
   const { user, logout } = useAuth()
-  const role: UserRole = user?.role || 'Author'
-  const config = sidebarConfigByRole[role] || sidebarConfigByRole.Author
+  const userRoles: UserRole[] = user?.roles?.length
+    ? user.roles
+    : user?.role
+      ? [user.role]
+      : ['Author']
+  const config = getSidebarConfigForRoles(userRoles)
 
   return (
     <aside className={`app-sidebar ${mobileOpen ? 'mobile-open' : ''}`}>

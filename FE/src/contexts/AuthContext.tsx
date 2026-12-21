@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react'
+import { authApi } from '../api/authApi'
 import { normalizeRole, pickPrimaryRole, type AuthUser } from '../types/auth'
 import { tokenStorage } from '../utils/tokenStorage'
 
@@ -7,6 +8,7 @@ interface AuthContextType {
   isAuthenticated: boolean
   login: (user: AuthUser, token: string) => void
   updateUser: (user: AuthUser) => void
+  refreshUser: () => Promise<AuthUser | null>
   logout: () => void
 }
 
@@ -79,6 +81,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(normalized))
   }, [])
 
+  const refreshUser = useCallback(async (): Promise<AuthUser | null> => {
+    if (!tokenStorage.get()) return null
+    const freshUser = await authApi.getMe()
+    const normalized = normalizeStoredUser(freshUser)
+    setUser(normalized)
+    localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(normalized))
+    return normalized
+  }, [])
+
   const logout = useCallback(() => {
     setUser(null)
     tokenStorage.remove()
@@ -113,7 +124,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [])
 
   return (
-    <AuthContext.Provider value={{ user, isAuthenticated, login, updateUser, logout }}>
+    <AuthContext.Provider value={{ user, isAuthenticated, login, updateUser, refreshUser, logout }}>
       {children}
     </AuthContext.Provider>
   )

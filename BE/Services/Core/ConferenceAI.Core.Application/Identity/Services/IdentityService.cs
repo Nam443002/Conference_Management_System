@@ -1,4 +1,5 @@
 using ConferenceAI.ApplicationBase.Exceptions;
+using ConferenceAI.Constants.AuditLog;
 using ConferenceAI.Core.Application.Audit.Services;
 using ConferenceAI.Constants.Authorization;
 using ConferenceAI.Core.Application.Common.Interfaces;
@@ -7,6 +8,7 @@ using ConferenceAI.Core.Domain.Identity;
 using ConferenceAI.Utilities.Security;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Cryptography;
+using System.Text.RegularExpressions;
 
 namespace ConferenceAI.Core.Application.Identity.Services;
 
@@ -16,6 +18,7 @@ public sealed class IdentityService : IIdentityService
     private const int VerificationCodeLengthPow = 1_000_000;
     private const int EmailVerificationExpiryHours = 24;
     private const int PasswordResetExpiryMinutes = 15;
+    private static readonly Regex PhoneFormatRegex = new(@"^\+?[0-9\s\-().]{9,25}$", RegexOptions.Compiled);
 
     private readonly IConferenceDbContext _db;
     private readonly IPasswordHasherService _passwordHasher;
@@ -63,8 +66,7 @@ public sealed class IdentityService : IIdentityService
         if (string.IsNullOrWhiteSpace(dto.Country))
             throw new UserFriendlyException("Quốc gia/khu vực không được để trống.");
 
-        if (string.IsNullOrWhiteSpace(dto.Password) || dto.Password.Length < 8)
-            throw new UserFriendlyException("Mật khẩu phải có ít nhất 8 ký tự.");
+        ValidatePasswordStrength(dto.Password);
 
         if (dto.Password != dto.ConfirmPassword)
             throw new UserFriendlyException("Mật khẩu xác nhận không khớp.");
@@ -96,11 +98,11 @@ public sealed class IdentityService : IIdentityService
             dto.Organization,
             dto.Country);
 
+        if (!string.IsNullOrWhiteSpace(dto.PhoneNumber))
+            ValidatePhoneNumber(dto.PhoneNumber);
+
         // Lưu các trường tùy chọn nếu có
-        user.UpdateProfile(
-            dto.FullName,
-            dto.Organization,
-            dto.Country,
+        user.SetExtendedProfile(
             dto.AcademicTitle,
             dto.Department,
             dto.PhoneNumber,
@@ -263,6 +265,20 @@ public sealed class IdentityService : IIdentityService
 
     public async Task<UserProfileDto> UpdateProfileAsync(UpdateProfileRequestDto dto, CancellationToken ct = default)
     {
+        if (string.IsNullOrWhiteSpace(dto.FullName))
+            throw new UserFriendlyException("Họ tên không được để trống.", "FULLNAME_REQUIRED", 400);
+
+        if (string.IsNullOrWhiteSpace(dto.Organization))
+            throw new UserFriendlyException("Đơn vị công tác không được để trống.", "ORGANIZATION_REQUIRED", 400);
+
+        if (string.IsNullOrWhiteSpace(dto.Country))
+            throw new UserFriendlyException("Quốc gia/khu vực không được để trống.", "COUNTRY_REQUIRED", 400);
+
+        if (string.IsNullOrWhiteSpace(dto.PhoneNumber))
+            throw new UserFriendlyException("Số điện thoại là bắt buộc.", "PHONE_REQUIRED", 400);
+
+        ValidatePhoneNumber(dto.PhoneNumber);
+
         var userId = GetCurrentUserId();
 
         var user = await _db.Users
@@ -286,6 +302,90 @@ public sealed class IdentityService : IIdentityService
 
         var roles = user.UserRoles.Select(ur => ur.Role.Name).ToList().AsReadOnly();
         return MapToUserProfileDto(user, roles);
+    }
+
+    public async Task<string?> UpdateAvatarAsync(string? avatarUrl, CancellationToken ct = default)
+    {
+        var userId = GetCurrentUserId();
+
+        var user = await _db.Users
+            .FirstOrDefaultAsync(u => u.Id == userId, ct)
+            ?? throw new UserFriendlyException("Không tìm thấy tài khoản.", statusCode: 404);
+
+        var previousAvatarUrl = user.AvatarUrl;
+        var normalizedAvatarUrl = string.IsNullOrWhiteSpace(avatarUrl) ? null : avatarUrl.Trim();
+        user.UpdateAvatar(normalizedAvatarUrl);
+
+        await _db.SaveChangesAsync(ct);
+
+        if (_auditLogService != null)
+        {
+            await _auditLogService.LogAsync(
+                normalizedAvatarUrl is null ? "DeleteAvatar" : "UpdateAvatar",
+                "User",
+                user.Id.ToString(),
+                details: normalizedAvatarUrl is null
+                    ? "Xóa ảnh đại diện tài khoản."
+                    : "Cập nhật ảnh đại diện tài khoản.",
+                ct: ct);
+        }
+
+        return previousAvatarUrl;
+    }
+
+    public async Task<string?> UpdateAcademicProofAsync(
+        string? fileName,
+        string? filePath,
+        CancellationToken ct = default)
+    {
+        var userId = GetCurrentUserId();
+
+        var user = await _db.Users
+            .FirstOrDefaultAsync(u => u.Id == userId, ct)
+            ?? throw new UserFriendlyException("Không tìm thấy tài khoản.", statusCode: 404);
+
+        var previousFilePath = user.AcademicProofFilePath;
+        var normalizedFileName = string.IsNullOrWhiteSpace(fileName) ? null : fileName.Trim();
+        var normalizedFilePath = string.IsNullOrWhiteSpace(filePath) ? null : filePath.Trim();
+
+        user.UpdateAcademicProof(normalizedFileName, normalizedFilePath);
+        await _db.SaveChangesAsync(ct);
+
+        if (_auditLogService != null)
+        {
+            await _auditLogService.LogAsync(
+                normalizedFilePath is null ? "DeleteAcademicProof" : "UploadAcademicProof",
+                "User",
+                user.Id.ToString(),
+                details: normalizedFilePath is null
+                    ? "Xóa tài liệu minh chứng học vị."
+                    : $"Tải lên tài liệu minh chứng học vị: {normalizedFileName}.",
+                ct: ct);
+        }
+
+        return previousFilePath;
+    }
+
+    public async Task<(string FileName, string FilePath)?> GetAcademicProofFileInfoAsync(
+        Guid userId,
+        CancellationToken ct = default)
+    {
+        var user = await _db.Users
+            .AsNoTracking()
+            .Where(u => u.Id == userId)
+            .Select(u => new { u.AcademicProofFileName, u.AcademicProofFilePath })
+            .FirstOrDefaultAsync(ct);
+
+        if (user is null || string.IsNullOrWhiteSpace(user.AcademicProofFilePath))
+        {
+            return null;
+        }
+
+        var displayName = string.IsNullOrWhiteSpace(user.AcademicProofFileName)
+            ? user.AcademicProofFilePath
+            : user.AcademicProofFileName;
+
+        return (displayName, user.AcademicProofFilePath);
     }
 
     // ─────────────────────────────────────────────────────────
@@ -331,11 +431,11 @@ public sealed class IdentityService : IIdentityService
         _db.ReviewerRequests.Add(request);
         await _db.SaveChangesAsync(ct);
 
-        // Lấy user để map FullName, Email
+        // Lấy user để map FullName, Email và minh chứng học vị
         var user = await _db.Users.FindAsync([userId], ct)
             ?? throw new InvalidOperationException("Không tìm thấy thông tin người dùng.");
 
-        return MapToReviewerRequestDto(request, user.FullName, user.Email);
+        return MapToReviewerRequestDto(request, user);
     }
 
     public async Task<IReadOnlyList<ReviewerRequestDto>> GetMyReviewerRequestsAsync(CancellationToken ct = default)
@@ -349,7 +449,7 @@ public sealed class IdentityService : IIdentityService
             .ToListAsync(ct);
 
         return requests
-            .Select(r => MapToReviewerRequestDto(r, r.User.FullName, r.User.Email))
+            .Select(r => MapToReviewerRequestDto(r, r.User))
             .ToList()
             .AsReadOnly();
     }
@@ -370,7 +470,7 @@ public sealed class IdentityService : IIdentityService
             .ToListAsync(ct);
 
         return requests
-            .Select(r => MapToReviewerRequestDto(r, r.User.FullName, r.User.Email))
+            .Select(r => MapToReviewerRequestDto(r, r.User))
             .ToList()
             .AsReadOnly();
     }
@@ -402,6 +502,16 @@ public sealed class IdentityService : IIdentityService
         }
 
         await _db.SaveChangesAsync(ct);
+
+        if (_auditLogService != null)
+        {
+            await _auditLogService.LogAsync(
+                AuditAction.Approve,
+                "ReviewerRequest",
+                request.Id.ToString(),
+                details: $"Phê duyệt yêu cầu Reviewer {request.Id} cho người dùng {request.UserId}.",
+                ct: ct);
+        }
     }
 
     public async Task RejectReviewerRequestAsync(Guid requestId, RejectReviewerRequestDto dto, CancellationToken ct = default)
@@ -414,6 +524,16 @@ public sealed class IdentityService : IIdentityService
 
         request.Reject(reviewerUserId, dto.Reason);
         await _db.SaveChangesAsync(ct);
+
+        if (_auditLogService != null)
+        {
+            await _auditLogService.LogAsync(
+                AuditAction.Reject,
+                "ReviewerRequest",
+                request.Id.ToString(),
+                details: $"Từ chối yêu cầu Reviewer {request.Id} của người dùng {request.UserId}. Lý do: {dto.Reason}",
+                ct: ct);
+        }
     }
 
     // ─────────────────────────────────────────────────────────
@@ -454,6 +574,16 @@ public sealed class IdentityService : IIdentityService
 
         user.Lock();
         await _db.SaveChangesAsync(ct);
+
+        if (_auditLogService != null)
+        {
+            await _auditLogService.LogAsync(
+                AuditAction.StatusChange,
+                "User",
+                user.Id.ToString(),
+                details: $"Khóa tài khoản người dùng {user.Id} ({user.Email}).",
+                ct: ct);
+        }
     }
 
     public async Task UnlockUserAsync(Guid userId, CancellationToken ct = default)
@@ -464,6 +594,16 @@ public sealed class IdentityService : IIdentityService
 
         user.Unlock();
         await _db.SaveChangesAsync(ct);
+
+        if (_auditLogService != null)
+        {
+            await _auditLogService.LogAsync(
+                AuditAction.StatusChange,
+                "User",
+                user.Id.ToString(),
+                details: $"Mở khóa tài khoản người dùng {user.Id} ({user.Email}).",
+                ct: ct);
+        }
     }
 
 
@@ -620,14 +760,7 @@ public sealed class IdentityService : IIdentityService
                 400);
         }
 
-        if (string.IsNullOrWhiteSpace(dto.NewPassword)
-            || dto.NewPassword.Length < 8)
-        {
-            throw new UserFriendlyException(
-                "Mật khẩu mới phải có ít nhất 8 ký tự.",
-                "PASSWORD_TOO_SHORT",
-                400);
-        }
+        ValidatePasswordStrength(dto.NewPassword);
 
         if (dto.NewPassword != dto.ConfirmNewPassword)
         {
@@ -712,14 +845,7 @@ public sealed class IdentityService : IIdentityService
         ResetPasswordRequestDto dto,
         CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(dto.NewPassword)
-            || dto.NewPassword.Length < 8)
-        {
-            throw new UserFriendlyException(
-                "Mật khẩu mới phải có ít nhất 8 ký tự.",
-                "PASSWORD_TOO_SHORT",
-                400);
-        }
+        ValidatePasswordStrength(dto.NewPassword);
 
         if (dto.NewPassword != dto.ConfirmNewPassword)
         {
@@ -838,6 +964,45 @@ public sealed class IdentityService : IIdentityService
         await _emailSender.SendEmailVerificationAsync(user.Email, code, ct);
     }
 
+    private static void ValidatePhoneNumber(string phoneNumber)
+    {
+        var trimmed = phoneNumber.Trim();
+        if (trimmed.Length > 30 || !PhoneFormatRegex.IsMatch(trimmed))
+        {
+            throw new UserFriendlyException(
+                "Số điện thoại không hợp lệ.",
+                "INVALID_PHONE",
+                400);
+        }
+
+        var digitCount = trimmed.Count(char.IsDigit);
+        if (digitCount < 9 || digitCount > 15)
+        {
+            throw new UserFriendlyException(
+                "Số điện thoại không hợp lệ.",
+                "INVALID_PHONE",
+                400);
+        }
+    }
+
+    private static void ValidatePasswordStrength(string password)
+    {
+        var hasMinLength = !string.IsNullOrWhiteSpace(password) && password.Length >= 8;
+        var hasUpper = hasMinLength && password.Any(ch => ch is >= 'A' and <= 'Z');
+        var hasLower = hasMinLength && password.Any(ch => ch is >= 'a' and <= 'z');
+        var hasDigit = hasMinLength && password.Any(ch => ch is >= '0' and <= '9');
+        var hasSpecial = hasMinLength && password.Any(ch =>
+            ch is not ((>= 'A' and <= 'Z') or (>= 'a' and <= 'z') or (>= '0' and <= '9')));
+
+        if (!hasMinLength || !hasUpper || !hasLower || !hasDigit || !hasSpecial)
+        {
+            throw new UserFriendlyException(
+                "Mật khẩu phải có ít nhất 8 ký tự, bao gồm chữ in hoa, chữ in thường, chữ số và ký tự đặc biệt.",
+                "WEAK_PASSWORD",
+                400);
+        }
+    }
+
     private static string GenerateVerificationCode()
     {
         var number = RandomNumberGenerator.GetInt32(0, VerificationCodeLengthPow);
@@ -859,6 +1024,9 @@ public sealed class IdentityService : IIdentityService
             Orcid = user.Orcid,
             ResearchFields = user.ResearchFields,
             ProfileUrl = user.ProfileUrl,
+            AvatarUrl = user.AvatarUrl,
+            AcademicProofFileName = user.AcademicProofFileName,
+            HasAcademicProof = !string.IsNullOrWhiteSpace(user.AcademicProofFilePath),
             Status = user.Status,
             EmailVerifiedAt = user.EmailVerifiedAt,
             LastLoginAt = user.LastLoginAt,
@@ -868,17 +1036,18 @@ public sealed class IdentityService : IIdentityService
 
     private static ReviewerRequestDto MapToReviewerRequestDto(
         ReviewerRequest request,
-        string fullName,
-        string email)
+        User user)
     {
         return new ReviewerRequestDto
         {
             Id = request.Id,
             UserId = request.UserId,
-            FullName = fullName,
-            Email = email,
+            FullName = user.FullName,
+            Email = user.Email,
             Institution = request.Institution,
             Expertise = request.Expertise,
+            AcademicProofFileName = user.AcademicProofFileName,
+            HasAcademicProof = !string.IsNullOrWhiteSpace(user.AcademicProofFilePath),
             Status = request.Status,
             ReviewedBy = request.ReviewedBy,
             ReviewedAt = request.ReviewedAt,

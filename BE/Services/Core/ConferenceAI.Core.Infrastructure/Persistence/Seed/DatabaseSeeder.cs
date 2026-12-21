@@ -55,35 +55,43 @@ public static class DatabaseSeeder
         {
             (Email: "admin@conference.ai",
              FullName: "Administrator",
-             Role: RoleNames.Administrator),
+             Role: RoleNames.Administrator,
+             PhoneNumber: "0901000001"),
 
             (Email: "organizer@conference.ai",
              FullName: "Organizer",
-             Role: RoleNames.Organizer),
+             Role: RoleNames.Organizer,
+             PhoneNumber: "0901000002"),
 
             (Email: "author@conference.ai",
              FullName: "Author",
-             Role: RoleNames.Author),
+             Role: RoleNames.Author,
+             PhoneNumber: "0901000003"),
 
             (Email: "reviewer@conference.ai",
              FullName: "Reviewer",
-             Role: RoleNames.Reviewer),
+             Role: RoleNames.Reviewer,
+             PhoneNumber: "0901000004"),
 
             (Email: "admin@conferenceai.vn",
              FullName: "Trần Hoàng Nam (Admin)",
-             Role: RoleNames.Administrator),
+             Role: RoleNames.Administrator,
+             PhoneNumber: "0912000001"),
 
             (Email: "partner@conferenceai.vn",
              FullName: "Lê Thu Hà (BTC)",
-             Role: RoleNames.Organizer),
+             Role: RoleNames.Organizer,
+             PhoneNumber: "0912000002"),
 
             (Email: "nguyenvanan.dev@gmail.com",
              FullName: "Nguyễn Minh Anh (Tác giả)",
-             Role: RoleNames.Author),
+             Role: RoleNames.Author,
+             PhoneNumber: "0912000003"),
 
             (Email: "reviewer@conferenceai.vn",
              FullName: "Phạm Quốc Dũng (Reviewer)",
-             Role: RoleNames.Reviewer)
+             Role: RoleNames.Reviewer,
+             PhoneNumber: "0912000004")
         };
 
         var roles = await dbContext.Roles
@@ -92,40 +100,63 @@ public static class DatabaseSeeder
             .ToDictionaryAsync(r => r.Name, cancellationToken);
 
         var pendingUserRoles = new List<(Guid UserId, string RoleName)>();
+        var updatedSeedPhoneCount = 0;
+        var hasDefaultPassword = !string.IsNullOrWhiteSpace(defaultPassword);
+        var passwordHash = hasDefaultPassword
+            ? passwordHasher.Hash(defaultPassword!)
+            : null;
 
-        if (!string.IsNullOrWhiteSpace(defaultPassword))
-        {
-            var passwordHash = passwordHasher.Hash(defaultPassword);
-
-            foreach (var (email, fullName, roleName) in seedUsers)
-            {
-                var userExists = await dbContext.Users
-                    .IgnoreQueryFilters()
-                    .AnyAsync(
-                        u => u.Email == email,
-                        cancellationToken);
-
-                if (userExists)
-                {
-                    continue;
-                }
-
-                var user = new User(
-                    fullName: fullName,
-                    email: email,
-                    passwordHash: passwordHash,
-                    organization: "ConferenceAI",
-                    country: "Vietnam");
-
-                user.VerifyEmail();
-
-                dbContext.Users.Add(user);
-                pendingUserRoles.Add((user.Id, roleName));
-            }
-        }
-        else
+        if (!hasDefaultPassword)
         {
             logger?.LogWarning("Seed:DefaultPassword chưa được cấu hình; bỏ qua việc tạo mới tài khoản mẫu.");
+        }
+
+        foreach (var (email, fullName, roleName, phoneNumber) in seedUsers)
+        {
+            var existingUser = await dbContext.Users
+                .IgnoreQueryFilters()
+                .FirstOrDefaultAsync(
+                    u => u.Email == email,
+                    cancellationToken);
+
+            if (existingUser != null)
+            {
+                if (string.IsNullOrWhiteSpace(existingUser.PhoneNumber))
+                {
+                    existingUser.SetExtendedProfile(
+                        existingUser.AcademicTitle,
+                        existingUser.Department,
+                        phoneNumber,
+                        existingUser.Orcid,
+                        existingUser.ResearchFields,
+                        existingUser.ProfileUrl);
+                    updatedSeedPhoneCount++;
+                }
+                continue;
+            }
+
+            if (passwordHash is null)
+            {
+                continue;
+            }
+
+            var user = new User(
+                fullName: fullName,
+                email: email,
+                passwordHash: passwordHash,
+                organization: "ConferenceAI",
+                country: "Vietnam");
+
+            user.SetExtendedProfile(phoneNumber: phoneNumber);
+            user.VerifyEmail();
+
+            dbContext.Users.Add(user);
+            pendingUserRoles.Add((user.Id, roleName));
+        }
+
+        if (updatedSeedPhoneCount > 0)
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
         }
 
         if (pendingUserRoles.Count > 0)

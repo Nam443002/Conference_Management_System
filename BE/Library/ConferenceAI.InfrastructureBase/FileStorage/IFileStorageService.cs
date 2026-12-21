@@ -12,6 +12,11 @@ public interface IFileStorageService
         Guid ownerId,
         CancellationToken cancellationToken = default);
 
+    Task<StoredFileDto?> GetByIdAsync(
+        string fileId,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
     Task<Stream> OpenReadAsync(
         string fileId,
         Guid ownerId,

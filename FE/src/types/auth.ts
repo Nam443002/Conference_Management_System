@@ -68,7 +68,7 @@ export interface UpdateProfileRequest {
   country: string
   academicTitle?: string
   department?: string
-  phoneNumber?: string
+  phoneNumber: string
   orcid?: string
   researchFields?: string
   profileUrl?: string
@@ -92,6 +92,9 @@ export interface BackendUserProfileDto {
   orcid?: string | null
   researchFields?: string | null
   profileUrl?: string | null
+  avatarUrl?: string | null
+  academicProofFileName?: string | null
+  hasAcademicProof?: boolean
   status: number
   emailVerifiedAt?: string | null
   lastLoginAt?: string | null
@@ -113,6 +116,9 @@ export interface AuthUser {
   orcid?: string
   researchFields?: string
   profileUrl?: string
+  avatarUrl?: string | null
+  academicProofFileName?: string | null
+  hasAcademicProof?: boolean
   status?: number
   emailVerifiedAt?: string | null
   lastLoginAt?: string | null

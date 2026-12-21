@@ -15,6 +15,23 @@ public sealed class ReviewerCandidateDto
     public double? AverageScoreGiven { get; init; }
 }
 
+public sealed class CriteriaScoreInputDto
+{
+    public Guid ReviewCriterionId { get; init; }
+    public double Score { get; init; }
+    public string? Comments { get; init; }
+}
+
+public sealed class CriteriaScoreDto
+{
+    public Guid ReviewCriterionId { get; init; }
+    public string CriterionName { get; init; } = string.Empty;
+    public double Weight { get; init; }
+    public double MaxScore { get; init; }
+    public double Score { get; init; }
+    public string? Comments { get; init; }
+}
+
 public sealed class ReviewDetailDto
 {
     public Guid Id { get; init; }
@@ -25,7 +42,10 @@ public sealed class ReviewDetailDto
     public string? DetailedComments { get; init; }
     public string? ConfidentialCommentsToChair { get; init; }
     public DecisionType Recommendation { get; init; }
+    public ReviewStatus Status { get; init; }
+    public DateTime? SubmittedAt { get; init; }
     public DateTime CreatedAt { get; init; }
+    public IReadOnlyList<CriteriaScoreDto> CriteriaScores { get; init; } = Array.Empty<CriteriaScoreDto>();
 }
 
 public sealed class ReviewAssignmentDto
@@ -70,4 +90,5 @@ public sealed class SubmitReviewDto
     public string? Weaknesses { get; init; }
     public string? DetailedComments { get; init; }
     public string? ConfidentialCommentsToChair { get; init; }
+    public IReadOnlyList<CriteriaScoreInputDto>? CriteriaScores { get; init; }
 }

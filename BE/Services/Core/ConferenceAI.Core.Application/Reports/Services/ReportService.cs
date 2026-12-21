@@ -94,7 +94,9 @@ public sealed class ReportService : IReportService
 
         var completedAssignments = papers
             .SelectMany(p => p.ReviewAssignments)
-            .Where(ra => ra.Status == ReviewAssignmentStatus.Completed && ra.Review != null)
+            .Where(ra => ra.Status == ReviewAssignmentStatus.Completed &&
+                         ra.Review != null &&
+                         ra.Review.Status == ReviewStatus.Submitted)
             .ToList();
 
         var reviewerIds = completedAssignments.Select(ra => ra.ReviewerId).Distinct().ToList();

@@ -1,4 +1,5 @@
 import { ErrorBoundary } from './components/ui/ErrorBoundary'
+import { ThemeProvider } from './context/ThemeContext'
 import { ToastProvider } from './components/ui/ToastProvider'
 import { AuthProvider } from './contexts/AuthContext'
 import { AppRouter } from './routes/AppRouter'
@@ -6,11 +7,13 @@ import { AppRouter } from './routes/AppRouter'
 function App() {
   return (
     <ErrorBoundary>
-      <ToastProvider>
-        <AuthProvider>
-          <AppRouter />
-        </AuthProvider>
-      </ToastProvider>
+      <ThemeProvider>
+        <ToastProvider>
+          <AuthProvider>
+            <AppRouter />
+          </AuthProvider>
+        </ToastProvider>
+      </ThemeProvider>
     </ErrorBoundary>
   )
 }

@@ -23,6 +23,19 @@ interface BackendLoginResponseDto {
   user: BackendUserProfileDto
 }
 
+export function resolveAvatarUrl(avatarUrl?: string | null): string | undefined {
+  const trimmed = avatarUrl?.trim()
+  if (!trimmed) return undefined
+  if (/^(https?:|blob:|data:)/i.test(trimmed)) return trimmed
+
+  const apiBase = axiosClient.defaults.baseURL || 'http://localhost:5070/api'
+  const origin = apiBase.replace(/\/api\/?$/i, '').replace(/\/+$/, '')
+  if (trimmed.startsWith('/')) {
+    return `${origin}${trimmed}`
+  }
+  return `${origin}/${trimmed}`
+}
+
 export function mapProfileDtoToAuthUser(dto: BackendUserProfileDto): AuthUser {
   const roles = (dto.roles ?? []).map((r) => normalizeRole(r))
   const safeRoles = roles.length > 0 ? roles : (['Author'] as AuthUser['roles'])
@@ -41,6 +54,9 @@ export function mapProfileDtoToAuthUser(dto: BackendUserProfileDto): AuthUser {
     orcid: dto.orcid ?? undefined,
     researchFields: dto.researchFields ?? undefined,
     profileUrl: dto.profileUrl ?? undefined,
+    avatarUrl: resolveAvatarUrl(dto.avatarUrl) ?? null,
+    academicProofFileName: dto.academicProofFileName ?? null,
+    hasAcademicProof: Boolean(dto.hasAcademicProof),
     status: dto.status,
     emailVerifiedAt: dto.emailVerifiedAt,
     lastLoginAt: dto.lastLoginAt,
@@ -148,6 +164,60 @@ export const authApi = {
       throw new Error(response.data.message || 'Đổi mật khẩu thất bại.')
     }
     return { message: response.data.message || 'Đổi mật khẩu thành công.' }
+  },
+
+  uploadAvatar: async (file: File): Promise<{ avatarUrl: string; message: string }> => {
+    const formData = new FormData()
+    formData.append('file', file)
+    const response = await axiosClient.post<ApiResponse<{ avatarUrl: string }>>(
+      '/auth/avatar',
+      formData,
+    )
+    const data = unwrapApiResponse(response.data)
+    const resolved = resolveAvatarUrl(data.avatarUrl) ?? data.avatarUrl
+    return {
+      avatarUrl: resolved,
+      message: response.data.message || 'Cập nhật ảnh đại diện thành công.',
+    }
+  },
+
+  deleteAvatar: async (): Promise<{ message: string }> => {
+    const response = await axiosClient.delete<ApiResponse<null>>('/auth/avatar')
+    if (!response.data.success) {
+      throw new Error(response.data.message || 'Không thể xóa ảnh đại diện.')
+    }
+    return { message: response.data.message || 'Đã xóa ảnh đại diện.' }
+  },
+
+  uploadAcademicProof: async (
+    file: File,
+  ): Promise<{ academicProofFileName: string; hasAcademicProof: boolean; message: string }> => {
+    const formData = new FormData()
+    formData.append('file', file)
+    const response = await axiosClient.post<
+      ApiResponse<{ academicProofFileName: string; hasAcademicProof: boolean }>
+    >('/auth/academic-proof', formData)
+    const data = unwrapApiResponse(response.data)
+    return {
+      academicProofFileName: data.academicProofFileName,
+      hasAcademicProof: Boolean(data.hasAcademicProof),
+      message: response.data.message || 'Tải lên tài liệu minh chứng học vị thành công.',
+    }
+  },
+
+  deleteAcademicProof: async (): Promise<{ message: string }> => {
+    const response = await axiosClient.delete<ApiResponse<null>>('/auth/academic-proof')
+    if (!response.data.success) {
+      throw new Error(response.data.message || 'Không thể xóa tài liệu minh chứng học vị.')
+    }
+    return { message: response.data.message || 'Đã xóa tài liệu minh chứng học vị.' }
+  },
+
+  fetchAcademicProofBlob: async (userId: string): Promise<Blob> => {
+    const response = await axiosClient.get<Blob>(`/auth/academic-proof/${userId}`, {
+      responseType: 'blob',
+    })
+    return response.data
   },
 
   logout: () => {

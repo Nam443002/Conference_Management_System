@@ -1,7 +1,9 @@
 import React, { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { ArrowRight, KeyRound, Lock, Mail, RefreshCw, ShieldCheck } from 'lucide-react'
+import { ArrowRight, Eye, EyeOff, KeyRound, Lock, Mail, RefreshCw, ShieldCheck } from 'lucide-react'
 import { BrandLogo } from '../components/BrandLogo'
+import { PasswordStrengthIndicator } from '../components/PasswordStrengthIndicator'
+import { isStrongPassword } from '../utils/passwordStrength'
 import { authApi } from '../api/authApi'
 import { useToast } from '../components/ui/ToastProvider'
 import { getApiErrorMessage } from '../types/apiResponse'
@@ -259,6 +261,8 @@ export const ResetPasswordPage: React.FC = () => {
   const [verificationCode, setVerificationCode] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmNewPassword, setConfirmNewPassword] = useState('')
+  const [showNewPassword, setShowNewPassword] = useState(false)
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -266,8 +270,10 @@ export const ResetPasswordPage: React.FC = () => {
     e.preventDefault()
     setError(null)
 
-    if (newPassword.length < 8) {
-      setError('Mật khẩu mới phải có ít nhất 8 ký tự.')
+    if (!isStrongPassword(newPassword)) {
+      setError(
+        'Mật khẩu mới phải có ít nhất 8 ký tự, bao gồm chữ in hoa, chữ in thường, chữ số và ký tự đặc biệt.',
+      )
       return
     }
     if (newPassword !== confirmNewPassword) {
@@ -374,14 +380,37 @@ export const ResetPasswordPage: React.FC = () => {
                   <Lock size={16} className="auth-field-icon" aria-hidden="true" />
                   <input
                     id="reset-newpw-input"
-                    type="password"
+                    type={showNewPassword ? 'text' : 'password'}
                     required
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     placeholder="Tối thiểu 8 ký tự"
                     className="auth-text-input"
+                    style={{ paddingRight: '40px' }}
                   />
+                  <button
+                    type="button"
+                    aria-label={showNewPassword ? 'Ẩn mật khẩu mới' : 'Hiện mật khẩu mới'}
+                    onClick={() => setShowNewPassword((prev) => !prev)}
+                    style={{
+                      position: 'absolute',
+                      right: '12px',
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      background: 'transparent',
+                      border: 'none',
+                      padding: '4px',
+                      cursor: 'pointer',
+                      color: '#64748b',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    {showNewPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
                 </div>
+                <PasswordStrengthIndicator password={newPassword} />
               </div>
 
               <div className="auth-form-group">
@@ -392,13 +421,39 @@ export const ResetPasswordPage: React.FC = () => {
                   <Lock size={16} className="auth-field-icon" aria-hidden="true" />
                   <input
                     id="reset-confirmpw-input"
-                    type="password"
+                    type={showConfirmPassword ? 'text' : 'password'}
                     required
                     value={confirmNewPassword}
                     onChange={(e) => setConfirmNewPassword(e.target.value)}
                     placeholder="Nhập lại mật khẩu mới"
                     className="auth-text-input"
+                    style={{ paddingRight: '40px' }}
                   />
+                  <button
+                    type="button"
+                    aria-label={
+                      showConfirmPassword
+                        ? 'Ẩn xác nhận mật khẩu mới'
+                        : 'Hiện xác nhận mật khẩu mới'
+                    }
+                    onClick={() => setShowConfirmPassword((prev) => !prev)}
+                    style={{
+                      position: 'absolute',
+                      right: '12px',
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      background: 'transparent',
+                      border: 'none',
+                      padding: '4px',
+                      cursor: 'pointer',
+                      color: '#64748b',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    {showConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
                 </div>
               </div>
 

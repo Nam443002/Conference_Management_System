@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { Sidebar, type MenuItem, sidebarConfigByRole } from './Sidebar'
+import { Sidebar, type MenuItem, getSidebarConfigForRoles } from './Sidebar'
 import { TopHeader } from './TopHeader'
 import { useAuth } from '../contexts/AuthContext'
 import type { UserRole } from '../types/auth'
@@ -10,8 +10,12 @@ export const MainLayout: React.FC = () => {
   const location = useLocation()
   const navigate = useNavigate()
   const pathname = location.pathname
-  const role: UserRole = user?.role || 'Author'
-  const currentRoleConfig = sidebarConfigByRole[role] || sidebarConfigByRole.Author
+  const userRoles: UserRole[] = user?.roles?.length
+    ? user.roles
+    : user?.role
+      ? [user.role]
+      : ['Author']
+  const currentRoleConfig = getSidebarConfigForRoles(userRoles)
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false)
 
   useEffect(() => {

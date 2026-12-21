@@ -23,6 +23,15 @@ public interface IIdentityService
     // UC-11: Cập nhật hồ sơ
     Task<UserProfileDto> UpdateProfileAsync(UpdateProfileRequestDto dto, CancellationToken ct = default);
 
+    // Tài khoản: Cập nhật / xóa ảnh đại diện (trả về AvatarUrl cũ nếu có để dọn file)
+    Task<string?> UpdateAvatarAsync(string? avatarUrl, CancellationToken ct = default);
+
+    // Tài khoản: Cập nhật / xóa tài liệu minh chứng học vị (trả về FilePath cũ nếu có để dọn file)
+    Task<string?> UpdateAcademicProofAsync(string? fileName, string? filePath, CancellationToken ct = default);
+
+    // Tài khoản: Lấy thông tin file minh chứng học vị của người dùng
+    Task<(string FileName, string FilePath)?> GetAcademicProofFileInfoAsync(Guid userId, CancellationToken ct = default);
+
     // UC-12: Gửi yêu cầu trở thành Người phản biện
     Task<ReviewerRequestDto> CreateReviewerRequestAsync(CreateReviewerRequestDto dto, CancellationToken ct = default);
 

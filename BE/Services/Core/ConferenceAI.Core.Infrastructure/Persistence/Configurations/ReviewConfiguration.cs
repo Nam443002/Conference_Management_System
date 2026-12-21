@@ -36,6 +36,14 @@ public class ReviewConfiguration : IEntityTypeConfiguration<Review>
             .HasConversion<int>()
             .IsRequired();
 
+        builder.Property(x => x.Status)
+            .HasConversion<int>()
+            .IsRequired();
+
+        builder.Property(x => x.SubmittedAt);
+
+        builder.Ignore(x => x.DomainEvents);
+
         builder.HasMany(x => x.CriteriaScores)
             .WithOne(x => x.Review)
             .HasForeignKey(x => x.ReviewId)
