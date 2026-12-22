@@ -1,7 +1,8 @@
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   ChevronDown,
+  ChevronRight,
   LogOut,
   Menu,
   Search,
@@ -14,6 +15,7 @@ interface TopHeaderProps {
   title?: string
   subtitle?: string
   showSearch?: boolean
+  breadcrumb?: string[]
 }
 
 const HeaderAvatar: React.FC<{
@@ -29,13 +31,7 @@ const HeaderAvatar: React.FC<{
         src={avatarUrl}
         alt={fullName || 'Ảnh đại diện'}
         onError={() => setImgError(true)}
-        style={{
-          width: '100%',
-          height: '100%',
-          objectFit: 'cover',
-          borderRadius: '9999px',
-          display: 'block',
-        }}
+        className="header-avatar-img"
       />
     )
   }
@@ -47,6 +43,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   title,
   subtitle,
   showSearch = false,
+  breadcrumb,
 }) => {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
@@ -56,6 +53,33 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
       ? [user.role]
       : ['Author']
   const [showDropdown, setShowDropdown] = useState(false)
+  const dropdownContainerRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!showDropdown) return
+
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        dropdownContainerRef.current &&
+        !dropdownContainerRef.current.contains(event.target as Node)
+      ) {
+        setShowDropdown(false)
+      }
+    }
+
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setShowDropdown(false)
+      }
+    }
+
+    document.addEventListener('mousedown', handleClickOutside)
+    document.addEventListener('keydown', handleEscape)
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside)
+      document.removeEventListener('keydown', handleEscape)
+    }
+  }, [showDropdown])
 
   const getRoleDisplayLabel = (roles: UserRole[]): string => {
     if (roles.includes('Administrator')) return 'Quản trị hệ thống'
@@ -91,12 +115,31 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
           <Menu size={18} />
         </button>
 
-        {/* Page Title */}
+        {/* Page Title (for pages managing their own header title) */}
         {(title || subtitle) && (
           <div className="header-page-info">
             {title && <h1>{title}</h1>}
             {subtitle && <p>{subtitle}</p>}
           </div>
+        )}
+
+        {/* Lightweight contextual breadcrumb to avoid duplicate H1 headings */}
+        {!title && !subtitle && breadcrumb && breadcrumb.length > 0 && (
+          <nav className="header-breadcrumb" aria-label="Vị trí hiện tại">
+            {breadcrumb.map((crumb, idx) => {
+              const isLast = idx === breadcrumb.length - 1
+              return (
+                <React.Fragment key={`${crumb}-${idx}`}>
+                  {idx > 0 && (
+                    <ChevronRight size={14} className="header-breadcrumb-sep" aria-hidden="true" />
+                  )}
+                  <span className={isLast ? 'header-breadcrumb-current' : 'header-breadcrumb-parent'}>
+                    {crumb}
+                  </span>
+                </React.Fragment>
+              )
+            })}
+          </nav>
         )}
 
         {/* Search Input Box (only shown when explicitly enabled) */}
@@ -115,15 +158,15 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
 
       {/* Right Controls Cluster */}
       <div className="header-right-cluster">
-        <div className="user-profile-menu-container">
+        <div className="user-profile-menu-container" ref={dropdownContainerRef}>
           <button
             type="button"
             className="user-profile-capsule"
-            onClick={() => setShowDropdown(!showDropdown)}
+            onClick={() => setShowDropdown((prev) => !prev)}
             aria-expanded={showDropdown}
-            aria-haspopup="true"
+            aria-haspopup="menu"
           >
-            <div className="user-avatar-circle" style={{ overflow: 'hidden' }}>
+            <div className="user-avatar-circle user-avatar-circle--clip">
               <HeaderAvatar
                 key={user?.avatarUrl ?? 'initials'}
                 avatarUrl={user?.avatarUrl}
@@ -138,11 +181,11 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                 {user?.academicTitle ? `${user.academicTitle} · ${roleBadgeLabel}` : roleBadgeLabel}
               </span>
             </div>
-            <ChevronDown size={14} className="user-dropdown-arrow" />
+            <ChevronDown size={14} className="user-dropdown-arrow" aria-hidden="true" />
           </button>
 
           {showDropdown && (
-            <div className="user-flyout-dropdown">
+            <div className="user-flyout-dropdown" role="menu">
               <div className="user-flyout-header">
                 <span className="flyout-user-name">{user?.fullName}</span>
                 <span className="flyout-user-email">{user?.email}</span>
@@ -150,24 +193,26 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
               <div className="user-flyout-divider" />
               <button
                 type="button"
+                role="menuitem"
                 className="user-flyout-item"
                 onClick={() => {
                   setShowDropdown(false)
                   navigate('/profile')
                 }}
               >
-                <UserIcon size={14} />
+                <UserIcon size={14} aria-hidden="true" />
                 <span>Hồ sơ cá nhân</span>
               </button>
               <button
                 type="button"
+                role="menuitem"
                 className="user-flyout-item logout"
                 onClick={() => {
                   setShowDropdown(false)
                   logout()
                 }}
               >
-                <LogOut size={14} />
+                <LogOut size={14} aria-hidden="true" />
                 <span>Đăng xuất</span>
               </button>
             </div>

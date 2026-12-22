@@ -7,13 +7,12 @@ interface EmptyContentCardProps {
 
 export const EmptyContentCard: React.FC<EmptyContentCardProps> = ({
   title = 'Khu vực nội dung',
-  subtitle = 'Nội dung của màn sẽ được hiển thị ở đây',
+  subtitle = 'Nội dung của mục được chọn sẽ hiển thị tại đây.',
 }) => {
   return (
     <div className="empty-content-card">
       <div className="empty-content-inner">
         <div className="empty-content-icon-wrap" aria-hidden="true">
-          {/* Custom SVG silhouette matching the icon in the user's design image */}
           <svg
             width="36"
             height="36"
@@ -25,9 +24,9 @@ export const EmptyContentCard: React.FC<EmptyContentCardProps> = ({
             strokeLinejoin="round"
             className="empty-icon-svg"
           >
-            <rect x="3" y="3" width="18" height="18" rx="3" stroke="#94A3B8" />
-            <path d="M3 9h18" stroke="#CBD5E1" />
-            <path d="M9 21V9" stroke="#E2E8F0" />
+            <rect x="3" y="3" width="18" height="18" rx="3" className="ui-empty-icon-frame" />
+            <path d="M3 9h18" className="ui-empty-icon-line" />
+            <path d="M9 21V9" className="ui-empty-icon-divider" />
           </svg>
         </div>
         <h3 className="empty-content-title">{title}</h3>

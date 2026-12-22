@@ -1,12 +1,31 @@
 import React, { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { ArrowRight, Eye, EyeOff, KeyRound, Lock, Mail, RefreshCw, ShieldCheck } from 'lucide-react'
+import {
+  AlertCircle,
+  ArrowRight,
+  KeyRound,
+  Lock,
+  Mail,
+  RefreshCw,
+  ShieldCheck,
+} from 'lucide-react'
 import { BrandLogo } from '../components/BrandLogo'
+import { PasswordInput } from '../components/ui/PasswordInput'
+import { FieldError } from '../components/ui/FieldError'
 import { PasswordStrengthIndicator } from '../components/PasswordStrengthIndicator'
-import { isStrongPassword } from '../utils/passwordStrength'
 import { authApi } from '../api/authApi'
 import { useToast } from '../components/ui/ToastProvider'
 import { getApiErrorMessage } from '../types/apiResponse'
+import {
+  BE_LIMITS,
+  focusFirstErrorField,
+  hasAnyError,
+  mapServerValidationErrors,
+  validateConfirmPassword,
+  validateEmail,
+  validateOtpCode,
+  validateStrongPassword,
+} from '../utils/validation'
 
 export const VerifyEmailPage: React.FC = () => {
   const [searchParams] = useSearchParams()
@@ -15,6 +34,10 @@ export const VerifyEmailPage: React.FC = () => {
 
   const [email, setEmail] = useState(searchParams.get('email') ?? '')
   const [verificationCode, setVerificationCode] = useState('')
+  const [fieldErrors, setFieldErrors] = useState<{
+    email?: string | null
+    verificationCode?: string | null
+  }>({})
   const [loading, setLoading] = useState(false)
   const [resending, setResending] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -22,6 +45,19 @@ export const VerifyEmailPage: React.FC = () => {
   const handleVerify = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(null)
+    const nextErrors = {
+      email: validateEmail(email),
+      verificationCode: validateOtpCode(verificationCode),
+    }
+    setFieldErrors(nextErrors)
+    if (hasAnyError(nextErrors)) {
+      focusFirstErrorField(nextErrors, [
+        { field: 'email', id: 'verify-email-input' },
+        { field: 'verificationCode', id: 'verify-code-input' },
+      ])
+      return
+    }
+
     setLoading(true)
     try {
       const res = await authApi.verifyEmail({
@@ -31,6 +67,10 @@ export const VerifyEmailPage: React.FC = () => {
       toast.success(res.message)
       navigate('/login')
     } catch (err) {
+      const serverErrors = mapServerValidationErrors(err)
+      if (Object.keys(serverErrors).length > 0) {
+        setFieldErrors((prev) => ({ ...prev, ...serverErrors }))
+      }
       setError(getApiErrorMessage(err))
     } finally {
       setLoading(false)
@@ -38,8 +78,10 @@ export const VerifyEmailPage: React.FC = () => {
   }
 
   const handleResend = async () => {
-    if (!email.trim()) {
-      setError('Vui lòng nhập email để gửi lại mã xác minh.')
+    const emailErr = validateEmail(email)
+    if (emailErr) {
+      setFieldErrors((prev) => ({ ...prev, email: emailErr }))
+      focusFirstErrorField({ email: emailErr }, [{ field: 'email', id: 'verify-email-input' }])
       return
     }
     setError(null)
@@ -60,7 +102,7 @@ export const VerifyEmailPage: React.FC = () => {
         <section className="auth-brand-panel" aria-label="Xác minh tài khoản ConferenceAI">
           <div className="auth-panel-top">
             <div className="auth-panel-pill">
-              <ShieldCheck size={14} />
+              <ShieldCheck size={14} aria-hidden="true" />
               <span>Xác thực Email Học thuật</span>
             </div>
             <h2 className="auth-panel-title">Kích hoạt tài khoản ConferenceAI</h2>
@@ -88,9 +130,14 @@ export const VerifyEmailPage: React.FC = () => {
               </p>
             </div>
 
-            {error && <div className="auth-alert-error" role="alert">{error}</div>}
+            {error && (
+              <div className="auth-alert-error" role="alert">
+                <AlertCircle size={16} aria-hidden="true" style={{ flexShrink: 0, marginTop: '2px' }} />
+                <span>{error}</span>
+              </div>
+            )}
 
-            <form onSubmit={handleVerify} className="auth-form-body">
+            <form onSubmit={handleVerify} noValidate className="auth-form-body">
               <div className="auth-form-group">
                 <label className="auth-form-label" htmlFor="verify-email-input">
                   Email tài khoản *
@@ -101,12 +148,26 @@ export const VerifyEmailPage: React.FC = () => {
                     id="verify-email-input"
                     type="email"
                     required
+                    autoComplete="email"
+                    maxLength={BE_LIMITS.EMAIL_MAX}
+                    aria-invalid={Boolean(fieldErrors.email)}
+                    aria-describedby={fieldErrors.email ? 'verify-email-error' : undefined}
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value
+                      setEmail(val)
+                      if (fieldErrors.email) {
+                        setFieldErrors((prev) => ({ ...prev, email: validateEmail(val) }))
+                      }
+                    }}
+                    onBlur={() =>
+                      setFieldErrors((prev) => ({ ...prev, email: validateEmail(email) }))
+                    }
                     placeholder="name@university.edu.vn"
-                    className="auth-text-input"
+                    className={`auth-text-input ${fieldErrors.email ? 'input-invalid' : ''}`.trim()}
                   />
                 </div>
+                <FieldError id="verify-email-error" error={fieldErrors.email} />
               </div>
 
               <div className="auth-form-group">
@@ -118,29 +179,49 @@ export const VerifyEmailPage: React.FC = () => {
                   <input
                     id="verify-code-input"
                     type="text"
+                    inputMode="numeric"
                     required
                     maxLength={6}
+                    aria-invalid={Boolean(fieldErrors.verificationCode)}
+                    aria-describedby={
+                      fieldErrors.verificationCode ? 'verify-code-error' : undefined
+                    }
                     value={verificationCode}
-                    onChange={(e) => setVerificationCode(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value
+                      setVerificationCode(val)
+                      if (fieldErrors.verificationCode) {
+                        setFieldErrors((prev) => ({
+                          ...prev,
+                          verificationCode: validateOtpCode(val),
+                        }))
+                      }
+                    }}
+                    onBlur={() =>
+                      setFieldErrors((prev) => ({
+                        ...prev,
+                        verificationCode: validateOtpCode(verificationCode),
+                      }))
+                    }
                     placeholder="123456"
-                    className="auth-text-input font-mono-code"
+                    className={`auth-text-input font-mono-code ${fieldErrors.verificationCode ? 'input-invalid' : ''}`.trim()}
                   />
                 </div>
+                <FieldError id="verify-code-error" error={fieldErrors.verificationCode} />
               </div>
 
               <button type="submit" disabled={loading} className="auth-btn-primary">
                 <span>{loading ? 'Đang xác minh...' : 'Xác minh tài khoản'}</span>
-                <ArrowRight size={16} />
+                <ArrowRight size={16} aria-hidden="true" />
               </button>
 
               <button
                 type="button"
                 disabled={resending}
                 onClick={handleResend}
-                className="btn btn-secondary"
-                style={{ width: '100%' }}
+                className="btn btn-secondary w-full"
               >
-                <RefreshCw size={15} className={resending ? 'spin' : ''} />
+                <RefreshCw size={15} className={resending ? 'spin' : ''} aria-hidden="true" />
                 <span>{resending ? 'Đang gửi lại mã...' : 'Gửi lại mã xác minh'}</span>
               </button>
             </form>
@@ -161,12 +242,19 @@ export const ForgotPasswordPage: React.FC = () => {
   const navigate = useNavigate()
   const toast = useToast()
   const [email, setEmail] = useState('')
+  const [emailError, setEmailError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(null)
+    const errMsg = validateEmail(email)
+    setEmailError(errMsg)
+    if (errMsg) {
+      focusFirstErrorField({ email: errMsg }, [{ field: 'email', id: 'forgot-email-input' }])
+      return
+    }
     setLoading(true)
     try {
       const res = await authApi.forgotPassword({ email: email.trim() })
@@ -185,7 +273,7 @@ export const ForgotPasswordPage: React.FC = () => {
         <section className="auth-brand-panel" aria-label="Khôi phục mật khẩu ConferenceAI">
           <div className="auth-panel-top">
             <div className="auth-panel-pill">
-              <KeyRound size={14} />
+              <KeyRound size={14} aria-hidden="true" />
               <span>Khôi phục Quyền truy cập</span>
             </div>
             <h2 className="auth-panel-title">Quên mật khẩu tài khoản?</h2>
@@ -213,9 +301,14 @@ export const ForgotPasswordPage: React.FC = () => {
               </p>
             </div>
 
-            {error && <div className="auth-alert-error" role="alert">{error}</div>}
+            {error && (
+              <div className="auth-alert-error" role="alert">
+                <AlertCircle size={16} aria-hidden="true" style={{ flexShrink: 0, marginTop: '2px' }} />
+                <span>{error}</span>
+              </div>
+            )}
 
-            <form onSubmit={handleSubmit} className="auth-form-body">
+            <form onSubmit={handleSubmit} noValidate className="auth-form-body">
               <div className="auth-form-group">
                 <label className="auth-form-label" htmlFor="forgot-email-input">
                   Email đã đăng ký *
@@ -226,17 +319,27 @@ export const ForgotPasswordPage: React.FC = () => {
                     id="forgot-email-input"
                     type="email"
                     required
+                    autoComplete="email"
+                    maxLength={BE_LIMITS.EMAIL_MAX}
+                    aria-invalid={Boolean(emailError)}
+                    aria-describedby={emailError ? 'forgot-email-error' : undefined}
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value
+                      setEmail(val)
+                      if (emailError) setEmailError(validateEmail(val))
+                    }}
+                    onBlur={() => setEmailError(validateEmail(email))}
                     placeholder="name@university.edu.vn"
-                    className="auth-text-input"
+                    className={`auth-text-input ${emailError ? 'input-invalid' : ''}`.trim()}
                   />
                 </div>
+                <FieldError id="forgot-email-error" error={emailError} />
               </div>
 
               <button type="submit" disabled={loading} className="auth-btn-primary">
                 <span>{loading ? 'Đang gửi yêu cầu...' : 'Gửi mã đặt lại mật khẩu'}</span>
-                <ArrowRight size={16} />
+                <ArrowRight size={16} aria-hidden="true" />
               </button>
             </form>
 
@@ -261,8 +364,12 @@ export const ResetPasswordPage: React.FC = () => {
   const [verificationCode, setVerificationCode] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmNewPassword, setConfirmNewPassword] = useState('')
-  const [showNewPassword, setShowNewPassword] = useState(false)
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false)
+  const [fieldErrors, setFieldErrors] = useState<{
+    email?: string | null
+    verificationCode?: string | null
+    newPassword?: string | null
+    confirmNewPassword?: string | null
+  }>({})
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -270,14 +377,20 @@ export const ResetPasswordPage: React.FC = () => {
     e.preventDefault()
     setError(null)
 
-    if (!isStrongPassword(newPassword)) {
-      setError(
-        'Mật khẩu mới phải có ít nhất 8 ký tự, bao gồm chữ in hoa, chữ in thường, chữ số và ký tự đặc biệt.',
-      )
-      return
+    const nextErrors = {
+      email: validateEmail(email),
+      verificationCode: validateOtpCode(verificationCode),
+      newPassword: validateStrongPassword(newPassword),
+      confirmNewPassword: validateConfirmPassword(newPassword, confirmNewPassword),
     }
-    if (newPassword !== confirmNewPassword) {
-      setError('Mật khẩu xác nhận không khớp.')
+    setFieldErrors(nextErrors)
+    if (hasAnyError(nextErrors)) {
+      focusFirstErrorField(nextErrors, [
+        { field: 'email', id: 'reset-email-input' },
+        { field: 'verificationCode', id: 'reset-code-input' },
+        { field: 'newPassword', id: 'reset-newpw-input' },
+        { field: 'confirmNewPassword', id: 'reset-confirmpw-input' },
+      ])
       return
     }
 
@@ -292,6 +405,10 @@ export const ResetPasswordPage: React.FC = () => {
       toast.success(res.message)
       navigate('/login')
     } catch (err) {
+      const serverErrors = mapServerValidationErrors(err)
+      if (Object.keys(serverErrors).length > 0) {
+        setFieldErrors((prev) => ({ ...prev, ...serverErrors }))
+      }
       setError(getApiErrorMessage(err))
     } finally {
       setLoading(false)
@@ -304,7 +421,7 @@ export const ResetPasswordPage: React.FC = () => {
         <section className="auth-brand-panel" aria-label="Đặt lại mật khẩu ConferenceAI">
           <div className="auth-panel-top">
             <div className="auth-panel-pill">
-              <Lock size={14} />
+              <Lock size={14} aria-hidden="true" />
               <span>Thiết lập Mật khẩu Mới</span>
             </div>
             <h2 className="auth-panel-title">Đặt lại mật khẩu an toàn</h2>
@@ -332,9 +449,14 @@ export const ResetPasswordPage: React.FC = () => {
               </p>
             </div>
 
-            {error && <div className="auth-alert-error" role="alert">{error}</div>}
+            {error && (
+              <div className="auth-alert-error" role="alert">
+                <AlertCircle size={16} aria-hidden="true" style={{ flexShrink: 0, marginTop: '2px' }} />
+                <span>{error}</span>
+              </div>
+            )}
 
-            <form onSubmit={handleSubmit} className="auth-form-body">
+            <form onSubmit={handleSubmit} noValidate className="auth-form-body">
               <div className="auth-form-group">
                 <label className="auth-form-label" htmlFor="reset-email-input">
                   Email *
@@ -345,12 +467,26 @@ export const ResetPasswordPage: React.FC = () => {
                     id="reset-email-input"
                     type="email"
                     required
+                    autoComplete="email"
+                    maxLength={BE_LIMITS.EMAIL_MAX}
+                    aria-invalid={Boolean(fieldErrors.email)}
+                    aria-describedby={fieldErrors.email ? 'reset-email-error' : undefined}
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value
+                      setEmail(val)
+                      if (fieldErrors.email) {
+                        setFieldErrors((prev) => ({ ...prev, email: validateEmail(val) }))
+                      }
+                    }}
+                    onBlur={() =>
+                      setFieldErrors((prev) => ({ ...prev, email: validateEmail(email) }))
+                    }
                     placeholder="name@university.edu.vn"
-                    className="auth-text-input"
+                    className={`auth-text-input ${fieldErrors.email ? 'input-invalid' : ''}`.trim()}
                   />
                 </div>
+                <FieldError id="reset-email-error" error={fieldErrors.email} />
               </div>
 
               <div className="auth-form-group">
@@ -362,54 +498,74 @@ export const ResetPasswordPage: React.FC = () => {
                   <input
                     id="reset-code-input"
                     type="text"
+                    inputMode="numeric"
                     required
                     maxLength={6}
+                    aria-invalid={Boolean(fieldErrors.verificationCode)}
+                    aria-describedby={
+                      fieldErrors.verificationCode ? 'reset-code-error' : undefined
+                    }
                     value={verificationCode}
-                    onChange={(e) => setVerificationCode(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value
+                      setVerificationCode(val)
+                      if (fieldErrors.verificationCode) {
+                        setFieldErrors((prev) => ({
+                          ...prev,
+                          verificationCode: validateOtpCode(val),
+                        }))
+                      }
+                    }}
+                    onBlur={() =>
+                      setFieldErrors((prev) => ({
+                        ...prev,
+                        verificationCode: validateOtpCode(verificationCode),
+                      }))
+                    }
                     placeholder="123456"
-                    className="auth-text-input font-mono-code"
+                    className={`auth-text-input font-mono-code ${fieldErrors.verificationCode ? 'input-invalid' : ''}`.trim()}
                   />
                 </div>
+                <FieldError id="reset-code-error" error={fieldErrors.verificationCode} />
               </div>
 
               <div className="auth-form-group">
                 <label className="auth-form-label" htmlFor="reset-newpw-input">
                   Mật khẩu mới *
                 </label>
-                <div className="auth-input-wrapper">
-                  <Lock size={16} className="auth-field-icon" aria-hidden="true" />
-                  <input
-                    id="reset-newpw-input"
-                    type={showNewPassword ? 'text' : 'password'}
-                    required
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="Tối thiểu 8 ký tự"
-                    className="auth-text-input"
-                    style={{ paddingRight: '40px' }}
-                  />
-                  <button
-                    type="button"
-                    aria-label={showNewPassword ? 'Ẩn mật khẩu mới' : 'Hiện mật khẩu mới'}
-                    onClick={() => setShowNewPassword((prev) => !prev)}
-                    style={{
-                      position: 'absolute',
-                      right: '12px',
-                      top: '50%',
-                      transform: 'translateY(-50%)',
-                      background: 'transparent',
-                      border: 'none',
-                      padding: '4px',
-                      cursor: 'pointer',
-                      color: '#64748b',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    {showNewPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                  </button>
-                </div>
+                <PasswordInput
+                  id="reset-newpw-input"
+                  required
+                  autoComplete="new-password"
+                  aria-invalid={Boolean(fieldErrors.newPassword)}
+                  aria-describedby={fieldErrors.newPassword ? 'reset-newpw-error' : undefined}
+                  value={newPassword}
+                  onChange={(e) => {
+                    const val = e.target.value
+                    setNewPassword(val)
+                    setFieldErrors((prev) => ({
+                      ...prev,
+                      newPassword: prev.newPassword
+                        ? validateStrongPassword(val)
+                        : prev.newPassword,
+                      confirmNewPassword:
+                        prev.confirmNewPassword || confirmNewPassword.length > 0
+                          ? validateConfirmPassword(val, confirmNewPassword)
+                          : prev.confirmNewPassword,
+                    }))
+                  }}
+                  onBlur={() =>
+                    setFieldErrors((prev) => ({
+                      ...prev,
+                      newPassword: validateStrongPassword(newPassword),
+                    }))
+                  }
+                  className={`auth-text-input ${fieldErrors.newPassword ? 'input-invalid' : ''}`.trim()}
+                  showLabel="Hiện mật khẩu mới"
+                  hideLabel="Ẩn mật khẩu mới"
+                  leftIcon={<Lock size={16} className="auth-field-icon" aria-hidden="true" />}
+                />
+                <FieldError id="reset-newpw-error" error={fieldErrors.newPassword} />
                 <PasswordStrengthIndicator password={newPassword} />
               </div>
 
@@ -417,49 +573,42 @@ export const ResetPasswordPage: React.FC = () => {
                 <label className="auth-form-label" htmlFor="reset-confirmpw-input">
                   Xác nhận mật khẩu mới *
                 </label>
-                <div className="auth-input-wrapper">
-                  <Lock size={16} className="auth-field-icon" aria-hidden="true" />
-                  <input
-                    id="reset-confirmpw-input"
-                    type={showConfirmPassword ? 'text' : 'password'}
-                    required
-                    value={confirmNewPassword}
-                    onChange={(e) => setConfirmNewPassword(e.target.value)}
-                    placeholder="Nhập lại mật khẩu mới"
-                    className="auth-text-input"
-                    style={{ paddingRight: '40px' }}
-                  />
-                  <button
-                    type="button"
-                    aria-label={
-                      showConfirmPassword
-                        ? 'Ẩn xác nhận mật khẩu mới'
-                        : 'Hiện xác nhận mật khẩu mới'
+                <PasswordInput
+                  id="reset-confirmpw-input"
+                  required
+                  autoComplete="new-password"
+                  aria-invalid={Boolean(fieldErrors.confirmNewPassword)}
+                  aria-describedby={
+                    fieldErrors.confirmNewPassword ? 'reset-confirmpw-error' : undefined
+                  }
+                  value={confirmNewPassword}
+                  onChange={(e) => {
+                    const val = e.target.value
+                    setConfirmNewPassword(val)
+                    if (fieldErrors.confirmNewPassword || val.length > 0) {
+                      setFieldErrors((prev) => ({
+                        ...prev,
+                        confirmNewPassword: validateConfirmPassword(newPassword, val),
+                      }))
                     }
-                    onClick={() => setShowConfirmPassword((prev) => !prev)}
-                    style={{
-                      position: 'absolute',
-                      right: '12px',
-                      top: '50%',
-                      transform: 'translateY(-50%)',
-                      background: 'transparent',
-                      border: 'none',
-                      padding: '4px',
-                      cursor: 'pointer',
-                      color: '#64748b',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    {showConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                  </button>
-                </div>
+                  }}
+                  onBlur={() =>
+                    setFieldErrors((prev) => ({
+                      ...prev,
+                      confirmNewPassword: validateConfirmPassword(newPassword, confirmNewPassword),
+                    }))
+                  }
+                  className={`auth-text-input ${fieldErrors.confirmNewPassword ? 'input-invalid' : ''}`.trim()}
+                  showLabel="Hiện xác nhận mật khẩu mới"
+                  hideLabel="Ẩn xác nhận mật khẩu mới"
+                  leftIcon={<Lock size={16} className="auth-field-icon" aria-hidden="true" />}
+                />
+                <FieldError id="reset-confirmpw-error" error={fieldErrors.confirmNewPassword} />
               </div>
 
               <button type="submit" disabled={loading} className="auth-btn-primary">
                 <span>{loading ? 'Đang cập nhật...' : 'Đặt lại mật khẩu'}</span>
-                <ArrowRight size={16} />
+                <ArrowRight size={16} aria-hidden="true" />
               </button>
             </form>
 

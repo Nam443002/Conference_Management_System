@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { CheckCircle2, FileText, Send, XCircle } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, FileText, Send, XCircle } from 'lucide-react'
 import { authApi } from '../api/authApi'
 import {
   reviewerRequestsApi,
@@ -11,7 +11,18 @@ import { useToast } from '../components/ui/ToastProvider'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { InputDialog } from '../components/ui/InputDialog'
 import { ErrorStateBlock } from '../components/ui/ErrorStateBlock'
+import { TableSkeleton } from '../components/ui/LoadingSkeleton'
+import { FieldError } from '../components/ui/FieldError'
+import { EmptyContentCard } from '../components/EmptyContentCard'
 import { getApiErrorMessage } from '../types/apiResponse'
+import {
+  BE_LIMITS,
+  focusFirstErrorField,
+  hasAnyError,
+  mapServerValidationErrors,
+  validateLength,
+  validateRequired,
+} from '../utils/validation'
 
 function getRequestStatusBadge(status: ReviewerRequestStatusValue) {
   switch (status) {
@@ -124,17 +135,34 @@ export const ReviewerRequestsPage: React.FC = () => {
     void loadData()
   }
 
+  const [formErrors, setFormErrors] = useState<{
+    institution?: string | null
+    expertise?: string | null
+  }>({})
+
   const handleSubmitRequest = async (e: React.FormEvent) => {
     e.preventDefault()
     const cleanInstitution = institution.trim()
     const cleanExpertise = expertise.trim()
 
-    if (!cleanInstitution) {
-      toast.warning('Vui lòng nhập đơn vị công tác.')
-      return
+    const nextErrors = {
+      institution:
+        validateRequired(cleanInstitution, 'đơn vị công tác') ??
+        validateLength(cleanInstitution, 'Đơn vị công tác', {
+          max: BE_LIMITS.REVIEWER_INSTITUTION_MAX,
+        }),
+      expertise:
+        validateRequired(cleanExpertise, 'lĩnh vực chuyên môn') ??
+        validateLength(cleanExpertise, 'Lĩnh vực chuyên môn', {
+          max: BE_LIMITS.REVIEWER_EXPERTISE_MAX,
+        }),
     }
-    if (!cleanExpertise) {
-      toast.warning('Vui lòng nhập lĩnh vực chuyên môn.')
+    setFormErrors(nextErrors)
+    if (hasAnyError(nextErrors)) {
+      focusFirstErrorField(nextErrors, [
+        { field: 'institution', id: 'req-institution' },
+        { field: 'expertise', id: 'req-expertise' },
+      ])
       return
     }
 
@@ -145,8 +173,13 @@ export const ReviewerRequestsPage: React.FC = () => {
         expertise: cleanExpertise,
       })
       toast.success('Đã gửi yêu cầu trở thành Người phản biện thành công.')
+      setFormErrors({})
       await loadData()
     } catch (err) {
+      const serverErrors = mapServerValidationErrors(err)
+      if (Object.keys(serverErrors).length > 0) {
+        setFormErrors((prev) => ({ ...prev, ...serverErrors }))
+      }
       toast.error(getApiErrorMessage(err))
     } finally {
       setSubmitting(false)
@@ -217,65 +250,126 @@ export const ReviewerRequestsPage: React.FC = () => {
       </div>
 
       {!isAlreadyReviewer && (
-        <form onSubmit={handleSubmitRequest} className="card space-y-4">
+        <form onSubmit={handleSubmitRequest} noValidate className="card space-y-4">
           <div className="card-header">
             <h2 className="card-title">Gửi đơn đăng ký làm Phản biện viên</h2>
           </div>
 
           {hasPendingRequest && (
-            <div
-              className="rounded-lg border px-4 py-3 text-sm"
-              style={{
-                backgroundColor: '#FFFBEB',
-                borderColor: '#FDE68A',
-                color: '#92400E',
-              }}
-            >
-              Bạn hiện đang có yêu cầu ở trạng thái <strong>Chờ duyệt</strong>. Ban tổ chức sẽ xem xét hồ sơ của bạn trước khi cấp quyền Người phản biện.
+            <div className="ui-warning-banner" role="status">
+              <AlertTriangle size={18} aria-hidden="true" style={{ flexShrink: 0, marginTop: '1px' }} />
+              <span>
+                Bạn hiện đang có yêu cầu ở trạng thái <strong>Chờ duyệt</strong>. Ban tổ chức sẽ xem xét hồ sơ của bạn trước khi cấp quyền Người phản biện.
+              </span>
             </div>
           )}
 
           <div className="settings-form-grid">
             <div>
-              <label className="auth-form-label">Đơn vị công tác *</label>
+              <label htmlFor="req-institution" className="auth-form-label">Đơn vị công tác *</label>
               <input
+                id="req-institution"
                 type="text"
                 required
-                className="enterprise-input w-full p-2.5 mt-1"
+                maxLength={BE_LIMITS.REVIEWER_INSTITUTION_MAX}
+                aria-invalid={Boolean(formErrors.institution)}
+                aria-describedby={formErrors.institution ? 'req-institution-error' : undefined}
+                className={`enterprise-input w-full p-2.5 mt-1 ${formErrors.institution ? 'input-invalid' : ''}`.trim()}
                 value={institution}
-                onChange={(e) => setInstitution(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value
+                  setInstitution(val)
+                  if (formErrors.institution) {
+                    setFormErrors((prev) => ({
+                      ...prev,
+                      institution:
+                        validateRequired(val, 'đơn vị công tác') ??
+                        validateLength(val, 'Đơn vị công tác', {
+                          max: BE_LIMITS.REVIEWER_INSTITUTION_MAX,
+                        }),
+                    }))
+                  }
+                }}
+                onBlur={() =>
+                  setFormErrors((prev) => ({
+                    ...prev,
+                    institution:
+                      validateRequired(institution, 'đơn vị công tác') ??
+                      validateLength(institution, 'Đơn vị công tác', {
+                        max: BE_LIMITS.REVIEWER_INSTITUTION_MAX,
+                      }),
+                  }))
+                }
                 placeholder="VD: Trường ĐH Bách khoa Hà Nội"
               />
+              <FieldError id="req-institution-error" error={formErrors.institution} />
             </div>
             <div>
-              <label className="auth-form-label">Lĩnh vực chuyên môn *</label>
+              <label htmlFor="req-expertise" className="auth-form-label">Lĩnh vực chuyên môn *</label>
               <input
+                id="req-expertise"
                 type="text"
                 required
-                className="enterprise-input w-full p-2.5 mt-1"
+                maxLength={BE_LIMITS.REVIEWER_EXPERTISE_MAX}
+                aria-invalid={Boolean(formErrors.expertise)}
+                aria-describedby={formErrors.expertise ? 'req-expertise-error' : undefined}
+                className={`enterprise-input w-full p-2.5 mt-1 ${formErrors.expertise ? 'input-invalid' : ''}`.trim()}
                 value={expertise}
-                onChange={(e) => setExpertise(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value
+                  setExpertise(val)
+                  if (formErrors.expertise) {
+                    setFormErrors((prev) => ({
+                      ...prev,
+                      expertise:
+                        validateRequired(val, 'lĩnh vực chuyên môn') ??
+                        validateLength(val, 'Lĩnh vực chuyên môn', {
+                          max: BE_LIMITS.REVIEWER_EXPERTISE_MAX,
+                        }),
+                    }))
+                  }
+                }}
+                onBlur={() =>
+                  setFormErrors((prev) => ({
+                    ...prev,
+                    expertise:
+                      validateRequired(expertise, 'lĩnh vực chuyên môn') ??
+                      validateLength(expertise, 'Lĩnh vực chuyên môn', {
+                        max: BE_LIMITS.REVIEWER_EXPERTISE_MAX,
+                      }),
+                  }))
+                }
                 placeholder="VD: Deep Learning, NLP, Computer Vision"
               />
+              <FieldError id="req-expertise-error" error={formErrors.expertise} />
             </div>
           </div>
 
           <div className="flex justify-end">
             <button type="submit" disabled={submitting} className="btn btn-primary">
-              <Send size={15} />
+              <Send size={15} aria-hidden="true" />
               <span>{submitting ? 'Đang gửi...' : 'Gửi yêu cầu'}</span>
             </button>
           </div>
         </form>
       )}
 
-      <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-        <div className="card-header" style={{ padding: '18px 22px', marginBottom: 0 }}>
+      <div className="card table-card">
+        <div className="card-header card-header--table">
           <h2 className="card-title">Yêu cầu của tôi</h2>
         </div>
 
         {myError ? (
           <ErrorStateBlock compact message={myError} onRetry={handleRetry} />
+        ) : loadingMy ? (
+          <TableSkeleton rows={3} columns={5} />
+        ) : myRequests.length === 0 ? (
+          <div className="table-empty-wrap">
+            <EmptyContentCard
+              title="Bạn chưa gửi yêu cầu nào"
+              subtitle="Điền thông tin đơn vị công tác và lĩnh vực chuyên môn ở biểu mẫu phía trên để đăng ký trở thành Người phản biện."
+            />
+          </div>
         ) : (
           <div className="table-container">
             <table className="custom-table">
@@ -283,37 +377,23 @@ export const ReviewerRequestsPage: React.FC = () => {
                 <tr>
                   <th>ĐƠN VỊ CÔNG TÁC</th>
                   <th>CHUYÊN MÔN</th>
-                  <th>NGÀY GỬI</th>
+                  <th className="table-col-numeric">NGÀY GỬI</th>
                   <th>TRẠNG THÁI</th>
                   <th>GHI CHÚ / LÝ DO</th>
                 </tr>
               </thead>
               <tbody>
-                {loadingMy ? (
-                  <tr>
-                    <td colSpan={5} style={{ textAlign: 'center', color: '#64748b' }}>
-                      Đang tải...
+                {myRequests.map((req) => (
+                  <tr key={req.id}>
+                    <td className="activity-row-title">{req.institution}</td>
+                    <td>{req.expertise}</td>
+                    <td className="table-col-numeric text-xs text-slate-600">
+                      {new Date(req.createdAt).toLocaleString('vi-VN')}
                     </td>
+                    <td>{getRequestStatusBadge(req.status)}</td>
+                    <td className="text-xs text-slate-600">{req.rejectionReason || '—'}</td>
                   </tr>
-                ) : myRequests.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} style={{ textAlign: 'center', color: '#64748b' }}>
-                      Bạn chưa gửi yêu cầu nào.
-                    </td>
-                  </tr>
-                ) : (
-                  myRequests.map((req) => (
-                    <tr key={req.id}>
-                      <td style={{ fontWeight: 600 }}>{req.institution}</td>
-                      <td>{req.expertise}</td>
-                      <td className="tabular-nums text-xs text-slate-600">
-                        {new Date(req.createdAt).toLocaleString('vi-VN')}
-                      </td>
-                      <td>{getRequestStatusBadge(req.status)}</td>
-                      <td className="text-xs text-slate-600">{req.rejectionReason || '—'}</td>
-                    </tr>
-                  ))
-                )}
+                ))}
               </tbody>
             </table>
           </div>
@@ -321,11 +401,12 @@ export const ReviewerRequestsPage: React.FC = () => {
       </div>
 
       {isManager && (
-        <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+        <div className="card table-card">
           <div className="filter-bar-single-row">
             <h2 className="card-title">Danh sách xét duyệt (Ban tổ chức / Quản trị)</h2>
             <select
               className="filter-select-craft"
+              aria-label="Lọc theo trạng thái yêu cầu Reviewer"
               value={statusFilter}
               onChange={(e) => {
                 setLoadingAll(true)
@@ -342,6 +423,15 @@ export const ReviewerRequestsPage: React.FC = () => {
 
           {allError ? (
             <ErrorStateBlock compact message={allError} onRetry={handleRetry} />
+          ) : loadingAll ? (
+            <TableSkeleton rows={5} columns={6} />
+          ) : allRequests.length === 0 ? (
+            <div className="table-empty-wrap">
+              <EmptyContentCard
+                title="Không có yêu cầu nào"
+                subtitle="Chưa có hồ sơ đăng ký Người phản biện phù hợp với bộ lọc hiện tại."
+              />
+            </div>
           ) : (
             <div className="table-container">
               <table className="custom-table">
@@ -352,78 +442,63 @@ export const ReviewerRequestsPage: React.FC = () => {
                     <th>ĐƠN VỊ</th>
                     <th>CHUYÊN MÔN</th>
                     <th>TRẠNG THÁI</th>
-                    <th>HÀNH ĐỘNG</th>
+                    <th className="table-col-actions">HÀNH ĐỘNG</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {loadingAll ? (
-                    <tr>
-                      <td colSpan={6} style={{ textAlign: 'center', color: '#64748b' }}>
-                        Đang tải...
-                      </td>
-                    </tr>
-                  ) : allRequests.length === 0 ? (
-                    <tr>
-                      <td colSpan={6} style={{ textAlign: 'center', color: '#64748b' }}>
-                        Không có yêu cầu nào.
-                      </td>
-                    </tr>
-                  ) : (
-                    allRequests.map((req) => (
-                      <tr key={req.id}>
-                        <td style={{ fontWeight: 600 }}>{req.fullName}</td>
-                        <td className="font-mono-code text-xs text-slate-600">{req.email}</td>
-                        <td>{req.institution}</td>
-                        <td>{req.expertise}</td>
-                        <td>{getRequestStatusBadge(req.status)}</td>
-                        <td>
-                          <div className="flex items-center gap-2 flex-wrap">
-                            {req.hasAcademicProof && (
+                  {allRequests.map((req) => (
+                    <tr key={req.id}>
+                      <td className="activity-row-title">{req.fullName}</td>
+                      <td className="font-mono-code text-xs text-slate-600">{req.email}</td>
+                      <td>{req.institution}</td>
+                      <td>{req.expertise}</td>
+                      <td>{getRequestStatusBadge(req.status)}</td>
+                      <td className="table-col-actions">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          {req.hasAcademicProof && (
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              disabled={viewingProofUserId === req.userId}
+                              title={req.academicProofFileName || 'Xem minh chứng học vị'}
+                              onClick={() => void handleViewAcademicProof(req)}
+                            >
+                              <FileText size={13} aria-hidden="true" />
+                              <span>
+                                {viewingProofUserId === req.userId ? 'Đang mở...' : 'Xem minh chứng'}
+                              </span>
+                            </button>
+                          )}
+                          {req.status === 1 ? (
+                            <>
                               <button
                                 type="button"
-                                className="btn btn-secondary btn-sm"
-                                disabled={viewingProofUserId === req.userId}
-                                title={req.academicProofFileName || 'Xem minh chứng học vị'}
-                                onClick={() => void handleViewAcademicProof(req)}
+                                className="btn btn-primary btn-sm"
+                                onClick={() => setApproveTarget(req)}
                               >
-                                <FileText size={13} />
-                                <span>
-                                  {viewingProofUserId === req.userId ? 'Đang mở...' : 'Xem minh chứng'}
-                                </span>
+                                <CheckCircle2 size={13} aria-hidden="true" />
+                                <span>Phê duyệt</span>
                               </button>
-                            )}
-                            {req.status === 1 ? (
-                              <>
-                                <button
-                                  type="button"
-                                  className="btn btn-primary btn-sm"
-                                  onClick={() => setApproveTarget(req)}
-                                >
-                                  <CheckCircle2 size={13} />
-                                  <span>Phê duyệt</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  className="btn btn-secondary btn-sm"
-                                  style={{ color: '#DC2626' }}
-                                  onClick={() => setRejectTarget(req)}
-                                >
-                                  <XCircle size={13} />
-                                  <span>Từ chối</span>
-                                </button>
-                              </>
-                            ) : (
-                              !req.hasAcademicProof && (
-                                <span className="text-xs text-slate-500">
-                                  {req.rejectionReason || 'Đã xử lý'}
-                                </span>
-                              )
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))
-                  )}
+                              <button
+                                type="button"
+                                className="btn btn-secondary btn-sm btn-danger-outline"
+                                onClick={() => setRejectTarget(req)}
+                              >
+                                <XCircle size={13} aria-hidden="true" />
+                                <span>Từ chối</span>
+                              </button>
+                            </>
+                          ) : (
+                            !req.hasAcademicProof && (
+                              <span className="text-xs text-slate-500">
+                                {req.rejectionReason || 'Đã xử lý'}
+                              </span>
+                            )
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>

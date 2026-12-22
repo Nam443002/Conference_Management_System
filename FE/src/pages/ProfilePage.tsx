@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   Clock,
   Eye,
-  EyeOff,
   FileText,
   Image as ImageIcon,
   KeyRound,
@@ -27,6 +26,9 @@ import { useTheme } from '../context/ThemeContext'
 import { useToast } from '../components/ui/ToastProvider'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { ErrorStateBlock } from '../components/ui/ErrorStateBlock'
+import { DetailSkeleton } from '../components/ui/LoadingSkeleton'
+import { PasswordInput } from '../components/ui/PasswordInput'
+import { FieldError } from '../components/ui/FieldError'
 import { PasswordStrengthIndicator } from '../components/PasswordStrengthIndicator'
 import { CountrySelect } from '../components/CountrySelect'
 import { PhoneInput } from '../components/PhoneInput'
@@ -38,33 +40,42 @@ import {
 } from '../data/countries'
 import { isStrongPassword } from '../utils/passwordStrength'
 import { getApiErrorMessage } from '../types/apiResponse'
+import {
+  BE_LIMITS,
+  focusFirstErrorField,
+  hasAnyError,
+  mapServerValidationErrors,
+  validateConfirmPassword,
+  validateFile,
+  validateLength,
+  validateOrcid,
+  validatePhone,
+  validateRequired,
+  validateStrongPassword,
+  validateUrl,
+} from '../utils/validation'
 
-const PHONE_FORMAT_REGEX = /^\+?[0-9\s\-().]{9,25}$/
-const MAX_AVATAR_BYTES = 5 * 1024 * 1024
-const ALLOWED_AVATAR_MIME_TYPES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp'])
-const ALLOWED_AVATAR_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp'])
-const MAX_ACADEMIC_PROOF_BYTES = 10 * 1024 * 1024
-const ALLOWED_PROOF_MIME_TYPES = new Set([
-  'application/pdf',
-  'image/jpeg',
-  'image/jpg',
-  'image/png',
-])
-const ALLOWED_PROOF_EXTENSIONS = new Set(['.pdf', '.jpg', '.jpeg', '.png'])
+const ALLOWED_AVATAR_MIME_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp']
+const ALLOWED_AVATAR_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp']
+const ALLOWED_PROOF_MIME_TYPES = ['application/pdf', 'image/jpeg', 'image/jpg', 'image/png']
+const ALLOWED_PROOF_EXTENSIONS = ['.pdf', '.jpg', '.jpeg', '.png']
 
-function validatePhoneNumber(value: string): string | null {
-  const trimmed = value.trim()
-  if (!trimmed) {
-    return 'Vui lòng nhập số điện thoại.'
-  }
-  if (trimmed.length > 30 || !PHONE_FORMAT_REGEX.test(trimmed)) {
-    return 'Số điện thoại không hợp lệ (chỉ gồm 9–15 chữ số, có thể bắt đầu bằng dấu +).'
-  }
-  const digits = trimmed.replace(/\D/g, '')
-  if (digits.length < 9 || digits.length > 15) {
-    return 'Số điện thoại phải chứa từ 9 đến 15 chữ số.'
-  }
-  return null
+type ProfileFieldErrors = {
+  fullName?: string | null
+  country?: string | null
+  phoneNumber?: string | null
+  organization?: string | null
+  academicTitle?: string | null
+  department?: string | null
+  orcid?: string | null
+  profileUrl?: string | null
+  researchFields?: string | null
+}
+
+type PasswordFieldErrors = {
+  currentPassword?: string | null
+  newPassword?: string | null
+  confirmNewPassword?: string | null
 }
 
 function getInitials(name?: string | null): string {
@@ -99,13 +110,7 @@ const ProfileAvatarPreview: React.FC<{
         src={src}
         alt={fullName || 'Ảnh đại diện'}
         onError={() => setFailed(true)}
-        style={{
-          width: '100%',
-          height: '100%',
-          objectFit: 'cover',
-          borderRadius: '9999px',
-          display: 'block',
-        }}
+        className="profile-avatar-img"
       />
     )
   }
@@ -123,7 +128,10 @@ export const ProfilePage: React.FC = () => {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [savingProfile, setSavingProfile] = useState(false)
-  const [phoneError, setPhoneError] = useState<string | null>(null)
+  const [profileErrors, setProfileErrors] = useState<ProfileFieldErrors>({})
+  const [passwordErrors, setPasswordErrors] = useState<PasswordFieldErrors>({})
+  const [avatarError, setAvatarError] = useState<string | null>(null)
+  const [proofError, setProofError] = useState<string | null>(null)
   const [changingPassword, setChangingPassword] = useState(false)
   const [uploadingAvatar, setUploadingAvatar] = useState(false)
   const [deletingAvatar, setDeletingAvatar] = useState(false)
@@ -150,9 +158,6 @@ export const ProfilePage: React.FC = () => {
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmNewPassword, setConfirmNewPassword] = useState('')
-  const [showCurrentPassword, setShowCurrentPassword] = useState(false)
-  const [showNewPassword, setShowNewPassword] = useState(false)
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false)
 
   const loadProfile = useCallback(async () => {
     try {
@@ -168,7 +173,7 @@ export const ProfilePage: React.FC = () => {
         parsePhoneValue(me.phoneNumber, findCountryByValue(me.country) ?? DEFAULT_COUNTRY)
           .dialCountry.code,
       )
-      setPhoneError(null)
+      setProfileErrors({})
       setOrcid(me.orcid ?? '')
       setResearchFields(me.researchFields ?? '')
       setProfileUrl(me.profileUrl ?? '')
@@ -216,10 +221,19 @@ export const ProfilePage: React.FC = () => {
       if (phoneNumber.trim()) {
         const updatedPhone = replacePhoneDialCode(phoneNumber, matched.dialCode, previousCountry)
         setPhoneNumber(updatedPhone)
-        if (phoneError) {
-          setPhoneError(validatePhoneNumber(updatedPhone))
+        if (profileErrors.phoneNumber) {
+          setProfileErrors((prev) => ({
+            ...prev,
+            phoneNumber: validatePhone(updatedPhone),
+          }))
         }
       }
+    }
+    if (profileErrors.country) {
+      setProfileErrors((prev) => ({
+        ...prev,
+        country: validateRequired(nextCountry, 'quốc gia'),
+      }))
     }
   }
 
@@ -228,17 +242,18 @@ export const ProfilePage: React.FC = () => {
     e.target.value = ''
     if (!file) return
 
-    const ext = file.name.includes('.') ? `.${file.name.split('.').pop()?.toLowerCase()}` : ''
-    const validMime = !file.type || ALLOWED_AVATAR_MIME_TYPES.has(file.type.toLowerCase())
-    if (!ALLOWED_AVATAR_EXTENSIONS.has(ext) || !validMime) {
-      toast.error('Chỉ chấp nhận tệp ảnh định dạng JPG, JPEG, PNG hoặc WEBP.')
+    const fileErr = validateFile(file, {
+      label: 'Ảnh đại diện',
+      allowedExtensions: ALLOWED_AVATAR_EXTENSIONS,
+      allowedMimeTypes: ALLOWED_AVATAR_MIME_TYPES,
+      maxBytes: BE_LIMITS.MAX_AVATAR_BYTES,
+    })
+    if (fileErr) {
+      setAvatarError(fileErr)
+      toast.error(fileErr)
       return
     }
-
-    if (file.size <= 0 || file.size > MAX_AVATAR_BYTES) {
-      toast.error('Dung lượng ảnh đại diện tối đa là 5MB.')
-      return
-    }
+    setAvatarError(null)
 
     const previewUrl = URL.createObjectURL(file)
     setAvatarPreviewUrl(previewUrl)
@@ -283,17 +298,18 @@ export const ProfilePage: React.FC = () => {
     e.target.value = ''
     if (!file) return
 
-    const ext = file.name.includes('.') ? `.${file.name.split('.').pop()?.toLowerCase()}` : ''
-    const validMime = !file.type || ALLOWED_PROOF_MIME_TYPES.has(file.type.toLowerCase())
-    if (!ALLOWED_PROOF_EXTENSIONS.has(ext) || !validMime) {
-      toast.error('Chỉ chấp nhận tệp PDF, JPG, JPEG hoặc PNG.')
+    const fileErr = validateFile(file, {
+      label: 'Tài liệu minh chứng học vị',
+      allowedExtensions: ALLOWED_PROOF_EXTENSIONS,
+      allowedMimeTypes: ALLOWED_PROOF_MIME_TYPES,
+      maxBytes: BE_LIMITS.MAX_ACADEMIC_PROOF_BYTES,
+    })
+    if (fileErr) {
+      setProofError(fileErr)
+      toast.error(fileErr)
       return
     }
-
-    if (file.size <= 0 || file.size > MAX_ACADEMIC_PROOF_BYTES) {
-      toast.error('Dung lượng tài liệu minh chứng tối đa là 10MB.')
-      return
-    }
+    setProofError(null)
 
     setUploadingProof(true)
     try {
@@ -353,15 +369,82 @@ export const ProfilePage: React.FC = () => {
     }
   }
 
+  const validateProfileField = (
+    field: keyof ProfileFieldErrors,
+    overrideVal?: string,
+  ): string | null => {
+    switch (field) {
+      case 'fullName': {
+        const val = overrideVal ?? fullName
+        return (
+          validateRequired(val, 'họ và tên') ??
+          validateLength(val, 'Họ và tên', { max: BE_LIMITS.FULL_NAME_MAX })
+        )
+      }
+      case 'country': {
+        const val = overrideVal ?? country
+        return (
+          validateRequired(val, 'quốc gia') ??
+          validateLength(val, 'Quốc gia', { max: BE_LIMITS.COUNTRY_MAX })
+        )
+      }
+      case 'phoneNumber':
+        return validatePhone(overrideVal ?? phoneNumber)
+      case 'organization': {
+        const val = overrideVal ?? organization
+        return (
+          validateRequired(val, 'đơn vị công tác') ??
+          validateLength(val, 'Đơn vị công tác', { max: BE_LIMITS.ORGANIZATION_MAX })
+        )
+      }
+      case 'academicTitle':
+        return validateLength(overrideVal ?? academicTitle, 'Học hàm / Học vị', {
+          max: BE_LIMITS.ACADEMIC_TITLE_MAX,
+        })
+      case 'department':
+        return validateLength(overrideVal ?? department, 'Khoa / Phòng ban', {
+          max: BE_LIMITS.DEPARTMENT_MAX,
+        })
+      case 'orcid':
+        return validateOrcid(overrideVal ?? orcid)
+      case 'profileUrl':
+        return validateUrl(overrideVal ?? profileUrl, 'Trang cá nhân', BE_LIMITS.PROFILE_URL_MAX)
+      case 'researchFields':
+        return validateLength(overrideVal ?? researchFields, 'Lĩnh vực nghiên cứu', {
+          max: BE_LIMITS.RESEARCH_FIELDS_MAX,
+        })
+    }
+  }
+
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault()
 
-    const phoneValidationError = validatePhoneNumber(phoneNumber)
-    if (phoneValidationError) {
-      setPhoneError(phoneValidationError)
+    const nextErrors: ProfileFieldErrors = {
+      fullName: validateProfileField('fullName'),
+      country: validateProfileField('country'),
+      phoneNumber: validateProfileField('phoneNumber'),
+      organization: validateProfileField('organization'),
+      academicTitle: validateProfileField('academicTitle'),
+      department: validateProfileField('department'),
+      orcid: validateProfileField('orcid'),
+      profileUrl: validateProfileField('profileUrl'),
+      researchFields: validateProfileField('researchFields'),
+    }
+    setProfileErrors(nextErrors)
+    if (hasAnyError(nextErrors)) {
+      focusFirstErrorField(nextErrors, [
+        { field: 'fullName', id: 'profile-fullname' },
+        { field: 'country', id: 'profile-country' },
+        { field: 'phoneNumber', id: 'profile-phone' },
+        { field: 'organization', id: 'profile-org' },
+        { field: 'academicTitle', id: 'profile-title' },
+        { field: 'department', id: 'profile-dept' },
+        { field: 'orcid', id: 'profile-orcid' },
+        { field: 'profileUrl', id: 'profile-url' },
+        { field: 'researchFields', id: 'profile-fields' },
+      ])
       return
     }
-    setPhoneError(null)
 
     setSavingProfile(true)
     try {
@@ -379,6 +462,10 @@ export const ProfilePage: React.FC = () => {
       updateUser(updated)
       toast.success('Đã cập nhật hồ sơ cá nhân thành công.')
     } catch (err) {
+      const serverErrors = mapServerValidationErrors(err)
+      if (Object.keys(serverErrors).length > 0) {
+        setProfileErrors((prev) => ({ ...prev, ...serverErrors }))
+      }
       toast.error(getApiErrorMessage(err))
     } finally {
       setSavingProfile(false)
@@ -389,20 +476,28 @@ export const ProfilePage: React.FC = () => {
   const passwordsMatch =
     confirmNewPassword.length > 0 && newPassword === confirmNewPassword
   const canSubmitPassword =
-    currentPassword.length > 0 && isNewPasswordStrong && passwordsMatch
+    currentPassword.length > 0 &&
+    isNewPasswordStrong &&
+    newPassword !== currentPassword &&
+    passwordsMatch
 
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!isNewPasswordStrong) {
-      toast.warning(
-        'Mật khẩu mới phải đạt đủ 5 tiêu chí (tối thiểu 8 ký tự, chữ hoa, chữ thường, chữ số và ký tự đặc biệt).',
-      )
+    const nextErrors: PasswordFieldErrors = {
+      currentPassword: validateRequired(currentPassword, 'mật khẩu hiện tại'),
+      newPassword: validateStrongPassword(newPassword, currentPassword),
+      confirmNewPassword: validateConfirmPassword(newPassword, confirmNewPassword),
+    }
+    setPasswordErrors(nextErrors)
+    if (hasAnyError(nextErrors)) {
+      focusFirstErrorField(nextErrors, [
+        { field: 'currentPassword', id: 'cp-current' },
+        { field: 'newPassword', id: 'cp-new' },
+        { field: 'confirmNewPassword', id: 'cp-confirm' },
+      ])
       return
     }
-    if (newPassword !== confirmNewPassword) {
-      toast.warning('Mật khẩu xác nhận không khớp.')
-      return
-    }
+
     setChangingPassword(true)
     try {
       const res = await authApi.changePassword({
@@ -414,10 +509,12 @@ export const ProfilePage: React.FC = () => {
       setCurrentPassword('')
       setNewPassword('')
       setConfirmNewPassword('')
-      setShowCurrentPassword(false)
-      setShowNewPassword(false)
-      setShowConfirmPassword(false)
+      setPasswordErrors({})
     } catch (err) {
+      const serverErrors = mapServerValidationErrors(err)
+      if (Object.keys(serverErrors).length > 0) {
+        setPasswordErrors((prev) => ({ ...prev, ...serverErrors }))
+      }
       toast.error(getApiErrorMessage(err))
     } finally {
       setChangingPassword(false)
@@ -428,6 +525,10 @@ export const ProfilePage: React.FC = () => {
   const isVerified = user?.status === 1 || Boolean(user?.emailVerifiedAt)
   const summarySubtitle = [academicTitle.trim(), organization.trim()].filter(Boolean).join(' · ')
   const isProofPdf = (user?.academicProofFileName ?? '').toLowerCase().endsWith('.pdf')
+
+  if (loading) {
+    return <DetailSkeleton />
+  }
 
   return (
     <div className="page-container">
@@ -440,56 +541,26 @@ export const ProfilePage: React.FC = () => {
         </div>
       </div>
 
-      {loading ? (
-        <div className="card" style={{ textAlign: 'center', padding: '48px' }}>
-          <p style={{ color: '#64748b' }}>Đang tải hồ sơ tài khoản...</p>
-        </div>
-      ) : loadError ? (
+      {loadError ? (
         <div className="card">
           <ErrorStateBlock message={loadError} onRetry={handleRetry} />
         </div>
       ) : (
         <div className="profile-layout-grid">
           {/* CỘT TRÁI */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+          <div className="profile-stack">
             {/* Box 1 — Ảnh đại diện */}
             <section className="card">
               <div className="card-header">
                 <h2 className="card-title">
-                  <Camera size={17} color="#2563EB" />
+                  <Camera size={17} className="icon-primary" aria-hidden="true" />
                   <span>Ảnh đại diện</span>
                 </h2>
               </div>
 
-              <div
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  textAlign: 'center',
-                  gap: '14px',
-                  paddingTop: '4px',
-                }}
-              >
-                {/* Avatar 104px + Camera Button */}
-                <div style={{ position: 'relative', width: '104px', height: '104px' }}>
-                  <div
-                    style={{
-                      width: '104px',
-                      height: '104px',
-                      borderRadius: '9999px',
-                      background: 'linear-gradient(135deg, var(--primary-deep), var(--primary))',
-                      color: '#ffffff',
-                      fontSize: '30px',
-                      fontWeight: 700,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      overflow: 'hidden',
-                      border: '3px solid var(--bg-surface)',
-                      boxShadow: '0 4px 14px rgba(15, 23, 42, 0.18)',
-                    }}
-                  >
+              <div className="profile-avatar-section">
+                <div className="profile-avatar-frame">
+                  <div className="profile-avatar-circle">
                     <ProfileAvatarPreview
                       key={displayedAvatarSrc ?? 'initials'}
                       src={displayedAvatarSrc}
@@ -503,24 +574,9 @@ export const ProfilePage: React.FC = () => {
                     disabled={uploadingAvatar || deletingAvatar}
                     aria-label="Chọn ảnh đại diện"
                     title="Đổi ảnh đại diện"
-                    style={{
-                      position: 'absolute',
-                      right: '0px',
-                      bottom: '0px',
-                      width: '32px',
-                      height: '32px',
-                      borderRadius: '9999px',
-                      backgroundColor: '#2563EB',
-                      color: '#ffffff',
-                      border: '2px solid var(--bg-surface)',
-                      boxShadow: '0 2px 6px rgba(15, 23, 42, 0.25)',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      cursor: uploadingAvatar ? 'wait' : 'pointer',
-                    }}
+                    className="profile-avatar-camera-btn"
                   >
-                    <Camera size={15} />
+                    <Camera size={15} aria-hidden="true" />
                   </button>
 
                   <input
@@ -528,119 +584,65 @@ export const ProfilePage: React.FC = () => {
                     type="file"
                     accept="image/png,image/jpeg,image/webp"
                     onChange={handleSelectAvatarFile}
-                    style={{ display: 'none' }}
+                    className="hidden-file-input"
                   />
                 </div>
 
-                {/* Action Buttons */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', justifyContent: 'center' }}>
+                <div className="profile-avatar-actions">
                   <button
                     type="button"
-                    className="btn btn-secondary"
+                    className="btn btn-secondary btn-sm"
                     disabled={uploadingAvatar || deletingAvatar}
                     onClick={() => avatarInputRef.current?.click()}
-                    style={{ padding: '7px 12px', fontSize: '12.5px' }}
                   >
-                    <Camera size={14} />
+                    <Camera size={14} aria-hidden="true" />
                     <span>{uploadingAvatar ? 'Đang tải lên...' : 'Đổi ảnh đại diện'}</span>
                   </button>
 
                   {user?.avatarUrl && (
                     <button
                       type="button"
-                      className="btn btn-secondary"
+                      className="btn btn-secondary btn-sm btn-danger-outline"
                       disabled={uploadingAvatar || deletingAvatar}
                       onClick={handleDeleteAvatar}
-                      style={{
-                        padding: '7px 12px',
-                        fontSize: '12.5px',
-                        color: 'var(--danger)',
-                        borderColor: 'var(--danger-border)',
-                      }}
                     >
-                      <Trash2 size={14} />
+                      <Trash2 size={14} aria-hidden="true" />
                       <span>{deletingAvatar ? 'Đang xóa...' : 'Xóa ảnh'}</span>
                     </button>
                   )}
                 </div>
 
-                <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: 0 }}>
-                  Hỗ trợ JPG, PNG, WEBP · Tối đa 5MB
-                </p>
+                <p className="profile-avatar-hint">Hỗ trợ JPG, PNG, WEBP · Tối đa 5MB</p>
+                <FieldError id="profile-avatar-error" error={avatarError} />
               </div>
 
               {/* Account Summary */}
-              <div
-                style={{
-                  marginTop: '18px',
-                  paddingTop: '16px',
-                  borderTop: '1px solid var(--border-light)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '10px',
-                }}
-              >
+              <div className="profile-summary-block">
                 <div>
-                  <div style={{ fontSize: '16px', fontWeight: 700, color: 'var(--text-main)' }}>
+                  <div className="profile-summary-name">
                     {fullName.trim() || user?.fullName || 'Người dùng'}
                   </div>
                   {summarySubtitle && (
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                        fontSize: '13px',
-                        color: 'var(--text-secondary)',
-                        marginTop: '4px',
-                      }}
-                    >
-                      <Building2 size={14} color="var(--text-muted)" style={{ flexShrink: 0 }} />
+                    <div className="profile-summary-row">
+                      <Building2 size={14} aria-hidden="true" style={{ flexShrink: 0 }} />
                       <span>{summarySubtitle}</span>
                     </div>
                   )}
                 </div>
 
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '8px',
-                    fontSize: '13px',
-                    color: 'var(--text-secondary)',
-                    wordBreak: 'break-word',
-                  }}
-                >
-                  <Mail size={14} color="var(--text-muted)" style={{ flexShrink: 0 }} />
+                <div className="profile-summary-row">
+                  <Mail size={14} aria-hidden="true" style={{ flexShrink: 0 }} />
                   <span>{user?.email}</span>
                 </div>
 
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '8px',
-                    flexWrap: 'wrap',
-                    paddingTop: '4px',
-                  }}
-                >
+                <div className="profile-summary-meta">
                   <span className={isVerified ? 'badge badge-green' : 'badge badge-amber'}>
-                    <CheckCircle2 size={13} />
+                    <CheckCircle2 size={13} aria-hidden="true" />
                     <span>{isVerified ? 'Đã xác minh' : 'Chờ xác minh'}</span>
                   </span>
 
-                  <span
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '5px',
-                      fontSize: '12px',
-                      color: 'var(--text-muted)',
-                    }}
-                    title="Thời gian đăng nhập gần nhất"
-                  >
-                    <Clock size={13} />
+                  <span className="profile-summary-time" title="Thời gian đăng nhập gần nhất">
+                    <Clock size={13} aria-hidden="true" />
                     <span>{formatDateTimeVi(user?.lastLoginAt)}</span>
                   </span>
                 </div>
@@ -651,270 +653,70 @@ export const ProfilePage: React.FC = () => {
             <section className="card">
               <div className="card-header" style={{ marginBottom: '10px' }}>
                 <h2 className="card-title">
-                  <Palette size={17} color="#2563EB" />
+                  <Palette size={17} className="icon-primary" aria-hidden="true" />
                   <span>Giao diện hiển thị</span>
                 </h2>
               </div>
 
-              <p style={{ fontSize: '12.5px', color: 'var(--text-muted)', marginBottom: '14px' }}>
+              <p className="profile-theme-desc">
                 Tùy chỉnh chế độ màu hiển thị trên toàn hệ thống
               </p>
 
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-                  gap: '12px',
-                }}
-              >
-                {/* Light Option */}
+              <div className="profile-theme-grid">
                 <button
                   type="button"
                   onClick={() => setTheme('light')}
                   aria-pressed={theme === 'light'}
-                  style={{
-                    position: 'relative',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '10px',
-                    padding: '10px',
-                    borderRadius: '11px',
-                    border:
-                      theme === 'light'
-                        ? '2px solid #2563EB'
-                        : '1px solid var(--border-light)',
-                    backgroundColor:
-                      theme === 'light' ? 'var(--primary-light)' : 'var(--bg-app)',
-                    cursor: 'pointer',
-                    textAlign: 'left',
-                    transition: 'border-color 0.15s ease, background-color 0.15s ease',
-                  }}
+                  className={`profile-theme-option ${theme === 'light' ? 'profile-theme-option--active' : ''}`}
                 >
-                  {/* Mini Light UI Preview */}
-                  <div
-                    style={{
-                      height: '58px',
-                      borderRadius: '7px',
-                      backgroundColor: '#F8FAFC',
-                      border: '1px solid #E2E8F0',
-                      padding: '6px',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '5px',
-                      overflow: 'hidden',
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                      <span
-                        style={{
-                          width: '12px',
-                          height: '4px',
-                          borderRadius: '99px',
-                          backgroundColor: '#2563EB',
-                        }}
-                      />
-                      <span
-                        style={{
-                          flex: 1,
-                          height: '4px',
-                          borderRadius: '99px',
-                          backgroundColor: '#CBD5E1',
-                        }}
-                      />
+                  <div className="profile-theme-preview profile-theme-preview--light" aria-hidden="true">
+                    <div className="profile-theme-preview-bar">
+                      <span className="profile-theme-preview-dot" style={{ backgroundColor: '#2563EB' }} />
+                      <span className="profile-theme-preview-line" style={{ backgroundColor: '#CBD5E1' }} />
                     </div>
-                    <div
-                      style={{
-                        flex: 1,
-                        borderRadius: '5px',
-                        backgroundColor: '#FFFFFF',
-                        border: '1px solid #E2E8F0',
-                        padding: '5px',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        justifyContent: 'center',
-                        gap: '4px',
-                      }}
-                    >
-                      <span
-                        style={{
-                          width: '72%',
-                          height: '4px',
-                          borderRadius: '99px',
-                          backgroundColor: '#334155',
-                        }}
-                      />
-                      <span
-                        style={{
-                          width: '48%',
-                          height: '3.5px',
-                          borderRadius: '99px',
-                          backgroundColor: '#94A3B8',
-                        }}
-                      />
+                    <div className="profile-theme-preview-card">
+                      <span className="profile-theme-preview-line" style={{ width: '72%', backgroundColor: '#334155', flex: 'none' }} />
+                      <span className="profile-theme-preview-line" style={{ width: '48%', height: '3.5px', backgroundColor: '#94A3B8', flex: 'none' }} />
                     </div>
                   </div>
 
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: '6px',
-                    }}
-                  >
-                    <span
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                        fontSize: '13px',
-                        fontWeight: 600,
-                        color: theme === 'light' ? 'var(--primary)' : 'var(--text-main)',
-                      }}
-                    >
-                      <Sun size={14} />
+                  <div className="profile-theme-footer">
+                    <span className="profile-theme-label">
+                      <Sun size={14} aria-hidden="true" />
                       <span>Sáng</span>
                     </span>
                     {theme === 'light' && (
-                      <span
-                        style={{
-                          width: '18px',
-                          height: '18px',
-                          borderRadius: '9999px',
-                          backgroundColor: '#16A34A',
-                          color: '#FFFFFF',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                        }}
-                      >
+                      <span className="profile-theme-check" aria-hidden="true">
                         <Check size={11} strokeWidth={3} />
                       </span>
                     )}
                   </div>
                 </button>
 
-                {/* Dark Option */}
                 <button
                   type="button"
                   onClick={() => setTheme('dark')}
                   aria-pressed={theme === 'dark'}
-                  style={{
-                    position: 'relative',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '10px',
-                    padding: '10px',
-                    borderRadius: '11px',
-                    border:
-                      theme === 'dark'
-                        ? '2px solid #2563EB'
-                        : '1px solid var(--border-light)',
-                    backgroundColor:
-                      theme === 'dark' ? 'var(--primary-light)' : 'var(--bg-app)',
-                    cursor: 'pointer',
-                    textAlign: 'left',
-                    transition: 'border-color 0.15s ease, background-color 0.15s ease',
-                  }}
+                  className={`profile-theme-option ${theme === 'dark' ? 'profile-theme-option--active' : ''}`}
                 >
-                  {/* Mini Dark UI Preview */}
-                  <div
-                    style={{
-                      height: '58px',
-                      borderRadius: '7px',
-                      backgroundColor: '#0F172A',
-                      border: '1px solid #334155',
-                      padding: '6px',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '5px',
-                      overflow: 'hidden',
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                      <span
-                        style={{
-                          width: '12px',
-                          height: '4px',
-                          borderRadius: '99px',
-                          backgroundColor: '#3B82F6',
-                        }}
-                      />
-                      <span
-                        style={{
-                          flex: 1,
-                          height: '4px',
-                          borderRadius: '99px',
-                          backgroundColor: '#334155',
-                        }}
-                      />
+                  <div className="profile-theme-preview profile-theme-preview--dark" aria-hidden="true">
+                    <div className="profile-theme-preview-bar">
+                      <span className="profile-theme-preview-dot" style={{ backgroundColor: '#3B82F6' }} />
+                      <span className="profile-theme-preview-line" style={{ backgroundColor: '#334155' }} />
                     </div>
-                    <div
-                      style={{
-                        flex: 1,
-                        borderRadius: '5px',
-                        backgroundColor: '#1E293B',
-                        border: '1px solid #334155',
-                        padding: '5px',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        justifyContent: 'center',
-                        gap: '4px',
-                      }}
-                    >
-                      <span
-                        style={{
-                          width: '72%',
-                          height: '4px',
-                          borderRadius: '99px',
-                          backgroundColor: '#E2E8F0',
-                        }}
-                      />
-                      <span
-                        style={{
-                          width: '48%',
-                          height: '3.5px',
-                          borderRadius: '99px',
-                          backgroundColor: '#64748B',
-                        }}
-                      />
+                    <div className="profile-theme-preview-card">
+                      <span className="profile-theme-preview-line" style={{ width: '72%', backgroundColor: '#E2E8F0', flex: 'none' }} />
+                      <span className="profile-theme-preview-line" style={{ width: '48%', height: '3.5px', backgroundColor: '#64748B', flex: 'none' }} />
                     </div>
                   </div>
 
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: '6px',
-                    }}
-                  >
-                    <span
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                        fontSize: '13px',
-                        fontWeight: 600,
-                        color: theme === 'dark' ? '#93C5FD' : 'var(--text-main)',
-                      }}
-                    >
-                      <Moon size={14} />
+                  <div className="profile-theme-footer">
+                    <span className="profile-theme-label">
+                      <Moon size={14} aria-hidden="true" />
                       <span>Tối</span>
                     </span>
                     {theme === 'dark' && (
-                      <span
-                        style={{
-                          width: '18px',
-                          height: '18px',
-                          borderRadius: '9999px',
-                          backgroundColor: '#16A34A',
-                          color: '#FFFFFF',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                        }}
-                      >
+                      <span className="profile-theme-check" aria-hidden="true">
                         <Check size={11} strokeWidth={3} />
                       </span>
                     )}
@@ -924,10 +726,10 @@ export const ProfilePage: React.FC = () => {
             </section>
 
             {/* Box 3 — Bảo mật & Đổi mật khẩu */}
-            <form onSubmit={handleChangePassword} className="card space-y-4">
+            <form onSubmit={handleChangePassword} noValidate className="card space-y-4">
               <div className="card-header">
                 <h2 className="card-title">
-                  <ShieldCheck size={17} color="#2563EB" />
+                  <ShieldCheck size={17} className="icon-primary" aria-hidden="true" />
                   <span>Bảo mật &amp; Đổi mật khẩu</span>
                 </h2>
               </div>
@@ -936,77 +738,77 @@ export const ProfilePage: React.FC = () => {
                 <label className="auth-form-label" htmlFor="cp-current">
                   Mật khẩu hiện tại *
                 </label>
-                <div style={{ position: 'relative', marginTop: '4px' }}>
-                  <input
-                    id="cp-current"
-                    type={showCurrentPassword ? 'text' : 'password'}
-                    required
-                    className="enterprise-input w-full p-2.5"
-                    style={{ paddingRight: '40px' }}
-                    value={currentPassword}
-                    onChange={(e) => setCurrentPassword(e.target.value)}
-                  />
-                  <button
-                    type="button"
-                    aria-label={showCurrentPassword ? 'Ẩn mật khẩu hiện tại' : 'Hiện mật khẩu hiện tại'}
-                    onClick={() => setShowCurrentPassword((prev) => !prev)}
-                    style={{
-                      position: 'absolute',
-                      right: '10px',
-                      top: '50%',
-                      transform: 'translateY(-50%)',
-                      background: 'transparent',
-                      border: 'none',
-                      padding: '4px',
-                      cursor: 'pointer',
-                      color: '#64748b',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    {showCurrentPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                  </button>
-                </div>
+                <PasswordInput
+                  id="cp-current"
+                  wrapperClassName="profile-password-wrap"
+                  required
+                  autoComplete="current-password"
+                  aria-invalid={Boolean(passwordErrors.currentPassword)}
+                  aria-describedby={
+                    passwordErrors.currentPassword ? 'cp-current-error' : undefined
+                  }
+                  className={`enterprise-input w-full p-2.5 ${passwordErrors.currentPassword ? 'input-invalid' : ''}`.trim()}
+                  showLabel="Hiện mật khẩu hiện tại"
+                  hideLabel="Ẩn mật khẩu hiện tại"
+                  value={currentPassword}
+                  onChange={(e) => {
+                    const val = e.target.value
+                    setCurrentPassword(val)
+                    if (passwordErrors.currentPassword) {
+                      setPasswordErrors((prev) => ({
+                        ...prev,
+                        currentPassword: validateRequired(val, 'mật khẩu hiện tại'),
+                      }))
+                    }
+                  }}
+                  onBlur={() =>
+                    setPasswordErrors((prev) => ({
+                      ...prev,
+                      currentPassword: validateRequired(currentPassword, 'mật khẩu hiện tại'),
+                    }))
+                  }
+                />
+                <FieldError id="cp-current-error" error={passwordErrors.currentPassword} />
               </div>
 
               <div>
                 <label className="auth-form-label" htmlFor="cp-new">
                   Mật khẩu mới *
                 </label>
-                <div style={{ position: 'relative', marginTop: '4px' }}>
-                  <input
-                    id="cp-new"
-                    type={showNewPassword ? 'text' : 'password'}
-                    required
-                    className="enterprise-input w-full p-2.5"
-                    style={{ paddingRight: '40px' }}
-                    placeholder="Tối thiểu 8 ký tự"
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                  />
-                  <button
-                    type="button"
-                    aria-label={showNewPassword ? 'Ẩn mật khẩu mới' : 'Hiện mật khẩu mới'}
-                    onClick={() => setShowNewPassword((prev) => !prev)}
-                    style={{
-                      position: 'absolute',
-                      right: '10px',
-                      top: '50%',
-                      transform: 'translateY(-50%)',
-                      background: 'transparent',
-                      border: 'none',
-                      padding: '4px',
-                      cursor: 'pointer',
-                      color: '#64748b',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    {showNewPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                  </button>
-                </div>
+                <PasswordInput
+                  id="cp-new"
+                  wrapperClassName="profile-password-wrap"
+                  required
+                  autoComplete="new-password"
+                  aria-invalid={Boolean(passwordErrors.newPassword)}
+                  aria-describedby={passwordErrors.newPassword ? 'cp-new-error' : undefined}
+                  className={`enterprise-input w-full p-2.5 ${passwordErrors.newPassword ? 'input-invalid' : ''}`.trim()}
+                  showLabel="Hiện mật khẩu mới"
+                  hideLabel="Ẩn mật khẩu mới"
+                  value={newPassword}
+                  onChange={(e) => {
+                    const val = e.target.value
+                    setNewPassword(val)
+                    setPasswordErrors((prev) => ({
+                      ...prev,
+                      newPassword:
+                        prev.newPassword || (val && val === currentPassword)
+                          ? validateStrongPassword(val, currentPassword)
+                          : prev.newPassword,
+                      confirmNewPassword:
+                        prev.confirmNewPassword || confirmNewPassword.length > 0
+                          ? validateConfirmPassword(val, confirmNewPassword)
+                          : prev.confirmNewPassword,
+                    }))
+                  }}
+                  onBlur={() =>
+                    setPasswordErrors((prev) => ({
+                      ...prev,
+                      newPassword: validateStrongPassword(newPassword, currentPassword),
+                    }))
+                  }
+                />
+                <FieldError id="cp-new-error" error={passwordErrors.newPassword} />
                 <PasswordStrengthIndicator password={newPassword} />
               </div>
 
@@ -1014,56 +816,46 @@ export const ProfilePage: React.FC = () => {
                 <label className="auth-form-label" htmlFor="cp-confirm">
                   Xác nhận mật khẩu mới *
                 </label>
-                <div style={{ position: 'relative', marginTop: '4px' }}>
-                  <input
-                    id="cp-confirm"
-                    type={showConfirmPassword ? 'text' : 'password'}
-                    required
-                    className="enterprise-input w-full p-2.5"
-                    style={{ paddingRight: '40px' }}
-                    value={confirmNewPassword}
-                    onChange={(e) => setConfirmNewPassword(e.target.value)}
-                  />
-                  <button
-                    type="button"
-                    aria-label={
-                      showConfirmPassword
-                        ? 'Ẩn xác nhận mật khẩu mới'
-                        : 'Hiện xác nhận mật khẩu mới'
+                <PasswordInput
+                  id="cp-confirm"
+                  wrapperClassName="profile-password-wrap"
+                  required
+                  autoComplete="new-password"
+                  aria-invalid={Boolean(passwordErrors.confirmNewPassword)}
+                  aria-describedby={
+                    passwordErrors.confirmNewPassword ? 'cp-confirm-error' : undefined
+                  }
+                  className={`enterprise-input w-full p-2.5 ${passwordErrors.confirmNewPassword ? 'input-invalid' : ''}`.trim()}
+                  showLabel="Hiện xác nhận mật khẩu mới"
+                  hideLabel="Ẩn xác nhận mật khẩu mới"
+                  value={confirmNewPassword}
+                  onChange={(e) => {
+                    const val = e.target.value
+                    setConfirmNewPassword(val)
+                    if (passwordErrors.confirmNewPassword || val.length > 0) {
+                      setPasswordErrors((prev) => ({
+                        ...prev,
+                        confirmNewPassword: validateConfirmPassword(newPassword, val),
+                      }))
                     }
-                    onClick={() => setShowConfirmPassword((prev) => !prev)}
-                    style={{
-                      position: 'absolute',
-                      right: '10px',
-                      top: '50%',
-                      transform: 'translateY(-50%)',
-                      background: 'transparent',
-                      border: 'none',
-                      padding: '4px',
-                      cursor: 'pointer',
-                      color: '#64748b',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    {showConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                  </button>
-                </div>
-                {confirmNewPassword.length > 0 && newPassword !== confirmNewPassword && (
-                  <p style={{ fontSize: '12px', color: '#ef4444', marginTop: '4px', marginBottom: 0 }}>
-                    Mật khẩu xác nhận không khớp.
-                  </p>
-                )}
+                  }}
+                  onBlur={() =>
+                    setPasswordErrors((prev) => ({
+                      ...prev,
+                      confirmNewPassword: validateConfirmPassword(newPassword, confirmNewPassword),
+                    }))
+                  }
+                />
+                <FieldError id="cp-confirm-error" error={passwordErrors.confirmNewPassword} />
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: '4px' }}>
+              <div className="profile-form-actions">
                 <button
                   type="submit"
                   disabled={changingPassword || !canSubmitPassword}
                   className="btn btn-primary"
                 >
-                  <KeyRound size={15} />
+                  <KeyRound size={15} aria-hidden="true" />
                   <span>{changingPassword ? 'Đang cập nhật...' : 'Cập nhật mật khẩu'}</span>
                 </button>
               </div>
@@ -1071,15 +863,12 @@ export const ProfilePage: React.FC = () => {
           </div>
 
           {/* CỘT PHẢI: Box 3 & Box 4 trong cùng 1 form */}
-          <form
-            onSubmit={handleSaveProfile}
-            style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}
-          >
+          <form onSubmit={handleSaveProfile} noValidate className="profile-stack">
             {/* Box 3 — Thông tin tài khoản & Liên hệ */}
             <section className="card space-y-4">
               <div className="card-header">
                 <h2 className="card-title">
-                  <UserIcon size={17} color="#2563EB" />
+                  <UserIcon size={17} className="icon-primary" aria-hidden="true" />
                   <span>Thông tin tài khoản &amp; Liên hệ</span>
                 </h2>
               </div>
@@ -1093,10 +882,29 @@ export const ProfilePage: React.FC = () => {
                     id="profile-fullname"
                     type="text"
                     required
-                    className="enterprise-input w-full p-2.5 mt-1"
+                    maxLength={BE_LIMITS.FULL_NAME_MAX}
+                    aria-invalid={Boolean(profileErrors.fullName)}
+                    aria-describedby={profileErrors.fullName ? 'profile-fullname-error' : undefined}
+                    className={`enterprise-input w-full p-2.5 mt-1 ${profileErrors.fullName ? 'input-invalid' : ''}`.trim()}
                     value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value
+                      setFullName(val)
+                      if (profileErrors.fullName) {
+                        setProfileErrors((prev) => ({
+                          ...prev,
+                          fullName: validateProfileField('fullName', val),
+                        }))
+                      }
+                    }}
+                    onBlur={() =>
+                      setProfileErrors((prev) => ({
+                        ...prev,
+                        fullName: validateProfileField('fullName'),
+                      }))
+                    }
                   />
+                  <FieldError id="profile-fullname-error" error={profileErrors.fullName} />
                 </div>
 
                 <div>
@@ -1108,7 +916,7 @@ export const ProfilePage: React.FC = () => {
                     type="email"
                     required
                     disabled
-                    className="enterprise-input w-full p-2.5 mt-1 bg-slate-50 text-slate-500"
+                    className="enterprise-input w-full p-2.5 mt-1"
                     value={user?.email ?? ''}
                   />
                 </div>
@@ -1121,8 +929,17 @@ export const ProfilePage: React.FC = () => {
                     id="profile-country"
                     value={country}
                     onChange={handleCountryChange}
+                    onBlur={() =>
+                      setProfileErrors((prev) => ({
+                        ...prev,
+                        country: validateProfileField('country'),
+                      }))
+                    }
+                    hasError={Boolean(profileErrors.country)}
+                    ariaDescribedBy={profileErrors.country ? 'profile-country-error' : undefined}
                     required
                   />
+                  <FieldError id="profile-country-error" error={profileErrors.country} />
                 </div>
 
                 <div>
@@ -1138,35 +955,27 @@ export const ProfilePage: React.FC = () => {
                     }}
                     countryValue={country}
                     required
-                    hasError={Boolean(phoneError)}
-                    ariaDescribedBy={phoneError ? 'profile-phone-error' : undefined}
+                    hasError={Boolean(profileErrors.phoneNumber)}
+                    ariaDescribedBy={
+                      profileErrors.phoneNumber ? 'profile-phone-error' : undefined
+                    }
                     onChange={(nextPhone) => {
                       setPhoneNumber(nextPhone)
-                      if (phoneError) {
-                        setPhoneError(validatePhoneNumber(nextPhone))
+                      if (profileErrors.phoneNumber) {
+                        setProfileErrors((prev) => ({
+                          ...prev,
+                          phoneNumber: validateProfileField('phoneNumber', nextPhone),
+                        }))
                       }
                     }}
-                    onBlur={() => {
-                      if (phoneNumber.trim().length > 0 || phoneError) {
-                        setPhoneError(validatePhoneNumber(phoneNumber))
-                      }
-                    }}
+                    onBlur={() =>
+                      setProfileErrors((prev) => ({
+                        ...prev,
+                        phoneNumber: validateProfileField('phoneNumber'),
+                      }))
+                    }
                   />
-                  {phoneError && (
-                    <p
-                      id="profile-phone-error"
-                      role="alert"
-                      style={{
-                        fontSize: '12px',
-                        color: '#dc2626',
-                        marginTop: '4px',
-                        marginBottom: 0,
-                        fontWeight: 500,
-                      }}
-                    >
-                      {phoneError}
-                    </p>
-                  )}
+                  <FieldError id="profile-phone-error" error={profileErrors.phoneNumber} />
                 </div>
               </div>
 
@@ -1178,10 +987,29 @@ export const ProfilePage: React.FC = () => {
                   id="profile-org"
                   type="text"
                   required
-                  className="enterprise-input w-full p-2.5 mt-1"
+                  maxLength={BE_LIMITS.ORGANIZATION_MAX}
+                  aria-invalid={Boolean(profileErrors.organization)}
+                  aria-describedby={profileErrors.organization ? 'profile-org-error' : undefined}
+                  className={`enterprise-input w-full p-2.5 mt-1 ${profileErrors.organization ? 'input-invalid' : ''}`.trim()}
                   value={organization}
-                  onChange={(e) => setOrganization(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value
+                    setOrganization(val)
+                    if (profileErrors.organization) {
+                      setProfileErrors((prev) => ({
+                        ...prev,
+                        organization: validateProfileField('organization', val),
+                      }))
+                    }
+                  }}
+                  onBlur={() =>
+                    setProfileErrors((prev) => ({
+                      ...prev,
+                      organization: validateProfileField('organization'),
+                    }))
+                  }
                 />
+                <FieldError id="profile-org-error" error={profileErrors.organization} />
               </div>
             </section>
 
@@ -1189,7 +1017,7 @@ export const ProfilePage: React.FC = () => {
             <section className="card space-y-4">
               <div className="card-header">
                 <h2 className="card-title">
-                  <BookOpen size={17} color="#2563EB" />
+                  <BookOpen size={17} className="icon-primary" aria-hidden="true" />
                   <span>Thông tin học thuật &amp; Nghiên cứu</span>
                 </h2>
               </div>
@@ -1202,11 +1030,30 @@ export const ProfilePage: React.FC = () => {
                   <input
                     id="profile-title"
                     type="text"
-                    className="enterprise-input w-full p-2.5 mt-1"
+                    maxLength={BE_LIMITS.ACADEMIC_TITLE_MAX}
+                    aria-invalid={Boolean(profileErrors.academicTitle)}
+                    aria-describedby={profileErrors.academicTitle ? 'profile-title-error' : undefined}
+                    className={`enterprise-input w-full p-2.5 mt-1 ${profileErrors.academicTitle ? 'input-invalid' : ''}`.trim()}
                     placeholder="VD: TS., PGS.TS."
                     value={academicTitle}
-                    onChange={(e) => setAcademicTitle(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value
+                      setAcademicTitle(val)
+                      if (profileErrors.academicTitle) {
+                        setProfileErrors((prev) => ({
+                          ...prev,
+                          academicTitle: validateProfileField('academicTitle', val),
+                        }))
+                      }
+                    }}
+                    onBlur={() =>
+                      setProfileErrors((prev) => ({
+                        ...prev,
+                        academicTitle: validateProfileField('academicTitle'),
+                      }))
+                    }
                   />
+                  <FieldError id="profile-title-error" error={profileErrors.academicTitle} />
                 </div>
 
                 <div>
@@ -1216,10 +1063,29 @@ export const ProfilePage: React.FC = () => {
                   <input
                     id="profile-dept"
                     type="text"
-                    className="enterprise-input w-full p-2.5 mt-1"
+                    maxLength={BE_LIMITS.DEPARTMENT_MAX}
+                    aria-invalid={Boolean(profileErrors.department)}
+                    aria-describedby={profileErrors.department ? 'profile-dept-error' : undefined}
+                    className={`enterprise-input w-full p-2.5 mt-1 ${profileErrors.department ? 'input-invalid' : ''}`.trim()}
                     value={department}
-                    onChange={(e) => setDepartment(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value
+                      setDepartment(val)
+                      if (profileErrors.department) {
+                        setProfileErrors((prev) => ({
+                          ...prev,
+                          department: validateProfileField('department', val),
+                        }))
+                      }
+                    }}
+                    onBlur={() =>
+                      setProfileErrors((prev) => ({
+                        ...prev,
+                        department: validateProfileField('department'),
+                      }))
+                    }
                   />
+                  <FieldError id="profile-dept-error" error={profileErrors.department} />
                 </div>
               </div>
 
@@ -1228,7 +1094,7 @@ export const ProfilePage: React.FC = () => {
                 <label className="auth-form-label" htmlFor="academic-proof-input">
                   Tài liệu minh chứng học vị
                 </label>
-                <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: '3px 0 8px' }}>
+                <p className="profile-proof-hint">
                   Bằng cấp, quyết định công nhận học hàm/học vị — hỗ trợ PDF, JPG, PNG tối đa 10MB
                 </p>
 
@@ -1238,86 +1104,40 @@ export const ProfilePage: React.FC = () => {
                   type="file"
                   accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
                   onChange={handleSelectAcademicProofFile}
-                  style={{ display: 'none' }}
+                  className="hidden-file-input"
                 />
 
                 {user?.hasAcademicProof ? (
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: '12px',
-                      flexWrap: 'wrap',
-                      padding: '12px 14px',
-                      borderRadius: '10px',
-                      border: '1px solid var(--border-light)',
-                      backgroundColor: 'var(--bg-app)',
-                    }}
-                  >
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '10px',
-                        minWidth: 0,
-                        flex: 1,
-                      }}
-                    >
+                  <div className="profile-proof-card">
+                    <div className="profile-proof-meta">
                       <div
-                        style={{
-                          width: '36px',
-                          height: '36px',
-                          borderRadius: '8px',
-                          backgroundColor: isProofPdf ? 'var(--danger-bg)' : 'var(--primary-light)',
-                          color: isProofPdf ? 'var(--danger)' : 'var(--primary)',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          flexShrink: 0,
-                        }}
+                        className={`profile-proof-icon ${isProofPdf ? 'profile-proof-icon--pdf' : 'profile-proof-icon--image'}`}
+                        aria-hidden="true"
                       >
                         {isProofPdf ? <FileText size={18} /> : <ImageIcon size={18} />}
                       </div>
                       <div style={{ minWidth: 0 }}>
                         <div
-                          style={{
-                            fontSize: '13.5px',
-                            fontWeight: 600,
-                            color: 'var(--text-main)',
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
-                          }}
+                          className="profile-proof-name"
                           title={user.academicProofFileName || 'Minh chứng học vị'}
                         >
                           {user.academicProofFileName || 'Minh chứng học vị'}
                         </div>
-                        <span
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '4px',
-                            fontSize: '11.5px',
-                            fontWeight: 600,
-                            color: 'var(--success)',
-                            marginTop: '2px',
-                          }}
-                        >
-                          <CheckCircle2 size={12} />
+                        <span className="profile-proof-status">
+                          <CheckCircle2 size={12} aria-hidden="true" />
                           <span>Đã tải lên</span>
                         </span>
                       </div>
                     </div>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <div className="profile-proof-actions">
                       <button
                         type="button"
                         className="btn btn-secondary btn-sm"
                         disabled={viewingProof || uploadingProof || deletingProof}
                         onClick={() => void handleViewAcademicProof()}
                       >
-                        <Eye size={13} />
+                        <Eye size={13} aria-hidden="true" />
                         <span>{viewingProof ? 'Đang mở...' : 'Xem'}</span>
                       </button>
                       <button
@@ -1326,40 +1146,25 @@ export const ProfilePage: React.FC = () => {
                         disabled={uploadingProof || deletingProof}
                         onClick={() => academicProofInputRef.current?.click()}
                       >
-                        <Upload size={13} />
+                        <Upload size={13} aria-hidden="true" />
                         <span>{uploadingProof ? 'Đang tải...' : 'Thay đổi'}</span>
                       </button>
                       <button
                         type="button"
-                        className="btn btn-secondary btn-sm"
+                        className="btn btn-secondary btn-sm btn-danger-outline"
                         disabled={uploadingProof || deletingProof}
                         onClick={() => setConfirmDeleteProofOpen(true)}
-                        style={{ color: 'var(--danger)', borderColor: 'var(--danger-border)' }}
                       >
-                        <Trash2 size={13} />
+                        <Trash2 size={13} aria-hidden="true" />
                         <span>Xóa</span>
                       </button>
                     </div>
                   </div>
                 ) : (
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: '12px',
-                      flexWrap: 'wrap',
-                      padding: '14px 16px',
-                      borderRadius: '10px',
-                      border: '1.5px dashed var(--border-light)',
-                      backgroundColor: 'var(--bg-app)',
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: 'var(--text-secondary)' }}>
-                      <Upload size={18} color="var(--text-muted)" />
-                      <span style={{ fontSize: '13px' }}>
-                        Chưa có tài liệu minh chứng học vị được tải lên
-                      </span>
+                  <div className="profile-proof-empty">
+                    <div className="profile-proof-empty-text">
+                      <Upload size={18} aria-hidden="true" />
+                      <span>Chưa có tài liệu minh chứng học vị được tải lên</span>
                     </div>
                     <button
                       type="button"
@@ -1367,11 +1172,12 @@ export const ProfilePage: React.FC = () => {
                       disabled={uploadingProof}
                       onClick={() => academicProofInputRef.current?.click()}
                     >
-                      <Upload size={13} />
+                      <Upload size={13} aria-hidden="true" />
                       <span>{uploadingProof ? 'Đang tải lên...' : 'Chọn tệp minh chứng'}</span>
                     </button>
                   </div>
                 )}
+                <FieldError id="profile-proof-error" error={proofError} />
               </div>
 
               <div className="settings-form-grid">
@@ -1382,11 +1188,30 @@ export const ProfilePage: React.FC = () => {
                   <input
                     id="profile-orcid"
                     type="text"
-                    className="enterprise-input w-full p-2.5 mt-1 font-mono-code"
+                    maxLength={BE_LIMITS.ORCID_MAX}
+                    aria-invalid={Boolean(profileErrors.orcid)}
+                    aria-describedby={profileErrors.orcid ? 'profile-orcid-error' : undefined}
+                    className={`enterprise-input w-full p-2.5 mt-1 font-mono-code ${profileErrors.orcid ? 'input-invalid' : ''}`.trim()}
                     placeholder="0000-0000-0000-0000"
                     value={orcid}
-                    onChange={(e) => setOrcid(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value
+                      setOrcid(val)
+                      if (profileErrors.orcid) {
+                        setProfileErrors((prev) => ({
+                          ...prev,
+                          orcid: validateProfileField('orcid', val),
+                        }))
+                      }
+                    }}
+                    onBlur={() =>
+                      setProfileErrors((prev) => ({
+                        ...prev,
+                        orcid: validateProfileField('orcid'),
+                      }))
+                    }
                   />
+                  <FieldError id="profile-orcid-error" error={profileErrors.orcid} />
                 </div>
 
                 <div>
@@ -1396,11 +1221,30 @@ export const ProfilePage: React.FC = () => {
                   <input
                     id="profile-url"
                     type="url"
-                    className="enterprise-input w-full p-2.5 mt-1"
+                    maxLength={BE_LIMITS.PROFILE_URL_MAX}
+                    aria-invalid={Boolean(profileErrors.profileUrl)}
+                    aria-describedby={profileErrors.profileUrl ? 'profile-url-error' : undefined}
+                    className={`enterprise-input w-full p-2.5 mt-1 ${profileErrors.profileUrl ? 'input-invalid' : ''}`.trim()}
                     placeholder="https://..."
                     value={profileUrl}
-                    onChange={(e) => setProfileUrl(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value
+                      setProfileUrl(val)
+                      if (profileErrors.profileUrl) {
+                        setProfileErrors((prev) => ({
+                          ...prev,
+                          profileUrl: validateProfileField('profileUrl', val),
+                        }))
+                      }
+                    }}
+                    onBlur={() =>
+                      setProfileErrors((prev) => ({
+                        ...prev,
+                        profileUrl: validateProfileField('profileUrl'),
+                      }))
+                    }
                   />
+                  <FieldError id="profile-url-error" error={profileErrors.profileUrl} />
                 </div>
               </div>
 
@@ -1411,16 +1255,37 @@ export const ProfilePage: React.FC = () => {
                 <input
                   id="profile-fields"
                   type="text"
-                  className="enterprise-input w-full p-2.5 mt-1"
+                  maxLength={BE_LIMITS.RESEARCH_FIELDS_MAX}
+                  aria-invalid={Boolean(profileErrors.researchFields)}
+                  aria-describedby={
+                    profileErrors.researchFields ? 'profile-fields-error' : undefined
+                  }
+                  className={`enterprise-input w-full p-2.5 mt-1 ${profileErrors.researchFields ? 'input-invalid' : ''}`.trim()}
                   placeholder="AI, Machine Learning, Computer Vision..."
                   value={researchFields}
-                  onChange={(e) => setResearchFields(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value
+                    setResearchFields(val)
+                    if (profileErrors.researchFields) {
+                      setProfileErrors((prev) => ({
+                        ...prev,
+                        researchFields: validateProfileField('researchFields', val),
+                      }))
+                    }
+                  }}
+                  onBlur={() =>
+                    setProfileErrors((prev) => ({
+                      ...prev,
+                      researchFields: validateProfileField('researchFields'),
+                    }))
+                  }
                 />
+                <FieldError id="profile-fields-error" error={profileErrors.researchFields} />
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: '6px' }}>
+              <div className="profile-form-actions">
                 <button type="submit" disabled={savingProfile} className="btn btn-primary">
-                  <Save size={15} />
+                  <Save size={15} aria-hidden="true" />
                   <span>{savingProfile ? 'Đang lưu...' : 'Lưu thay đổi'}</span>
                 </button>
               </div>
