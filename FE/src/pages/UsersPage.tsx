@@ -5,6 +5,9 @@ import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../components/ui/ToastProvider'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { ErrorStateBlock } from '../components/ui/ErrorStateBlock'
+import { TableSkeleton } from '../components/ui/LoadingSkeleton'
+import { FieldError } from '../components/ui/FieldError'
+import { EmptyContentCard } from '../components/EmptyContentCard'
 import { getApiErrorMessage } from '../types/apiResponse'
 
 const ALL_SYSTEM_ROLES = ['Administrator', 'Organizer', 'Reviewer', 'Author'] as const
@@ -122,18 +125,22 @@ export const UsersPage: React.FC = () => {
     }
   }
 
+  const [rolesError, setRolesError] = useState<string | null>(null)
+
   const handleSaveRoles = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!roleEditUser) return
     if (selectedRoles.length === 0) {
-      toast.warning('Phải chọn ít nhất một vai trò cho tài khoản.')
+      setRolesError('Vui lòng chọn ít nhất một vai trò cho tài khoản.')
       return
     }
+    setRolesError(null)
     setSavingRoles(true)
     try {
       await usersApi.updateRoles(roleEditUser.id, selectedRoles)
       toast.success(`Đã cập nhật vai trò cho ${roleEditUser.email}.`)
       setRoleEditUser(null)
+      setRolesError(null)
       await loadUsers()
     } catch (err) {
       toast.error(getApiErrorMessage(err))
@@ -153,14 +160,15 @@ export const UsersPage: React.FC = () => {
         </div>
       </div>
 
-      <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+      <div className="card table-card">
         <div className="filter-bar-single-row">
           <div className="filter-inputs-group">
             <div className="filter-search-box">
-              <Search size={14} className="filter-search-icon" />
+              <Search size={14} className="filter-search-icon" aria-hidden="true" />
               <input
                 type="text"
                 className="filter-search-input"
+                aria-label="Tìm kiếm tài khoản"
                 placeholder="Tìm theo họ tên, email, đơn vị..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -169,6 +177,7 @@ export const UsersPage: React.FC = () => {
 
             <select
               className="filter-select-craft"
+              aria-label="Lọc theo vai trò"
               value={roleFilter}
               onChange={(e) => setRoleFilter(e.target.value)}
             >
@@ -187,6 +196,15 @@ export const UsersPage: React.FC = () => {
 
         {loadError ? (
           <ErrorStateBlock message={loadError} onRetry={handleRetry} />
+        ) : loading ? (
+          <TableSkeleton rows={5} columns={6} />
+        ) : filteredUsers.length === 0 ? (
+          <div className="table-empty-wrap">
+            <EmptyContentCard
+              title="Chưa có tài khoản phù hợp"
+              subtitle="Thử thay đổi từ khóa tìm kiếm hoặc bộ lọc vai trò hệ thống."
+            />
+          </div>
         ) : (
           <div className="table-container">
             <table className="custom-table">
@@ -197,29 +215,16 @@ export const UsersPage: React.FC = () => {
                   <th>ĐƠN VỊ CÔNG TÁC</th>
                   <th>VAI TRÒ</th>
                   <th>TRẠNG THÁI</th>
-                  <th>HÀNH ĐỘNG</th>
+                  <th className="table-col-actions">HÀNH ĐỘNG</th>
                 </tr>
               </thead>
               <tbody>
-                {loading ? (
-                  <tr>
-                    <td colSpan={6} style={{ textAlign: 'center', padding: '40px', color: '#64748b' }}>
-                      Đang tải danh sách tài khoản...
-                    </td>
-                  </tr>
-                ) : filteredUsers.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} style={{ textAlign: 'center', padding: '40px', color: '#64748b' }}>
-                      Chưa có dữ liệu.
-                    </td>
-                  </tr>
-                ) : (
-                filteredUsers.map((u) => {
+                {filteredUsers.map((u) => {
                   const isSelf = u.id === currentUser?.id
                   const isLocked = u.status === 3
                   return (
                     <tr key={u.id}>
-                      <td style={{ fontWeight: 600 }}>{u.fullName}</td>
+                      <td className="activity-row-title">{u.fullName}</td>
                       <td className="font-mono-code text-xs text-slate-600">{u.email}</td>
                       <td className="text-slate-600">
                         {u.organization} ({u.country})
@@ -234,14 +239,14 @@ export const UsersPage: React.FC = () => {
                         </div>
                       </td>
                       <td>{getUserStatusBadge(u.status)}</td>
-                      <td>
-                        <div className="flex items-center gap-2">
+                      <td className="table-col-actions">
+                        <div className="flex items-center gap-2 flex-wrap">
                           <button
                             type="button"
                             className="btn btn-secondary btn-sm"
                             onClick={() => handleOpenDetail(u.id)}
                           >
-                            <Eye size={13} />
+                            <Eye size={13} aria-hidden="true" />
                             <span>Chi tiết</span>
                           </button>
                           <button
@@ -252,17 +257,16 @@ export const UsersPage: React.FC = () => {
                               setSelectedRoles(u.roles)
                             }}
                           >
-                            <Shield size={13} />
+                            <Shield size={13} aria-hidden="true" />
                             <span>Phân quyền</span>
                           </button>
                           {!isSelf && (
                             <button
                               type="button"
-                              className="btn btn-secondary btn-sm"
-                              style={{ color: isLocked ? '#16A34A' : '#DC2626' }}
+                              className={`btn btn-secondary btn-sm ${isLocked ? 'btn-success-outline' : 'btn-danger-outline'}`}
                               onClick={() => setLockTarget({ user: u, lock: !isLocked })}
                             >
-                              {isLocked ? <Unlock size={13} /> : <Lock size={13} />}
+                              {isLocked ? <Unlock size={13} aria-hidden="true" /> : <Lock size={13} aria-hidden="true" />}
                               <span>{isLocked ? 'Mở khóa' : 'Khóa'}</span>
                             </button>
                           )}
@@ -270,26 +274,32 @@ export const UsersPage: React.FC = () => {
                       </td>
                     </tr>
                   )
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
 
       {/* User Detail Modal */}
       {detailUser && (
-        <div className="ui-dialog-overlay" onClick={() => setDetailUser(null)}>
+        <div
+          className="ui-dialog-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="user-detail-title"
+          onClick={() => setDetailUser(null)}
+        >
           <div className="ui-dialog-panel" onClick={(e) => e.stopPropagation()}>
             <div className="ui-dialog-header">
-              <h3 className="ui-dialog-title">Chi tiết tài khoản</h3>
+              <h3 id="user-detail-title" className="ui-dialog-title">Chi tiết tài khoản</h3>
               <button
                 type="button"
                 className="ui-dialog-close"
+                aria-label="Đóng hộp thoại"
                 onClick={() => setDetailUser(null)}
               >
-                <X size={18} />
+                <X size={18} aria-hidden="true" />
               </button>
             </div>
             <div className="space-y-2 text-sm text-slate-700">
@@ -300,7 +310,7 @@ export const UsersPage: React.FC = () => {
               <div><strong>Khoa / Phòng ban:</strong> {detailUser.department || '—'}</div>
               <div><strong>Lĩnh vực:</strong> {detailUser.researchFields || '—'}</div>
               <div><strong>ORCID:</strong> {detailUser.orcid || '—'}</div>
-              <div>
+              <div className="tabular-nums">
                 <strong>Đăng nhập gần nhất:</strong>{' '}
                 {detailUser.lastLoginAt
                   ? new Date(detailUser.lastLoginAt).toLocaleString('vi-VN')
@@ -322,34 +332,43 @@ export const UsersPage: React.FC = () => {
 
       {/* Update Roles Modal */}
       {roleEditUser && (
-        <div className="ui-dialog-overlay" onClick={() => !savingRoles && setRoleEditUser(null)}>
+        <div
+          className="ui-dialog-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="user-roles-title"
+          onClick={() => !savingRoles && setRoleEditUser(null)}
+        >
           <div className="ui-dialog-panel" onClick={(e) => e.stopPropagation()}>
             <div className="ui-dialog-header">
-              <h3 className="ui-dialog-title">Cập nhật vai trò: {roleEditUser.fullName}</h3>
+              <h3 id="user-roles-title" className="ui-dialog-title">Cập nhật vai trò: {roleEditUser.fullName}</h3>
               <button
                 type="button"
                 className="ui-dialog-close"
+                aria-label="Đóng hộp thoại"
                 onClick={() => setRoleEditUser(null)}
               >
-                <X size={18} />
+                <X size={18} aria-hidden="true" />
               </button>
             </div>
-            <form onSubmit={handleSaveRoles} className="space-y-3">
+            <form onSubmit={handleSaveRoles} noValidate className="space-y-3">
               {ALL_SYSTEM_ROLES.map((role) => {
                 const checked = selectedRoles.includes(role)
                 return (
                   <label
                     key={role}
-                    className="flex items-center gap-2.5 p-2.5 rounded-lg border border-slate-200 cursor-pointer"
+                    className="role-checkbox-row"
                   >
                     <input
                       type="checkbox"
                       checked={checked}
                       onChange={(e) => {
-                        if (e.target.checked) {
-                          setSelectedRoles([...selectedRoles, role])
-                        } else {
-                          setSelectedRoles(selectedRoles.filter((r) => r !== role))
+                        const next = e.target.checked
+                          ? [...selectedRoles, role]
+                          : selectedRoles.filter((r) => r !== role)
+                        setSelectedRoles(next)
+                        if (next.length > 0 && rolesError) {
+                          setRolesError(null)
                         }
                       }}
                     />
@@ -357,6 +376,7 @@ export const UsersPage: React.FC = () => {
                   </label>
                 )
               })}
+              <FieldError id="users-roles-error" error={rolesError} />
 
               <div className="ui-dialog-actions">
                 <button

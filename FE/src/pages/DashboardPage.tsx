@@ -10,22 +10,23 @@ import {
 } from 'lucide-react'
 import { TopHeader } from '../layouts/TopHeader'
 import { DonutChart } from '../components/charts/DonutChart'
+import { ErrorStateBlock } from '../components/ui/ErrorStateBlock'
+import { DashboardSkeleton } from '../components/ui/LoadingSkeleton'
+import { EmptyContentCard } from '../components/EmptyContentCard'
+import { useAuth } from '../contexts/AuthContext'
 import {
   conferencesApi,
   type ConferenceDto,
   type DashboardSummaryDto,
 } from '../api/conferencesApi'
 import { papersApi, type BackendPaperDto } from '../api/papersApi'
-import { useAuth } from '../contexts/AuthContext'
-import { useToast } from '../components/ui/ToastProvider'
 import { PaperStatusBadge } from '../components/ui/PaperStatusBadge'
-import { ErrorStateBlock } from '../components/ui/ErrorStateBlock'
 import { getApiErrorMessage } from '../types/apiResponse'
+import { useToast } from '../components/ui/ToastProvider'
 
 export const DashboardPage: React.FC = () => {
   const { user } = useAuth()
   const toast = useToast()
-
   const userRoles = user?.roles ?? []
   const isManager =
     userRoles.includes('Administrator') || userRoles.includes('Organizer')
@@ -42,10 +43,12 @@ export const DashboardPage: React.FC = () => {
 
   const loadDashboard = useCallback(async () => {
     const seq = ++requestSeqRef.current
-    const [confRes, paperRes, summaryRes] = await Promise.allSettled([
+    const [confRes, paperRes, sumRes] = await Promise.allSettled([
       conferencesApi.getAll(),
       papersApi.getAll(),
-      isManager ? conferencesApi.getDashboardSummary() : Promise.resolve<DashboardSummaryDto | null>(null),
+      isManager
+        ? conferencesApi.getDashboardSummary()
+        : Promise.resolve<DashboardSummaryDto | null>(null),
     ])
 
     if (seq !== requestSeqRef.current) return
@@ -70,11 +73,11 @@ export const DashboardPage: React.FC = () => {
       firstError = firstError ?? msg
     }
 
-    if (summaryRes.status === 'fulfilled') {
-      setSummary(summaryRes.value)
+    if (sumRes.status === 'fulfilled') {
+      setSummary(sumRes.value)
       setSummaryError(null)
     } else {
-      const msg = getApiErrorMessage(summaryRes.reason)
+      const msg = getApiErrorMessage(sumRes.reason)
       setSummaryError(msg)
       firstError = firstError ?? msg
     }
@@ -108,12 +111,10 @@ export const DashboardPage: React.FC = () => {
     return (
       <>
         <TopHeader
-          title="Bảng điều khiển ConferenceAI"
+          title="Tổng quan Hệ thống ConferenceAI"
           subtitle="Đang tải số liệu thực tế từ hệ thống..."
         />
-        <div className="page-container" style={{ textAlign: 'center', padding: '60px' }}>
-          <p style={{ color: '#64748b' }}>Đang nạp dữ liệu bảng điều khiển...</p>
-        </div>
+        <DashboardSkeleton />
       </>
     )
   }
@@ -175,12 +176,12 @@ export const DashboardPage: React.FC = () => {
             <div className="stat-card">
               <div className="stat-card-info">
                 <span className="stat-card-label">Tổng số hội thảo</span>
-                <span className="stat-card-value">{summary.totalConferences}</span>
-                <span className="stat-card-sub">
+                <span className="stat-card-value tabular-nums">{summary.totalConferences}</span>
+                <span className="stat-card-sub tabular-nums">
                   Đang mở: {summary.openConferences} · Phản biện: {summary.underReviewConferences}
                 </span>
               </div>
-              <div className="stat-card-icon blue">
+              <div className="stat-card-icon blue" aria-hidden="true">
                 <Calendar size={24} />
               </div>
             </div>
@@ -188,14 +189,14 @@ export const DashboardPage: React.FC = () => {
             <div className="stat-card">
               <div className="stat-card-info">
                 <span className="stat-card-label">Tổng số bài nộp</span>
-                <span className="stat-card-value">{papersError ? '—' : totalPapers}</span>
-                <span className="stat-card-sub">
+                <span className="stat-card-value tabular-nums">{papersError ? '—' : totalPapers}</span>
+                <span className="stat-card-sub tabular-nums">
                   {papersError
                     ? 'Lỗi tải bài nộp'
                     : `Đang phản biện: ${underReviewCount} · Chấp nhận: ${acceptedCount}`}
                 </span>
               </div>
-              <div className="stat-card-icon green">
+              <div className="stat-card-icon green" aria-hidden="true">
                 <FileText size={24} />
               </div>
             </div>
@@ -203,12 +204,12 @@ export const DashboardPage: React.FC = () => {
             <div className="stat-card">
               <div className="stat-card-info">
                 <span className="stat-card-label">Người dùng &amp; Reviewer</span>
-                <span className="stat-card-value">{summary.totalUsers}</span>
-                <span className="stat-card-sub">
+                <span className="stat-card-value tabular-nums">{summary.totalUsers}</span>
+                <span className="stat-card-sub tabular-nums">
                   Tác giả: {summary.totalAuthors} · Reviewer: {summary.totalReviewers}
                 </span>
               </div>
-              <div className="stat-card-icon purple">
+              <div className="stat-card-icon purple" aria-hidden="true">
                 <Users size={24} />
               </div>
             </div>
@@ -216,12 +217,12 @@ export const DashboardPage: React.FC = () => {
             <div className="stat-card">
               <div className="stat-card-info">
                 <span className="stat-card-label">Yêu cầu Reviewer chờ duyệt</span>
-                <span className="stat-card-value">{summary.pendingReviewerRequests}</span>
-                <span className="stat-card-sub">
+                <span className="stat-card-value tabular-nums">{summary.pendingReviewerRequests}</span>
+                <span className="stat-card-sub tabular-nums">
                   Chủ đề chuyên môn: {summary.totalTopics}
                 </span>
               </div>
-              <div className="stat-card-icon amber">
+              <div className="stat-card-icon amber" aria-hidden="true">
                 <Clock size={24} />
               </div>
             </div>
@@ -231,38 +232,38 @@ export const DashboardPage: React.FC = () => {
             <div className="stat-card">
               <div className="stat-card-info">
                 <span className="stat-card-label">Hội thảo đang mở nộp bài</span>
-                <span className="stat-card-value">
+                <span className="stat-card-value tabular-nums">
                   {conferencesError ? '—' : conferences.filter((c) => c.status === 2).length}
                 </span>
               </div>
-              <div className="stat-card-icon blue">
+              <div className="stat-card-icon blue" aria-hidden="true">
                 <Calendar size={24} />
               </div>
             </div>
             <div className="stat-card">
               <div className="stat-card-info">
                 <span className="stat-card-label">Tổng số bài báo liên quan</span>
-                <span className="stat-card-value">{papersError ? '—' : totalPapers}</span>
+                <span className="stat-card-value tabular-nums">{papersError ? '—' : totalPapers}</span>
               </div>
-              <div className="stat-card-icon purple">
+              <div className="stat-card-icon purple" aria-hidden="true">
                 <FileText size={24} />
               </div>
             </div>
             <div className="stat-card">
               <div className="stat-card-info">
                 <span className="stat-card-label">Đang phản biện</span>
-                <span className="stat-card-value">{papersError ? '—' : underReviewCount}</span>
+                <span className="stat-card-value tabular-nums">{papersError ? '—' : underReviewCount}</span>
               </div>
-              <div className="stat-card-icon amber">
+              <div className="stat-card-icon amber" aria-hidden="true">
                 <Clock size={24} />
               </div>
             </div>
             <div className="stat-card">
               <div className="stat-card-info">
                 <span className="stat-card-label">Đã được chấp nhận</span>
-                <span className="stat-card-value">{papersError ? '—' : acceptedCount}</span>
+                <span className="stat-card-value tabular-nums">{papersError ? '—' : acceptedCount}</span>
               </div>
-              <div className="stat-card-icon green">
+              <div className="stat-card-icon green" aria-hidden="true">
                 <CheckCircle2 size={24} />
               </div>
             </div>
@@ -277,9 +278,10 @@ export const DashboardPage: React.FC = () => {
             {papersError ? (
               <ErrorStateBlock compact message={papersError} onRetry={handleRetry} />
             ) : statusSegments.length === 0 ? (
-              <p className="text-sm text-slate-500" style={{ padding: '24px 0' }}>
-                Chưa có dữ liệu.
-              </p>
+              <EmptyContentCard
+                title="Chưa có dữ liệu bài báo"
+                subtitle="Biểu đồ phân bố trạng thái sẽ hiển thị khi có bài báo được nộp vào hệ thống."
+              />
             ) : (
               <DonutChart
                 segments={statusSegments}
@@ -307,21 +309,21 @@ export const DashboardPage: React.FC = () => {
               summaryError ? (
                 <ErrorStateBlock compact message={summaryError} onRetry={handleRetry} />
               ) : !summary || summary.recentAuditLogs.length === 0 ? (
-                <p className="text-sm text-slate-500">Chưa có dữ liệu.</p>
+                <EmptyContentCard
+                  title="Chưa có hoạt động gần đây"
+                  subtitle="Nhật ký thao tác hệ thống sẽ tự động cập nhật tại đây."
+                />
               ) : (
                 <div className="space-y-2.5">
                   {summary.recentAuditLogs.slice(0, 6).map((log) => (
-                    <div
-                      key={log.id}
-                      className="p-2.5 rounded-lg bg-slate-50 border border-slate-100 flex items-center justify-between gap-3 text-xs"
-                    >
+                    <div key={log.id} className="activity-row-item">
                       <div style={{ minWidth: 0 }}>
                         <span className="badge badge-blue" style={{ marginRight: '8px' }}>
                           {log.action}
                         </span>
-                        <span className="font-semibold text-slate-800">{log.details || log.entityName}</span>
+                        <span className="activity-row-title">{log.details || log.entityName}</span>
                       </div>
-                      <span className="text-slate-500 tabular-nums whitespace-nowrap">
+                      <span className="activity-row-meta tabular-nums whitespace-nowrap">
                         {new Date(log.createdAt).toLocaleDateString('vi-VN')}
                       </span>
                     </div>
@@ -331,19 +333,21 @@ export const DashboardPage: React.FC = () => {
             ) : conferencesError ? (
               <ErrorStateBlock compact message={conferencesError} onRetry={handleRetry} />
             ) : conferences.length === 0 ? (
-              <p className="text-sm text-slate-500">Chưa có dữ liệu.</p>
+              <EmptyContentCard
+                title="Chưa có hội thảo khả dụng"
+                subtitle="Danh sách hội thảo khoa học sẽ xuất hiện tại đây khi Ban tổ chức công bố."
+              />
             ) : (
               <div className="space-y-2.5">
                 {conferences.slice(0, 5).map((conf) => (
                   <Link
                     key={conf.id}
                     to={`/conferences/${conf.id}`}
-                    className="p-3 rounded-lg bg-slate-50 border border-slate-100 flex items-center justify-between gap-3"
-                    style={{ textDecoration: 'none' }}
+                    className="activity-row-item"
                   >
-                    <div>
-                      <div className="font-semibold text-sm text-slate-900">{conf.title}</div>
-                      <div className="text-xs text-slate-500 font-mono-code">{conf.acronym}</div>
+                    <div style={{ minWidth: 0 }}>
+                      <div className="activity-row-title">{conf.title}</div>
+                      <div className="activity-row-meta font-mono-code">{conf.acronym}</div>
                     </div>
                     <span className="link-btn">Chi tiết →</span>
                   </Link>
@@ -357,13 +361,18 @@ export const DashboardPage: React.FC = () => {
           <div className="card-header">
             <h2 className="card-title">Bài nộp gần đây</h2>
             <Link to="/submissions" className="btn btn-secondary btn-sm">
-              <Filter size={14} />
+              <Filter size={14} aria-hidden="true" />
               <span>Quản lý bài nộp</span>
             </Link>
           </div>
 
           {papersError ? (
             <ErrorStateBlock compact message={papersError} onRetry={handleRetry} />
+          ) : papers.length === 0 ? (
+            <EmptyContentCard
+              title="Chưa có bài nộp nào"
+              subtitle="Các bài báo bạn nộp hoặc được phân công phản biện sẽ hiển thị tại bảng này."
+            />
           ) : (
             <div className="table-container">
               <table className="custom-table">
@@ -374,52 +383,42 @@ export const DashboardPage: React.FC = () => {
                     <th>HỘI THẢO</th>
                     <th>CHỦ ĐỀ</th>
                     <th>TRẠNG THÁI</th>
-                    <th>NGÀY NỘP</th>
-                    <th>HÀNH ĐỘNG</th>
+                    <th className="table-col-numeric">NGÀY NỘP</th>
+                    <th className="table-col-actions">HÀNH ĐỘNG</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {papers.length === 0 ? (
-                    <tr>
-                      <td colSpan={7} style={{ textAlign: 'center', padding: '32px', color: '#64748b' }}>
-                        Chưa có dữ liệu.
+                  {papers.slice(0, 6).map((paper) => (
+                    <tr key={paper.id}>
+                      <td>
+                        <Link to={`/submissions/${paper.id}`} className="table-code-link">
+                          {paper.code}
+                        </Link>
+                      </td>
+                      <td style={{ maxWidth: '340px' }}>
+                        <Link to={`/submissions/${paper.id}`} className="table-title-link">
+                          {paper.title}
+                        </Link>
+                      </td>
+                      <td className="font-mono-code text-xs">{paper.conferenceAcronym}</td>
+                      <td>
+                        <span className="badge badge-blue">
+                          {paper.primaryTopicName || 'Chưa phân chủ đề'}
+                        </span>
+                      </td>
+                      <td>
+                        <PaperStatusBadge status={paper.status} />
+                      </td>
+                      <td className="table-col-numeric activity-row-meta">
+                        {new Date(paper.createdAt).toLocaleDateString('vi-VN')}
+                      </td>
+                      <td className="table-col-actions">
+                        <Link to={`/submissions/${paper.id}`} className="link-btn">
+                          Xem chi tiết
+                        </Link>
                       </td>
                     </tr>
-                  ) : (
-                    papers.slice(0, 6).map((paper) => (
-                      <tr key={paper.id}>
-                        <td className="font-mono-code font-semibold text-blue-600">
-                          {paper.code}
-                        </td>
-                        <td style={{ fontWeight: 600, maxWidth: '320px' }}>
-                          <Link
-                            to={`/submissions/${paper.id}`}
-                            className="hover-underline"
-                            style={{ color: '#0f172a', textDecoration: 'none' }}
-                          >
-                            {paper.title}
-                          </Link>
-                        </td>
-                        <td className="font-mono-code text-xs">{paper.conferenceAcronym}</td>
-                        <td>
-                          <span className="badge badge-blue">
-                            {paper.primaryTopicName || 'Chưa phân chủ đề'}
-                          </span>
-                        </td>
-                        <td>
-                          <PaperStatusBadge status={paper.status} />
-                        </td>
-                        <td className="tabular-nums text-xs text-slate-500">
-                          {new Date(paper.createdAt).toLocaleDateString('vi-VN')}
-                        </td>
-                        <td>
-                          <Link to={`/submissions/${paper.id}`} className="link-btn">
-                            Xem chi tiết
-                          </Link>
-                        </td>
-                      </tr>
-                    ))
-                  )}
+                  ))}
                 </tbody>
               </table>
             </div>
