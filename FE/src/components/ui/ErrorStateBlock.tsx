@@ -16,27 +16,23 @@ export const ErrorStateBlock: React.FC<ErrorStateBlockProps> = ({
 }) => {
   return (
     <div
-      className="flex flex-col items-center justify-center gap-2.5 text-center"
-      style={{ padding: compact ? '24px 16px' : '40px 24px' }}
+      className={`ui-error-state ${compact ? 'ui-error-state--compact' : ''}`}
       role="alert"
     >
-      <div className="flex items-center gap-2 text-sm font-semibold" style={{ color: '#DC2626' }}>
-        <AlertCircle size={18} />
+      <div className="ui-error-state-title">
+        <AlertCircle size={18} aria-hidden="true" />
         <span>{title}</span>
       </div>
       {message && message !== title && (
-        <p className="text-xs text-slate-600" style={{ maxWidth: '520px', margin: 0 }}>
-          {message}
-        </p>
+        <p className="ui-error-state-message">{message}</p>
       )}
       {onRetry && (
         <button
           type="button"
           onClick={onRetry}
-          className="btn btn-secondary btn-sm"
-          style={{ marginTop: '4px' }}
+          className="btn btn-secondary btn-sm ui-error-state-retry"
         >
-          <RefreshCw size={14} />
+          <RefreshCw size={14} aria-hidden="true" />
           <span>Thử lại</span>
         </button>
       )}
