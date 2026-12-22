@@ -14,7 +14,10 @@ import {
 } from '../api/aiApi'
 import { useToast } from '../components/ui/ToastProvider'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
+import { FieldError } from '../components/ui/FieldError'
+import { EmptyContentCard } from '../components/EmptyContentCard'
 import { getApiErrorMessage } from '../types/apiResponse'
+import { BE_LIMITS, validateFile } from '../utils/validation'
 
 interface UploadedItem extends StoredDocument {
   job?: AIProcessingJob
@@ -25,16 +28,27 @@ export const DocumentsPage: React.FC = () => {
   const toast = useToast()
 
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
+  const [fileError, setFileError] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
   const [items, setItems] = useState<UploadedItem[]>([])
   const [analyzingId, setAnalyzingId] = useState<string | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<UploadedItem | null>(null)
   const [deleting, setDeleting] = useState(false)
 
+  const validateSelectedPdf = (file: File | null, required: boolean) =>
+    validateFile(file, {
+      required,
+      label: 'Tài liệu PDF',
+      allowedExtensions: ['.pdf'],
+      allowedMimeTypes: ['application/pdf'],
+      maxBytes: BE_LIMITS.MAX_PDF_BYTES,
+    })
+
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!selectedFile) {
-      toast.warning('Vui lòng chọn một tệp PDF trước khi tải lên.')
+    const errMsg = validateSelectedPdf(selectedFile, true)
+    setFileError(errMsg)
+    if (errMsg || !selectedFile) {
       return
     }
     setUploading(true)
@@ -42,6 +56,7 @@ export const DocumentsPage: React.FC = () => {
       const stored = await documentsApi.uploadPdf(selectedFile)
       setItems((prev) => [stored, ...prev])
       setSelectedFile(null)
+      setFileError(null)
       toast.success(`Đã tải lên ${stored.originalFileName} thành công.`)
     } catch (err) {
       toast.error(getApiErrorMessage(err))
@@ -113,45 +128,55 @@ export const DocumentsPage: React.FC = () => {
         </div>
       </div>
 
-      <form onSubmit={handleUpload} className="card space-y-4">
+      <form onSubmit={handleUpload} noValidate className="card space-y-4">
         <div className="card-header">
           <h2 className="card-title">
-            <UploadCloud size={18} color="#2563EB" />
+            <UploadCloud size={18} className="icon-primary" aria-hidden="true" />
             <span>Tải lên tài liệu PDF</span>
           </h2>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <label className="btn btn-secondary" style={{ cursor: 'pointer' }}>
-            <FileText size={15} />
+          <label
+            className={`btn btn-secondary ${fileError ? 'input-invalid' : ''}`.trim()}
+            style={{ cursor: 'pointer' }}
+          >
+            <FileText size={15} aria-hidden="true" />
             <span>{selectedFile ? selectedFile.name : 'Chọn tệp PDF (.pdf)'}</span>
             <input
+              id="doc-pdf-input"
               type="file"
               accept="application/pdf,.pdf"
               hidden
-              onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
+              onChange={(e) => {
+                const file = e.target.files?.[0] ?? null
+                setSelectedFile(file)
+                setFileError(file ? validateSelectedPdf(file, false) : null)
+              }}
             />
           </label>
 
-          <button type="submit" disabled={uploading || !selectedFile} className="btn btn-primary">
-            <UploadCloud size={15} />
+          <button type="submit" disabled={uploading} className="btn btn-primary">
+            <UploadCloud size={15} aria-hidden="true" />
             <span>{uploading ? 'Đang tải lên...' : 'Tải lên máy chủ'}</span>
           </button>
         </div>
+        <FieldError id="doc-pdf-error" error={fileError} />
       </form>
 
       {items.length === 0 ? (
-        <div className="card" style={{ textAlign: 'center', padding: '48px', color: '#64748b' }}>
-          Chưa có tài liệu PDF nào được tải lên trong phiên làm việc này.
-        </div>
+        <EmptyContentCard
+          title="Chưa có tài liệu PDF nào trong phiên làm việc"
+          subtitle="Chọn một tệp PDF (.pdf tối đa 25MB) ở khung trên để tải lên và chạy phân tích AI cục bộ."
+        />
       ) : (
         <div className="space-y-4">
           {items.map((item) => (
             <div key={item.id} className="card space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <div className="font-semibold text-slate-900">{item.originalFileName}</div>
-                  <div className="text-xs text-slate-500 font-mono-code">
+                <div style={{ minWidth: 0 }}>
+                  <div className="activity-row-title">{item.originalFileName}</div>
+                  <div className="activity-row-meta font-mono-code tabular-nums">
                     ID: {item.id} · {(item.length / 1024).toFixed(1)} KB
                   </div>
                 </div>
@@ -162,7 +187,7 @@ export const DocumentsPage: React.FC = () => {
                     className="btn btn-secondary btn-sm"
                     onClick={() => handleDownload(item)}
                   >
-                    <Download size={14} />
+                    <Download size={14} aria-hidden="true" />
                     <span>Tải PDF</span>
                   </button>
                   <button
@@ -171,7 +196,7 @@ export const DocumentsPage: React.FC = () => {
                     disabled={analyzingId === item.id}
                     onClick={() => handleAnalyze(item)}
                   >
-                    <Sparkles size={14} />
+                    <Sparkles size={14} aria-hidden="true" />
                     <span>
                       {analyzingId === item.id
                         ? `Đang phân tích (${item.job?.progress ?? 0}%)...`
@@ -180,11 +205,10 @@ export const DocumentsPage: React.FC = () => {
                   </button>
                   <button
                     type="button"
-                    className="btn btn-secondary btn-sm"
-                    style={{ color: '#DC2626' }}
+                    className="btn btn-secondary btn-sm btn-danger-outline"
                     onClick={() => setDeleteTarget(item)}
                   >
-                    <Trash2 size={14} />
+                    <Trash2 size={14} aria-hidden="true" />
                     <span>Xóa</span>
                   </button>
                 </div>
@@ -200,7 +224,7 @@ export const DocumentsPage: React.FC = () => {
               )}
 
               {item.analysis && (
-                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3 text-sm">
+                <div className="doc-analysis-box space-y-3">
                   <div className="flex flex-wrap gap-2">
                     <span className="badge badge-blue">{item.analysis.documentType}</span>
                     <span className="badge badge-gray">{item.analysis.language}</span>

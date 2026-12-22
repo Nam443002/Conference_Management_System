@@ -9,6 +9,7 @@ import {
   Send,
   Trash2,
   UploadCloud,
+  X,
 } from 'lucide-react'
 import {
   conferencesApi,
@@ -21,8 +22,22 @@ import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../components/ui/ToastProvider'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { ErrorStateBlock } from '../components/ui/ErrorStateBlock'
+import { DetailSkeleton } from '../components/ui/LoadingSkeleton'
+import { FieldError } from '../components/ui/FieldError'
+import { EmptyContentCard } from '../components/EmptyContentCard'
 import { getConferenceStatusMeta } from '../utils/statusMeta'
 import { getApiErrorMessage } from '../types/apiResponse'
+import {
+  BE_LIMITS,
+  focusFirstErrorField,
+  hasAnyError,
+  mapServerValidationErrors,
+  validateCommaSeparatedKeywords,
+  validateDeadlineChronology,
+  validateFile,
+  validateLength,
+  validateRequired,
+} from '../utils/validation'
 
 const DEADLINE_TYPE_LABELS: Record<DeadlineTypeValue, string> = {
   1: 'Nộp tóm tắt (Abstract)',
@@ -68,6 +83,20 @@ export const ConferenceDetailPage: React.FC = () => {
   const [paperFile, setPaperFile] = useState<File | null>(null)
   const [submittingPaper, setSubmittingPaper] = useState(false)
 
+  const [topicErrors, setTopicErrors] = useState<{ name?: string | null; description?: string | null }>({})
+  const [deadlineErrors, setDeadlineErrors] = useState<{
+    name?: string | null
+    dueDate?: string | null
+    description?: string | null
+  }>({})
+  const [criteriaError, setCriteriaError] = useState<string | null>(null)
+  const [paperErrors, setPaperErrors] = useState<{
+    title?: string | null
+    abstract?: string | null
+    keywords?: string | null
+    file?: string | null
+  }>({})
+
   const [confirmState, setConfirmState] = useState<{
     title: string
     message: string
@@ -107,16 +136,21 @@ export const ConferenceDetailPage: React.FC = () => {
     }
   }, [loadConference])
 
-  if (loading || loadError || !conference) {
+  if (loading) {
+    return <DetailSkeleton />
+  }
+
+  if (loadError || !conference) {
     return (
       <div className="page-container">
-        <div className="card" style={{ textAlign: 'center', padding: '48px' }}>
-          {loading ? (
-            <p style={{ color: '#64748b' }}>Đang tải thông tin hội thảo...</p>
-          ) : loadError ? (
+        <div className="card">
+          {loadError ? (
             <ErrorStateBlock message={loadError} onRetry={handleRetry} />
           ) : (
-            <p style={{ color: '#64748b' }}>Không tìm thấy hội thảo.</p>
+            <EmptyContentCard
+              title="Không tìm thấy hội thảo"
+              subtitle="Hội thảo có thể đã bị xóa hoặc bạn không có quyền truy cập."
+            />
           )}
         </div>
       </div>
@@ -148,9 +182,34 @@ export const ConferenceDetailPage: React.FC = () => {
     }
   }
 
+  const validateTopicName = (val: string): string | null => {
+    const basic =
+      validateRequired(val, 'tên chủ đề') ??
+      validateLength(val, 'Tên chủ đề', { max: BE_LIMITS.TOPIC_NAME_MAX })
+    if (basic) return basic
+    const normalized = val.trim().toLowerCase()
+    if (conference.topics.some((t) => t.name.trim().toLowerCase() === normalized)) {
+      return `Chủ đề "${val.trim()}" đã tồn tại trong hội thảo này.`
+    }
+    return null
+  }
+
   const handleAddTopic = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!topicName.trim()) return
+    const nextErrors = {
+      name: validateTopicName(topicName),
+      description: validateLength(topicDesc, 'Mô tả chủ đề', {
+        max: BE_LIMITS.TOPIC_DESCRIPTION_MAX,
+      }),
+    }
+    setTopicErrors(nextErrors)
+    if (hasAnyError(nextErrors)) {
+      focusFirstErrorField(nextErrors, [
+        { field: 'name', id: 'topic-name-input' },
+        { field: 'description', id: 'topic-desc-input' },
+      ])
+      return
+    }
     setSavingTopic(true)
     try {
       await conferencesApi.createTopic(conference.id, {
@@ -160,8 +219,13 @@ export const ConferenceDetailPage: React.FC = () => {
       toast.success('Đã thêm chủ đề mới.')
       setTopicName('')
       setTopicDesc('')
+      setTopicErrors({})
       await loadConference()
     } catch (err) {
+      const serverErrors = mapServerValidationErrors(err)
+      if (Object.keys(serverErrors).length > 0) {
+        setTopicErrors((prev) => ({ ...prev, ...serverErrors }))
+      }
       toast.error(getApiErrorMessage(err))
     } finally {
       setSavingTopic(false)
@@ -170,7 +234,24 @@ export const ConferenceDetailPage: React.FC = () => {
 
   const handleAddDeadline = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!deadlineName.trim() || !deadlineDueDate) return
+    const nextErrors = {
+      name:
+        validateRequired(deadlineName, 'tên mốc thời hạn') ??
+        validateLength(deadlineName, 'Tên mốc thời hạn', { max: BE_LIMITS.DEADLINE_NAME_MAX }),
+      dueDate: validateDeadlineChronology(deadlineType, deadlineDueDate, conference.deadlines),
+      description: validateLength(deadlineDesc, 'Ghi chú mốc thời hạn', {
+        max: BE_LIMITS.DEADLINE_DESCRIPTION_MAX,
+      }),
+    }
+    setDeadlineErrors(nextErrors)
+    if (hasAnyError(nextErrors)) {
+      focusFirstErrorField(nextErrors, [
+        { field: 'name', id: 'dl-name-input' },
+        { field: 'dueDate', id: 'dl-due-input' },
+        { field: 'description', id: 'dl-desc-input' },
+      ])
+      return
+    }
     setSavingDeadline(true)
     try {
       await conferencesApi.createDeadline(conference.id, {
@@ -183,20 +264,36 @@ export const ConferenceDetailPage: React.FC = () => {
       setDeadlineName('')
       setDeadlineDueDate('')
       setDeadlineDesc('')
+      setDeadlineErrors({})
       await loadConference()
     } catch (err) {
+      const serverErrors = mapServerValidationErrors(err)
+      if (Object.keys(serverErrors).length > 0) {
+        setDeadlineErrors((prev) => ({ ...prev, ...serverErrors }))
+      }
       toast.error(getApiErrorMessage(err))
     } finally {
       setSavingDeadline(false)
     }
   }
 
+  const validateCriteriaText = (val: string): string | null =>
+    validateRequired(val, 'tiêu chí phản biện') ??
+    validateLength(val, 'Tiêu chí phản biện', { max: BE_LIMITS.CONFERENCE_CRITERIA_MAX })
+
   const handleSaveCriteria = async (e: React.FormEvent) => {
     e.preventDefault()
+    const errMsg = validateCriteriaText(criteriaText)
+    setCriteriaError(errMsg)
+    if (errMsg) {
+      focusFirstErrorField({ criteria: errMsg }, [{ field: 'criteria', id: 'conf-criteria-textarea' }])
+      return
+    }
     setSavingCriteria(true)
     try {
-      const updated = await conferencesApi.updateReviewCriteria(conference.id, criteriaText)
+      const updated = await conferencesApi.updateReviewCriteria(conference.id, criteriaText.trim())
       setConference(updated)
+      setCriteriaError(null)
       toast.success('Đã lưu tiêu chí phản biện.')
     } catch (err) {
       toast.error(getApiErrorMessage(err))
@@ -205,8 +302,61 @@ export const ConferenceDetailPage: React.FC = () => {
     }
   }
 
+  const validatePaperField = (
+    field: 'title' | 'abstract' | 'keywords' | 'file',
+    overrideVal?: string | File | null,
+  ): string | null => {
+    switch (field) {
+      case 'title': {
+        const val = typeof overrideVal === 'string' ? overrideVal : paperTitle
+        return (
+          validateRequired(val, 'tiêu đề bài báo') ??
+          validateLength(val, 'Tiêu đề bài báo', { max: BE_LIMITS.PAPER_TITLE_MAX })
+        )
+      }
+      case 'abstract': {
+        const val = typeof overrideVal === 'string' ? overrideVal : paperAbstract
+        return (
+          validateRequired(val, 'tóm tắt (Abstract)') ??
+          validateLength(val, 'Tóm tắt (Abstract)', { max: BE_LIMITS.PAPER_ABSTRACT_MAX })
+        )
+      }
+      case 'keywords':
+        return validateCommaSeparatedKeywords(
+          typeof overrideVal === 'string' ? overrideVal : paperKeywords,
+          BE_LIMITS.PAPER_KEYWORDS_MAX,
+        )
+      case 'file': {
+        const f = overrideVal instanceof File || overrideVal === null ? overrideVal : paperFile
+        return validateFile(f, {
+          required: false,
+          label: 'Tệp bản thảo PDF',
+          allowedExtensions: ['.pdf'],
+          allowedMimeTypes: ['application/pdf'],
+          maxBytes: BE_LIMITS.MAX_PDF_BYTES,
+        })
+      }
+    }
+  }
+
   const handleSubmitPaper = async (e: React.FormEvent) => {
     e.preventDefault()
+    const nextErrors = {
+      title: validatePaperField('title'),
+      abstract: validatePaperField('abstract'),
+      keywords: validatePaperField('keywords'),
+      file: validatePaperField('file'),
+    }
+    setPaperErrors(nextErrors)
+    if (hasAnyError(nextErrors)) {
+      focusFirstErrorField(nextErrors, [
+        { field: 'title', id: 'cd-paper-title' },
+        { field: 'abstract', id: 'cd-paper-abstract' },
+        { field: 'keywords', id: 'cd-paper-keywords' },
+        { field: 'file', id: 'cd-paper-file' },
+      ])
+      return
+    }
     setSubmittingPaper(true)
     try {
       let documentId: string | null = null
@@ -262,7 +412,7 @@ export const ConferenceDetailPage: React.FC = () => {
               className="btn btn-primary"
               onClick={() => setShowSubmitModal(true)}
             >
-              <Send size={15} />
+              <Send size={15} aria-hidden="true" />
               <span>Nộp bài báo</span>
             </button>
           )}
@@ -272,7 +422,7 @@ export const ConferenceDetailPage: React.FC = () => {
               className="btn btn-primary"
               onClick={() => handleTransition('publish')}
             >
-              <CheckCircle2 size={15} />
+              <CheckCircle2 size={15} aria-hidden="true" />
               <span>Xuất bản nhận bài</span>
             </button>
           )}
@@ -325,7 +475,7 @@ export const ConferenceDetailPage: React.FC = () => {
       </div>
 
       {/* Tabs */}
-      <div className="flex items-center gap-2 flex-wrap">
+      <div className="flex items-center gap-2 flex-wrap" role="tablist" aria-label="Thông tin chi tiết hội thảo">
         {(
           [
             ['overview', 'Thông tin chung'],
@@ -337,6 +487,8 @@ export const ConferenceDetailPage: React.FC = () => {
           <button
             key={key}
             type="button"
+            role="tab"
+            aria-selected={activeTab === key}
             className={`btn btn-sm ${activeTab === key ? 'btn-primary' : 'btn-secondary'}`}
             onClick={() => setActiveTab(key)}
           >
@@ -349,9 +501,9 @@ export const ConferenceDetailPage: React.FC = () => {
         <div className="card space-y-4">
           <div className="settings-form-grid">
             <div>
-              <span className="text-xs text-slate-500">Thời gian diễn ra</span>
-              <div className="font-semibold text-sm text-slate-900 mt-1 flex items-center gap-1.5">
-                <Calendar size={14} color="#2563EB" />
+              <span className="activity-row-meta">Thời gian diễn ra</span>
+              <div className="activity-row-title text-sm mt-1 flex items-center gap-1.5 tabular-nums">
+                <Calendar size={14} className="icon-primary" aria-hidden="true" />
                 <span>
                   {new Date(conference.startDate).toLocaleString('vi-VN')} –{' '}
                   {new Date(conference.endDate).toLocaleString('vi-VN')}
@@ -359,20 +511,20 @@ export const ConferenceDetailPage: React.FC = () => {
               </div>
             </div>
             <div>
-              <span className="text-xs text-slate-500">Địa điểm</span>
-              <div className="font-semibold text-sm text-slate-900 mt-1 flex items-center gap-1.5">
-                <MapPin size={14} color="#2563EB" />
+              <span className="activity-row-meta">Địa điểm</span>
+              <div className="activity-row-title text-sm mt-1 flex items-center gap-1.5">
+                <MapPin size={14} className="icon-primary" aria-hidden="true" />
                 <span>{conference.location || 'Chưa cập nhật'}</span>
               </div>
             </div>
             <div>
-              <span className="text-xs text-slate-500">Chủ đề (Theme)</span>
+              <span className="activity-row-meta">Chủ đề (Theme)</span>
               <div className="text-sm text-slate-800 mt-1">
                 {conference.theme || 'Chưa cập nhật'}
               </div>
             </div>
             <div>
-              <span className="text-xs text-slate-500">Ngày khởi tạo</span>
+              <span className="activity-row-meta">Ngày khởi tạo</span>
               <div className="text-sm text-slate-800 mt-1 tabular-nums">
                 {new Date(conference.createdAt).toLocaleString('vi-VN')}
               </div>
@@ -388,55 +540,97 @@ export const ConferenceDetailPage: React.FC = () => {
           </div>
 
           {canManage && (
-            <form onSubmit={handleAddTopic} className="flex flex-wrap gap-3 items-end">
+            <form onSubmit={handleAddTopic} noValidate className="flex flex-wrap gap-3 items-start">
               <div style={{ flex: '1 1 220px' }}>
-                <label className="auth-form-label">Tên chủ đề *</label>
+                <label className="auth-form-label" htmlFor="topic-name-input">Tên chủ đề *</label>
                 <input
+                  id="topic-name-input"
                   type="text"
                   required
-                  className="enterprise-input w-full p-2.5 mt-1"
+                  maxLength={BE_LIMITS.TOPIC_NAME_MAX}
+                  aria-invalid={Boolean(topicErrors.name)}
+                  aria-describedby={topicErrors.name ? 'topic-name-error' : undefined}
+                  className={`enterprise-input w-full p-2.5 mt-1 ${topicErrors.name ? 'input-invalid' : ''}`.trim()}
                   value={topicName}
-                  onChange={(e) => setTopicName(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value
+                    setTopicName(val)
+                    if (topicErrors.name) {
+                      setTopicErrors((prev) => ({ ...prev, name: validateTopicName(val) }))
+                    }
+                  }}
+                  onBlur={() =>
+                    setTopicErrors((prev) => ({ ...prev, name: validateTopicName(topicName) }))
+                  }
                   placeholder="VD: Machine Learning & LLMs"
                 />
+                <FieldError id="topic-name-error" error={topicErrors.name} />
               </div>
               <div style={{ flex: '1 1 260px' }}>
-                <label className="auth-form-label">Mô tả</label>
+                <label className="auth-form-label" htmlFor="topic-desc-input">Mô tả</label>
                 <input
+                  id="topic-desc-input"
                   type="text"
-                  className="enterprise-input w-full p-2.5 mt-1"
+                  maxLength={BE_LIMITS.TOPIC_DESCRIPTION_MAX}
+                  aria-invalid={Boolean(topicErrors.description)}
+                  aria-describedby={topicErrors.description ? 'topic-desc-error' : undefined}
+                  className={`enterprise-input w-full p-2.5 mt-1 ${topicErrors.description ? 'input-invalid' : ''}`.trim()}
                   value={topicDesc}
-                  onChange={(e) => setTopicDesc(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value
+                    setTopicDesc(val)
+                    if (topicErrors.description) {
+                      setTopicErrors((prev) => ({
+                        ...prev,
+                        description: validateLength(val, 'Mô tả chủ đề', {
+                          max: BE_LIMITS.TOPIC_DESCRIPTION_MAX,
+                        }),
+                      }))
+                    }
+                  }}
+                  onBlur={() =>
+                    setTopicErrors((prev) => ({
+                      ...prev,
+                      description: validateLength(topicDesc, 'Mô tả chủ đề', {
+                        max: BE_LIMITS.TOPIC_DESCRIPTION_MAX,
+                      }),
+                    }))
+                  }
                 />
+                <FieldError id="topic-desc-error" error={topicErrors.description} />
               </div>
-              <button type="submit" disabled={savingTopic} className="btn btn-primary">
-                <Plus size={15} />
+              <button
+                type="submit"
+                disabled={savingTopic}
+                className="btn btn-primary"
+                style={{ marginTop: '24px' }}
+              >
+                <Plus size={15} aria-hidden="true" />
                 <span>{savingTopic ? 'Đang thêm...' : 'Thêm chủ đề'}</span>
               </button>
             </form>
           )}
 
-          <div className="table-container">
-            <table className="custom-table">
-              <thead>
-                <tr>
-                  <th>TÊN CHỦ ĐỀ</th>
-                  <th>MÔ TẢ</th>
-                  <th>TRẠNG THÁI</th>
-                  {canManage && <th>HÀNH ĐỘNG</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {conference.topics.length === 0 ? (
+          {conference.topics.length === 0 ? (
+            <EmptyContentCard
+              title="Chưa có chủ đề chuyên môn"
+              subtitle="Các chủ đề của hội thảo sẽ được hiển thị tại đây để tác giả phân loại bài nộp."
+            />
+          ) : (
+            <div className="table-container">
+              <table className="custom-table">
+                <thead>
                   <tr>
-                    <td colSpan={canManage ? 4 : 3} style={{ textAlign: 'center', color: '#64748b' }}>
-                      Chưa có chủ đề nào.
-                    </td>
+                    <th>TÊN CHỦ ĐỀ</th>
+                    <th>MÔ TẢ</th>
+                    <th>TRẠNG THÁI</th>
+                    {canManage && <th className="table-col-actions">HÀNH ĐỘNG</th>}
                   </tr>
-                ) : (
-                  conference.topics.map((topic) => (
+                </thead>
+                <tbody>
+                  {conference.topics.map((topic) => (
                     <tr key={topic.id}>
-                      <td style={{ fontWeight: 600 }}>{topic.name}</td>
+                      <td className="activity-row-title">{topic.name}</td>
                       <td className="text-slate-600">{topic.description || '—'}</td>
                       <td>
                         <span className={`badge ${topic.status === 1 ? 'badge-green' : 'badge-gray'}`}>
@@ -444,7 +638,7 @@ export const ConferenceDetailPage: React.FC = () => {
                         </span>
                       </td>
                       {canManage && (
-                        <td>
+                        <td className="table-col-actions">
                           <div className="flex items-center gap-2">
                             <button
                               type="button"
@@ -467,8 +661,8 @@ export const ConferenceDetailPage: React.FC = () => {
                             </button>
                             <button
                               type="button"
-                              className="btn btn-secondary btn-sm"
-                              style={{ color: '#DC2626' }}
+                              className="btn btn-secondary btn-sm btn-danger-outline"
+                              aria-label={`Xóa chủ đề ${topic.name}`}
                               onClick={() =>
                                 setConfirmState({
                                   title: 'Xóa chủ đề',
@@ -481,17 +675,17 @@ export const ConferenceDetailPage: React.FC = () => {
                                 })
                               }
                             >
-                              <Trash2 size={13} />
+                              <Trash2 size={13} aria-hidden="true" />
                             </button>
                           </div>
                         </td>
                       )}
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
 
@@ -502,13 +696,27 @@ export const ConferenceDetailPage: React.FC = () => {
           </div>
 
           {canManage && (
-            <form onSubmit={handleAddDeadline} className="settings-form-grid">
+            <form onSubmit={handleAddDeadline} noValidate className="settings-form-grid">
               <div>
-                <label className="auth-form-label">Loại mốc hạn *</label>
+                <label className="auth-form-label" htmlFor="dl-type-select">Loại mốc hạn *</label>
                 <select
+                  id="dl-type-select"
                   className="enterprise-select w-full p-2.5 mt-1"
                   value={deadlineType}
-                  onChange={(e) => setDeadlineType(Number(e.target.value) as DeadlineTypeValue)}
+                  onChange={(e) => {
+                    const nextType = Number(e.target.value) as DeadlineTypeValue
+                    setDeadlineType(nextType)
+                    if (deadlineDueDate) {
+                      setDeadlineErrors((prev) => ({
+                        ...prev,
+                        dueDate: validateDeadlineChronology(
+                          nextType,
+                          deadlineDueDate,
+                          conference.deadlines,
+                        ),
+                      }))
+                    }
+                  }}
                 >
                   {Object.entries(DEADLINE_TYPE_LABELS).map(([val, label]) => (
                     <option key={val} value={val}>
@@ -518,80 +726,150 @@ export const ConferenceDetailPage: React.FC = () => {
                 </select>
               </div>
               <div>
-                <label className="auth-form-label">Tên mốc thời hạn *</label>
+                <label className="auth-form-label" htmlFor="dl-name-input">Tên mốc thời hạn *</label>
                 <input
+                  id="dl-name-input"
                   type="text"
                   required
-                  className="enterprise-input w-full p-2.5 mt-1"
+                  maxLength={BE_LIMITS.DEADLINE_NAME_MAX}
+                  aria-invalid={Boolean(deadlineErrors.name)}
+                  aria-describedby={deadlineErrors.name ? 'dl-name-error' : undefined}
+                  className={`enterprise-input w-full p-2.5 mt-1 ${deadlineErrors.name ? 'input-invalid' : ''}`.trim()}
                   value={deadlineName}
-                  onChange={(e) => setDeadlineName(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value
+                    setDeadlineName(val)
+                    if (deadlineErrors.name) {
+                      setDeadlineErrors((prev) => ({
+                        ...prev,
+                        name:
+                          validateRequired(val, 'tên mốc thời hạn') ??
+                          validateLength(val, 'Tên mốc thời hạn', {
+                            max: BE_LIMITS.DEADLINE_NAME_MAX,
+                          }),
+                      }))
+                    }
+                  }}
+                  onBlur={() =>
+                    setDeadlineErrors((prev) => ({
+                      ...prev,
+                      name:
+                        validateRequired(deadlineName, 'tên mốc thời hạn') ??
+                        validateLength(deadlineName, 'Tên mốc thời hạn', {
+                          max: BE_LIMITS.DEADLINE_NAME_MAX,
+                        }),
+                    }))
+                  }
                 />
+                <FieldError id="dl-name-error" error={deadlineErrors.name} />
               </div>
               <div>
-                <label className="auth-form-label">Hạn chót *</label>
+                <label className="auth-form-label" htmlFor="dl-due-input">Hạn chót *</label>
                 <input
+                  id="dl-due-input"
                   type="datetime-local"
                   required
-                  className="enterprise-input w-full p-2.5 mt-1"
+                  aria-invalid={Boolean(deadlineErrors.dueDate)}
+                  aria-describedby={deadlineErrors.dueDate ? 'dl-due-error' : undefined}
+                  className={`enterprise-input w-full p-2.5 mt-1 ${deadlineErrors.dueDate ? 'input-invalid' : ''}`.trim()}
                   value={deadlineDueDate}
-                  onChange={(e) => setDeadlineDueDate(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value
+                    setDeadlineDueDate(val)
+                    if (deadlineErrors.dueDate || val) {
+                      setDeadlineErrors((prev) => ({
+                        ...prev,
+                        dueDate: validateDeadlineChronology(
+                          deadlineType,
+                          val,
+                          conference.deadlines,
+                        ),
+                      }))
+                    }
+                  }}
+                  onBlur={() =>
+                    setDeadlineErrors((prev) => ({
+                      ...prev,
+                      dueDate: validateDeadlineChronology(
+                        deadlineType,
+                        deadlineDueDate,
+                        conference.deadlines,
+                      ),
+                    }))
+                  }
                 />
+                <FieldError id="dl-due-error" error={deadlineErrors.dueDate} />
               </div>
               <div>
-                <label className="auth-form-label">Ghi chú</label>
+                <label className="auth-form-label" htmlFor="dl-desc-input">Ghi chú</label>
                 <div className="flex gap-2 mt-1">
                   <input
+                    id="dl-desc-input"
                     type="text"
-                    className="enterprise-input flex-1 p-2.5"
+                    maxLength={BE_LIMITS.DEADLINE_DESCRIPTION_MAX}
+                    aria-invalid={Boolean(deadlineErrors.description)}
+                    aria-describedby={deadlineErrors.description ? 'dl-desc-error' : undefined}
+                    className={`enterprise-input flex-1 p-2.5 ${deadlineErrors.description ? 'input-invalid' : ''}`.trim()}
                     value={deadlineDesc}
-                    onChange={(e) => setDeadlineDesc(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value
+                      setDeadlineDesc(val)
+                      if (deadlineErrors.description) {
+                        setDeadlineErrors((prev) => ({
+                          ...prev,
+                          description: validateLength(val, 'Ghi chú mốc thời hạn', {
+                            max: BE_LIMITS.DEADLINE_DESCRIPTION_MAX,
+                          }),
+                        }))
+                      }
+                    }}
                   />
                   <button type="submit" disabled={savingDeadline} className="btn btn-primary">
-                    <Plus size={15} />
+                    <Plus size={15} aria-hidden="true" />
                     <span>Thêm</span>
                   </button>
                 </div>
+                <FieldError id="dl-desc-error" error={deadlineErrors.description} />
               </div>
             </form>
           )}
 
-          <div className="table-container">
-            <table className="custom-table">
-              <thead>
-                <tr>
-                  <th>LOẠI</th>
-                  <th>TÊN MỐC THỜI HẠN</th>
-                  <th>THỜI HẠN</th>
-                  <th>MÔ TẢ</th>
-                  {canManage && <th>HÀNH ĐỘNG</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {conference.deadlines.length === 0 ? (
+          {conference.deadlines.length === 0 ? (
+            <EmptyContentCard
+              title="Chưa thiết lập mốc thời hạn"
+              subtitle="Thêm mốc thời hạn nộp bài, phản biện và công bố kết quả để điều phối tiến độ hội thảo."
+            />
+          ) : (
+            <div className="table-container">
+              <table className="custom-table">
+                <thead>
                   <tr>
-                    <td colSpan={canManage ? 5 : 4} style={{ textAlign: 'center', color: '#64748b' }}>
-                      Chưa thiết lập mốc thời hạn nào.
-                    </td>
+                    <th>LOẠI</th>
+                    <th>TÊN MỐC THỜI HẠN</th>
+                    <th className="table-col-numeric">THỜI HẠN</th>
+                    <th>MÔ TẢ</th>
+                    {canManage && <th className="table-col-actions">HÀNH ĐỘNG</th>}
                   </tr>
-                ) : (
-                  conference.deadlines.map((dl) => (
+                </thead>
+                <tbody>
+                  {conference.deadlines.map((dl) => (
                     <tr key={dl.id}>
                       <td>
                         <span className="badge badge-blue">
                           {DEADLINE_TYPE_LABELS[dl.type] ?? 'Khác'}
                         </span>
                       </td>
-                      <td style={{ fontWeight: 600 }}>{dl.name}</td>
-                      <td className="tabular-nums text-xs">
+                      <td className="activity-row-title">{dl.name}</td>
+                      <td className="table-col-numeric text-xs">
                         {new Date(dl.dueDate).toLocaleString('vi-VN')}
                       </td>
                       <td className="text-slate-600">{dl.description || '—'}</td>
                       {canManage && (
-                        <td>
+                        <td className="table-col-actions">
                           <button
                             type="button"
-                            className="btn btn-secondary btn-sm"
-                            style={{ color: '#DC2626' }}
+                            className="btn btn-secondary btn-sm btn-danger-outline"
+                            aria-label={`Xóa mốc thời hạn ${dl.name}`}
                             onClick={() =>
                               setConfirmState({
                                 title: 'Xóa mốc thời hạn',
@@ -604,36 +882,52 @@ export const ConferenceDetailPage: React.FC = () => {
                               })
                             }
                           >
-                            <Trash2 size={13} />
+                            <Trash2 size={13} aria-hidden="true" />
                           </button>
                         </td>
                       )}
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
 
       {activeTab === 'criteria' && (
-        <form onSubmit={handleSaveCriteria} className="card space-y-4">
+        <form onSubmit={handleSaveCriteria} noValidate className="card space-y-4">
           <div className="card-header">
             <h2 className="card-title">Tiêu chí phản biện hội thảo</h2>
           </div>
-          <textarea
-            rows={6}
-            readOnly={!canManage}
-            className="enterprise-input w-full p-3"
-            value={criteriaText}
-            onChange={(e) => setCriteriaText(e.target.value)}
-            placeholder="Chưa có tiêu chí phản biện được thiết lập."
-          />
+          <div>
+            <textarea
+              id="conf-criteria-textarea"
+              rows={6}
+              readOnly={!canManage}
+              maxLength={BE_LIMITS.CONFERENCE_CRITERIA_MAX}
+              aria-invalid={Boolean(criteriaError)}
+              aria-describedby={criteriaError ? 'conf-criteria-error' : undefined}
+              className={`enterprise-input w-full p-3 ${criteriaError ? 'input-invalid' : ''}`.trim()}
+              value={criteriaText}
+              onChange={(e) => {
+                const val = e.target.value
+                setCriteriaText(val)
+                if (criteriaError) setCriteriaError(validateCriteriaText(val))
+              }}
+              onBlur={() => {
+                if (canManage && criteriaText.length > 0) {
+                  setCriteriaError(validateCriteriaText(criteriaText))
+                }
+              }}
+              placeholder="Chưa có tiêu chí phản biện được thiết lập."
+            />
+            <FieldError id="conf-criteria-error" error={criteriaError} />
+          </div>
           {canManage && (
             <div className="flex justify-end">
               <button type="submit" disabled={savingCriteria} className="btn btn-primary">
-                <Save size={15} />
+                <Save size={15} aria-hidden="true" />
                 <span>{savingCriteria ? 'Đang lưu...' : 'Lưu tiêu chí phản biện'}</span>
               </button>
             </div>
@@ -647,6 +941,9 @@ export const ConferenceDetailPage: React.FC = () => {
             className="ui-dialog-panel"
             style={{ maxWidth: '580px', maxHeight: '90vh', overflowY: 'auto' }}
             onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Nộp bài báo vào ${conference.acronym}`}
           >
             <div className="ui-dialog-header">
               <h3 className="ui-dialog-title">Nộp bài báo vào {conference.acronym}</h3>
@@ -654,26 +951,45 @@ export const ConferenceDetailPage: React.FC = () => {
                 type="button"
                 className="ui-dialog-close"
                 onClick={() => setShowSubmitModal(false)}
+                aria-label="Đóng hộp thoại"
               >
-                ×
+                <X size={18} aria-hidden="true" />
               </button>
             </div>
 
-            <form onSubmit={handleSubmitPaper} className="space-y-4">
+            <form onSubmit={handleSubmitPaper} noValidate className="space-y-4">
               <div>
-                <label className="auth-form-label">Tiêu đề bài báo *</label>
+                <label className="auth-form-label" htmlFor="cd-paper-title">Tiêu đề bài báo *</label>
                 <input
+                  id="cd-paper-title"
                   type="text"
                   required
-                  className="enterprise-input w-full p-2.5 mt-1"
+                  maxLength={BE_LIMITS.PAPER_TITLE_MAX}
+                  aria-invalid={Boolean(paperErrors.title)}
+                  aria-describedby={paperErrors.title ? 'cd-paper-title-error' : undefined}
+                  className={`enterprise-input w-full p-2.5 mt-1 ${paperErrors.title ? 'input-invalid' : ''}`.trim()}
                   value={paperTitle}
-                  onChange={(e) => setPaperTitle(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value
+                    setPaperTitle(val)
+                    if (paperErrors.title) {
+                      setPaperErrors((prev) => ({
+                        ...prev,
+                        title: validatePaperField('title', val),
+                      }))
+                    }
+                  }}
+                  onBlur={() =>
+                    setPaperErrors((prev) => ({ ...prev, title: validatePaperField('title') }))
+                  }
                 />
+                <FieldError id="cd-paper-title-error" error={paperErrors.title} />
               </div>
 
               <div>
-                <label className="auth-form-label">Chủ đề chính</label>
+                <label className="auth-form-label" htmlFor="cd-paper-topic">Chủ đề chính</label>
                 <select
+                  id="cd-paper-topic"
                   className="enterprise-select w-full p-2.5 mt-1"
                   value={paperTopicId}
                   onChange={(e) => setPaperTopicId(e.target.value)}
@@ -690,39 +1006,91 @@ export const ConferenceDetailPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="auth-form-label">Tóm tắt (Abstract) *</label>
+                <label className="auth-form-label" htmlFor="cd-paper-abstract">Tóm tắt (Abstract) *</label>
                 <textarea
+                  id="cd-paper-abstract"
                   required
                   rows={4}
-                  className="enterprise-input w-full p-2.5 mt-1"
+                  maxLength={BE_LIMITS.PAPER_ABSTRACT_MAX}
+                  aria-invalid={Boolean(paperErrors.abstract)}
+                  aria-describedby={paperErrors.abstract ? 'cd-paper-abstract-error' : undefined}
+                  className={`enterprise-input w-full p-2.5 mt-1 ${paperErrors.abstract ? 'input-invalid' : ''}`.trim()}
                   value={paperAbstract}
-                  onChange={(e) => setPaperAbstract(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value
+                    setPaperAbstract(val)
+                    if (paperErrors.abstract) {
+                      setPaperErrors((prev) => ({
+                        ...prev,
+                        abstract: validatePaperField('abstract', val),
+                      }))
+                    }
+                  }}
+                  onBlur={() =>
+                    setPaperErrors((prev) => ({
+                      ...prev,
+                      abstract: validatePaperField('abstract'),
+                    }))
+                  }
                 />
+                <FieldError id="cd-paper-abstract-error" error={paperErrors.abstract} />
               </div>
 
               <div>
-                <label className="auth-form-label">Từ khóa</label>
+                <label className="auth-form-label" htmlFor="cd-paper-keywords">Từ khóa</label>
                 <input
+                  id="cd-paper-keywords"
                   type="text"
-                  className="enterprise-input w-full p-2.5 mt-1"
+                  maxLength={BE_LIMITS.PAPER_KEYWORDS_MAX}
+                  aria-invalid={Boolean(paperErrors.keywords)}
+                  aria-describedby={paperErrors.keywords ? 'cd-paper-keywords-error' : undefined}
+                  className={`enterprise-input w-full p-2.5 mt-1 ${paperErrors.keywords ? 'input-invalid' : ''}`.trim()}
                   value={paperKeywords}
-                  onChange={(e) => setPaperKeywords(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value
+                    setPaperKeywords(val)
+                    if (paperErrors.keywords) {
+                      setPaperErrors((prev) => ({
+                        ...prev,
+                        keywords: validatePaperField('keywords', val),
+                      }))
+                    }
+                  }}
+                  onBlur={() =>
+                    setPaperErrors((prev) => ({
+                      ...prev,
+                      keywords: validatePaperField('keywords'),
+                    }))
+                  }
                   placeholder="AI, Machine Learning, ..."
                 />
+                <FieldError id="cd-paper-keywords-error" error={paperErrors.keywords} />
               </div>
 
               <div>
-                <label className="auth-form-label">Tệp bản thảo PDF (tùy chọn)</label>
-                <label className="btn btn-secondary w-full mt-1" style={{ cursor: 'pointer' }}>
-                  <UploadCloud size={15} />
+                <label className="auth-form-label" htmlFor="cd-paper-file">Tệp bản thảo PDF (tùy chọn · tối đa 25MB)</label>
+                <label
+                  className={`btn btn-secondary w-full mt-1 ${paperErrors.file ? 'input-invalid' : ''}`.trim()}
+                  style={{ cursor: 'pointer' }}
+                >
+                  <UploadCloud size={15} aria-hidden="true" />
                   <span>{paperFile ? paperFile.name : 'Chọn tệp PDF bản thảo'}</span>
                   <input
+                    id="cd-paper-file"
                     type="file"
                     accept="application/pdf,.pdf"
                     hidden
-                    onChange={(e) => setPaperFile(e.target.files?.[0] ?? null)}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0] ?? null
+                      setPaperFile(file)
+                      setPaperErrors((prev) => ({
+                        ...prev,
+                        file: validatePaperField('file', file),
+                      }))
+                    }}
                   />
                 </label>
+                <FieldError id="cd-paper-file-error" error={paperErrors.file} />
               </div>
 
               <div className="ui-dialog-actions">
