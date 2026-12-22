@@ -18,69 +18,38 @@ interface BarChartProps {
 export const BarChart: React.FC<BarChartProps> = ({
   data,
   height = 200,
-  barColor = '#2563eb',
+  barColor = 'var(--primary)',
   badgeOnTop = true,
   unit = 'bài',
 }) => {
+  if (data.length === 0) {
+    return (
+      <div className="chart-empty-state" style={{ minHeight: `${height}px` }}>
+        Chưa có dữ liệu biểu đồ
+      </div>
+    )
+  }
+
   const maxValue = Math.max(...data.map((d) => d.value), 10)
 
   return (
-    <div style={{ width: '100%', height: `${height + 50}px`, display: 'flex', flexDirection: 'column' }}>
-      <div
-        style={{
-          flex: 1,
-          display: 'flex',
-          alignItems: 'flex-end',
-          justifyContent: 'space-between',
-          gap: '12px',
-          paddingBottom: '8px',
-          borderBottom: '1px solid #f1f5f9',
-        }}
-      >
+    <div className="chart-bar-root" style={{ height: `${height + 50}px` }}>
+      <div className="chart-bar-plot">
         {data.map((item, idx) => {
           const heightPercent = Math.max((item.value / maxValue) * 100, 8)
           return (
-            <div
-              key={idx}
-              style={{
-                flex: 1,
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                height: '100%',
-                justifyContent: 'flex-end',
-              }}
-            >
-              {/* Badge on top */}
+            <div key={idx} className="chart-bar-column">
               {badgeOnTop && (
-                <div
-                  style={{
-                    backgroundColor: '#1e293b',
-                    color: '#ffffff',
-                    fontSize: '11px',
-                    fontWeight: '600',
-                    padding: '2px 6px',
-                    borderRadius: '4px',
-                    marginBottom: '8px',
-                    whiteSpace: 'nowrap',
-                    boxShadow: '0 1px 2px rgba(0,0,0,0.1)',
-                  }}
-                >
-                  {item.displayValue || `${item.value} ${unit}`}
+                <div className="chart-bar-badge tabular-nums">
+                  {item.displayValue || `${item.value} ${unit}`.trim()}
                 </div>
               )}
 
-              {/* Bar */}
               <div
+                className="chart-bar-fill"
                 style={{
-                  width: '65%',
-                  maxWidth: '36px',
-                  minWidth: '20px',
                   height: `${heightPercent}%`,
                   backgroundColor: item.color || barColor,
-                  borderRadius: '4px 4px 2px 2px',
-                  transition: 'height 0.4s ease, background-color 0.2s',
-                  cursor: 'pointer',
                 }}
                 title={`${item.label}: ${item.value}`}
               />
@@ -89,28 +58,9 @@ export const BarChart: React.FC<BarChartProps> = ({
         })}
       </div>
 
-      {/* X Labels */}
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          gap: '12px',
-          paddingTop: '8px',
-        }}
-      >
+      <div className="chart-bar-labels">
         {data.map((item, idx) => (
-          <div
-            key={idx}
-            style={{
-              flex: 1,
-              textAlign: 'center',
-              fontSize: '12px',
-              color: '#64748b',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
-            }}
-          >
+          <div key={idx} className="chart-bar-x-label" title={item.label}>
             {item.label}
           </div>
         ))}
