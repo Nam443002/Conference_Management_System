@@ -185,7 +185,7 @@ export const PhoneInput: React.FC<PhoneInputProps> = ({
   }
 
   const borderColor = hasError
-    ? '#dc2626'
+    ? 'var(--danger)'
     : isFocused || isOpen
       ? 'var(--primary)'
       : 'var(--border-light)'

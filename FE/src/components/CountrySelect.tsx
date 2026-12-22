@@ -14,6 +14,9 @@ interface CountrySelectProps {
   required?: boolean
   placeholder?: string
   variant?: 'default' | 'auth'
+  hasError?: boolean
+  ariaDescribedBy?: string
+  onBlur?: () => void
 }
 
 export const CountryFlag: React.FC<{ country: CountryOption }> = ({ country }) => {
@@ -26,8 +29,8 @@ export const CountryFlag: React.FC<{ country: CountryOption }> = ({ country }) =
           width: '20px',
           height: '15px',
           borderRadius: '2px',
-          backgroundColor: '#e2e8f0',
-          color: '#334155',
+          backgroundColor: 'var(--bg-subtle)',
+          color: 'var(--text-main)',
           fontSize: '9px',
           fontWeight: 700,
           display: 'inline-flex',
@@ -70,6 +73,9 @@ export const CountrySelect: React.FC<CountrySelectProps> = ({
   required = false,
   placeholder = 'Chọn hoặc tìm quốc gia...',
   variant = 'default',
+  hasError = false,
+  ariaDescribedBy,
+  onBlur,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -174,8 +180,12 @@ export const CountrySelect: React.FC<CountrySelectProps> = ({
     }
   }
 
-  const inputClassName =
-    variant === 'auth' ? 'auth-text-input' : 'enterprise-input w-full p-2.5'
+  const inputClassName = [
+    variant === 'auth' ? 'auth-text-input' : 'enterprise-input w-full p-2.5',
+    hasError ? 'input-invalid' : '',
+  ]
+    .filter(Boolean)
+    .join(' ')
 
   return (
     <div
@@ -214,6 +224,8 @@ export const CountrySelect: React.FC<CountrySelectProps> = ({
           role="combobox"
           aria-expanded={isOpen}
           aria-autocomplete="list"
+          aria-invalid={hasError}
+          aria-describedby={ariaDescribedBy}
           required={required}
           value={displayText}
           placeholder={placeholder}
@@ -225,6 +237,11 @@ export const CountrySelect: React.FC<CountrySelectProps> = ({
           onFocus={() => {
             setIsOpen(true)
             setHighlightedIndex(0)
+          }}
+          onBlur={(e) => {
+            if (containerRef.current && !containerRef.current.contains(e.relatedTarget as Node)) {
+              onBlur?.()
+            }
           }}
           onClick={() => {
             setIsOpen(true)
@@ -292,7 +309,7 @@ export const CountrySelect: React.FC<CountrySelectProps> = ({
               border: 'none',
               padding: '4px',
               cursor: 'pointer',
-              color: '#64748b',
+              color: 'var(--text-muted)',
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
