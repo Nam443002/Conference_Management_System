@@ -71,4 +71,42 @@ public class TopicsController : ApiControllerBase
         await _conferenceService.DeleteTopicAsync(conferenceId, id, cancellationToken);
         return Success<object?>(null, "Xóa chủ đề thành công.");
     }
+
+    [Authorize(Roles = $"{RoleNames.Organizer},{RoleNames.Administrator}")]
+    [HttpPatch("{id:guid}/status")]
+    public async Task<IActionResult> ChangeTopicStatus(
+        Guid conferenceId,
+        Guid id,
+        [FromBody] ChangeTopicStatusDto dto,
+        CancellationToken cancellationToken)
+    {
+        var result = await _conferenceService.ChangeTopicStatusAsync(
+            conferenceId,
+            id,
+            dto.Status,
+            cancellationToken);
+        return Success(result, $"Cập nhật trạng thái chủ đề sang {dto.Status} thành công.");
+    }
+
+    [Authorize(Roles = $"{RoleNames.Organizer},{RoleNames.Administrator}")]
+    [HttpPost("{id:guid}/activate")]
+    public async Task<IActionResult> ActivateTopic(
+        Guid conferenceId,
+        Guid id,
+        CancellationToken cancellationToken)
+    {
+        var result = await _conferenceService.ActivateTopicAsync(conferenceId, id, cancellationToken);
+        return Success(result, "Kích hoạt chủ đề thành công.");
+    }
+
+    [Authorize(Roles = $"{RoleNames.Organizer},{RoleNames.Administrator}")]
+    [HttpPost("{id:guid}/deactivate")]
+    public async Task<IActionResult> DeactivateTopic(
+        Guid conferenceId,
+        Guid id,
+        CancellationToken cancellationToken)
+    {
+        var result = await _conferenceService.DeactivateTopicAsync(conferenceId, id, cancellationToken);
+        return Success(result, "Ngừng sử dụng chủ đề thành công.");
+    }
 }

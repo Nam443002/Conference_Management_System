@@ -2,7 +2,7 @@ import axios from 'axios'
 import { axiosClient } from './axiosClient'
 import type { ApiResponse } from '../types/apiResponse'
 
-export type AIProcessingJobStatus = 'Queued' | 'Processing' | 'Completed' | 'Failed'
+export type AIProcessingJobStatus = 0 | 1 | 2 | 3 | 'Queued' | 'Processing' | 'Completed' | 'Failed'
 
 export interface DocumentAnalysisResult {
   documentType: string
@@ -15,61 +15,37 @@ export interface DocumentAnalysisResult {
   risks: string[]
 }
 
-interface RawAIProcessingJobDto {
-  id: string
-  documentId: string
-  ownerId: string
-  status: AIProcessingJobStatus | number
-  progress: number
-  message: string
-  result?: DocumentAnalysisResult | null
-  errorCode?: string | null
-  createdAtUtc: string
-  updatedAtUtc: string
-}
-
-export interface AIProcessingJobDto {
+export interface AIProcessingJob {
   id: string
   documentId: string
   ownerId: string
   status: AIProcessingJobStatus
   progress: number
   message: string
-  result?: DocumentAnalysisResult | null
-  errorCode?: string | null
+  result: DocumentAnalysisResult | null
+  errorCode: string | null
   createdAtUtc: string
   updatedAtUtc: string
 }
-
-export type AIProcessingJob = AIProcessingJobDto
 
 export interface AnalyzeDocumentOptions {
   pollIntervalMs?: number
   timeoutMs?: number
   signal?: AbortSignal
-  onProgress?: (job: AIProcessingJobDto) => void
+  onProgress?: (job: AIProcessingJob) => void
 }
 
 const DOCUMENT_ID_PATTERN = /^[a-f0-9]{32}$/i
 
-const statusFromNumber: AIProcessingJobStatus[] = [
-  'Queued',
-  'Processing',
-  'Completed',
-  'Failed',
-]
-
-function normalizeJob(raw: RawAIProcessingJobDto): AIProcessingJobDto {
-  const status: AIProcessingJobStatus =
-    typeof raw.status === 'number'
-      ? (statusFromNumber[raw.status] ?? 'Failed')
-      : raw.status
-
-  return {
-    ...raw,
-    status,
-  }
+export function normalizeDocumentId(documentId: string): string {
+  return documentId.replace(/-/g, '').trim()
 }
+
+const isCompletedStatus = (status: AIProcessingJobStatus): boolean =>
+  status === 2 || status === 'Completed'
+
+const isFailedStatus = (status: AIProcessingJobStatus): boolean =>
+  status === 3 || status === 'Failed'
 
 const delay = (ms: number, signal?: AbortSignal): Promise<void> =>
   new Promise((resolve, reject) => {
@@ -92,10 +68,11 @@ const delay = (ms: number, signal?: AbortSignal): Promise<void> =>
   })
 
 export const aiApi = {
-  createJob: async (documentId: string, signal?: AbortSignal): Promise<AIProcessingJobDto> => {
-    const response = await axiosClient.post<ApiResponse<RawAIProcessingJobDto>>(
+  createJob: async (documentId: string, signal?: AbortSignal): Promise<AIProcessingJob> => {
+    const cleanId = normalizeDocumentId(documentId)
+    const response = await axiosClient.post<ApiResponse<AIProcessingJob>>(
       '/ai/jobs',
-      { documentId },
+      { documentId: cleanId },
       { signal },
     )
 
@@ -104,11 +81,11 @@ export const aiApi = {
       throw new Error(response.data?.message || 'Không thể khởi tạo hàng đợi phân tích AI.')
     }
 
-    return normalizeJob(job)
+    return job
   },
 
-  getJob: async (jobId: string, signal?: AbortSignal): Promise<AIProcessingJobDto> => {
-    const response = await axiosClient.get<ApiResponse<RawAIProcessingJobDto>>(
+  getJob: async (jobId: string, signal?: AbortSignal): Promise<AIProcessingJob> => {
+    const response = await axiosClient.get<ApiResponse<AIProcessingJob>>(
       `/ai/jobs/${encodeURIComponent(jobId)}`,
       { signal },
     )
@@ -118,19 +95,20 @@ export const aiApi = {
       throw new Error(response.data?.message || 'Không tìm thấy trạng thái tác vụ AI.')
     }
 
-    return normalizeJob(job)
+    return job
   },
 
   getLatestByDocument: async (
     documentId: string,
     signal?: AbortSignal,
-  ): Promise<AIProcessingJobDto | null> => {
+  ): Promise<AIProcessingJob | null> => {
+    const cleanId = normalizeDocumentId(documentId)
     try {
-      const response = await axiosClient.get<ApiResponse<RawAIProcessingJobDto>>(
-        `/ai/jobs/document/${encodeURIComponent(documentId)}`,
+      const response = await axiosClient.get<ApiResponse<AIProcessingJob>>(
+        `/ai/jobs/document/${encodeURIComponent(cleanId)}`,
         { signal },
       )
-      return response.data?.data ? normalizeJob(response.data.data) : null
+      return response.data?.data ?? null
     } catch (error) {
       if (axios.isAxiosError(error) && error.response?.status === 404) {
         return null
@@ -139,7 +117,7 @@ export const aiApi = {
     }
   },
 
-  waitForJob: async (jobId: string, options?: AnalyzeDocumentOptions): Promise<AIProcessingJobDto> => {
+  waitForJob: async (jobId: string, options?: AnalyzeDocumentOptions): Promise<AIProcessingJob> => {
     const pollIntervalMs = options?.pollIntervalMs ?? 1500
     const timeoutMs = options?.timeoutMs ?? 180_000
     const deadline = Date.now() + timeoutMs
@@ -148,11 +126,11 @@ export const aiApi = {
       const job = await aiApi.getJob(jobId, options?.signal)
       options?.onProgress?.(job)
 
-      if (job.status === 'Completed') {
+      if (isCompletedStatus(job.status)) {
         return job
       }
 
-      if (job.status === 'Failed') {
+      if (isFailedStatus(job.status)) {
         throw new Error(job.message || 'Phân tích tài liệu bằng AI thất bại.')
       }
 
@@ -171,7 +149,7 @@ export const aiApi = {
     const queuedJob = await aiApi.createJob(documentId, options?.signal)
     options?.onProgress?.(queuedJob)
 
-    if (queuedJob.status === 'Completed' && queuedJob.result) {
+    if (isCompletedStatus(queuedJob.status) && queuedJob.result) {
       return queuedJob.result
     }
 
@@ -183,50 +161,24 @@ export const aiApi = {
     return completedJob.result
   },
 
-  summarizePaper: async (paperId: string): Promise<{ summary: string }> => {
-    if (DOCUMENT_ID_PATTERN.test(paperId)) {
-      const result = await aiApi.analyzeDocument(paperId)
-      return { summary: result.summary }
+  summarizePaper: async (documentId: string): Promise<{ summary: string }> => {
+    const cleanId = normalizeDocumentId(documentId)
+    if (!DOCUMENT_ID_PATTERN.test(cleanId)) {
+      throw new Error('Bài báo chưa có tệp PDF hợp lệ để phân tích bằng Ollama AI.')
     }
-
-    try {
-      const response = await axiosClient.post<{ summary: string }>('/ai/summarize', { paperId })
-      return response.data
-    } catch {
-      return {
-        summary:
-          'Bài viết trình bày kiến trúc phát hiện mã độc IoT tối ưu bằng cách cải tiến mô hình học sâu Transformer. Đóng góp chính gồm (1) Giảm tải cơ chế Self-Attention để chạy mượt mà trên Edge Computing, và (2) Đạt độ chính xác 98.6% trên tập mẫu độc hại, vượt trội so với các mô hình CNN/RNN truyền thống về mặt thời gian đáp ứng thực tế.',
-      }
-    }
+    const result = await aiApi.analyzeDocument(cleanId)
+    return { summary: result.summary }
   },
 
-  classifyTopics: async (paperId: string): Promise<{ topic: string; confidence: number }[]> => {
-    if (DOCUMENT_ID_PATTERN.test(paperId)) {
-      const result = await aiApi.analyzeDocument(paperId)
-      return result.topics.map((topic, index) => ({
-        topic,
-        confidence: Math.max(20, 90 - index * 15),
-      }))
+  classifyTopics: async (documentId: string): Promise<{ topic: string; confidence: number }[]> => {
+    const cleanId = normalizeDocumentId(documentId)
+    if (!DOCUMENT_ID_PATTERN.test(cleanId)) {
+      throw new Error('Bài báo chưa có tệp PDF hợp lệ để phân loại bằng Ollama AI.')
     }
-
-    try {
-      const response = await axiosClient.post<{ topic: string; confidence: number }[]>('/ai/classify', { paperId })
-      return response.data
-    } catch {
-      return [
-        { topic: 'Học máy', confidence: 85 },
-        { topic: 'Bảo mật', confidence: 10 },
-        { topic: 'Khác', confidence: 5 },
-      ]
-    }
-  },
-
-  batchSummarize: async (paperIds: string[]): Promise<{ processed: number }> => {
-    try {
-      const response = await axiosClient.post<{ processed: number }>('/ai/batch-summarize', { paperIds })
-      return response.data
-    } catch {
-      return { processed: paperIds.length }
-    }
+    const result = await aiApi.analyzeDocument(cleanId)
+    return result.topics.map((topic, index) => ({
+      topic,
+      confidence: Math.max(20, 90 - index * 15),
+    }))
   },
 }

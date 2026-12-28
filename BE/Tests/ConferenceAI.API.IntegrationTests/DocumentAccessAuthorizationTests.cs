@@ -29,7 +29,7 @@ public sealed class DocumentAccessAuthorizationTests : IClassFixture<CustomWebAp
             [RoleNames.Author],
             "Author B",
             "author-b@huce.edu.vn");
-        var reviewerClient = _factory.CreateAuthenticatedClient(
+        var unassignedReviewerClient = _factory.CreateAuthenticatedClient(
             [RoleNames.Reviewer],
             "Reviewer",
             "reviewer@huce.edu.vn");
@@ -53,18 +53,24 @@ public sealed class DocumentAccessAuthorizationTests : IClassFixture<CustomWebAp
         var authorAId = uploadEnvelope.Data.OwnerId;
 
         // 2. Author B cannot read, delete, or queue AI on Author A's document
-        Assert.Equal(HttpStatusCode.NotFound, (await authorBClient.GetAsync($"/api/documents/{documentId}")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await authorBClient.DeleteAsync($"/api/documents/{documentId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await authorBClient.GetAsync($"/api/documents/{documentId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await authorBClient.DeleteAsync($"/api/documents/{documentId}")).StatusCode);
         Assert.Equal(
-            HttpStatusCode.NotFound,
+            HttpStatusCode.Forbidden,
             (await authorBClient.PostAsJsonAsync("/api/ai/jobs", new { documentId })).StatusCode);
 
-        // 3. Reviewer can list, download, enqueue AI job, and read unified job result (stored under Author A's OwnerId)
-        var reviewerList = await reviewerClient.GetFromJsonAsync<ApiResponse<List<StoredFileDto>>>("/api/documents");
-        Assert.Contains(reviewerList!.Data!, d => d.Id == documentId);
-        Assert.Equal(HttpStatusCode.OK, (await reviewerClient.GetAsync($"/api/documents/{documentId}")).StatusCode);
+        // 3. Unassigned Reviewer cannot read or delete Author A's document
+        var reviewerList = await unassignedReviewerClient.GetFromJsonAsync<ApiResponse<List<StoredFileDto>>>("/api/documents");
+        Assert.DoesNotContain(reviewerList!.Data!, d => d.Id == documentId);
+        Assert.Equal(HttpStatusCode.Forbidden, (await unassignedReviewerClient.GetAsync($"/api/documents/{documentId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await unassignedReviewerClient.DeleteAsync($"/api/documents/{documentId}")).StatusCode);
 
-        var aiEnqueueResponse = await reviewerClient.PostAsJsonAsync("/api/ai/jobs", new { documentId });
+        // 4. Administrator can list, download, queue AI job, and share unified job result with Author A
+        var adminList = await adminClient.GetFromJsonAsync<ApiResponse<List<StoredFileDto>>>("/api/documents");
+        Assert.Contains(adminList!.Data!, d => d.Id == documentId);
+        Assert.Equal(HttpStatusCode.OK, (await adminClient.GetAsync($"/api/documents/{documentId}")).StatusCode);
+
+        var aiEnqueueResponse = await adminClient.PostAsJsonAsync("/api/ai/jobs", new { documentId });
         Assert.Equal(HttpStatusCode.Accepted, aiEnqueueResponse.StatusCode);
         var jobEnvelope = await aiEnqueueResponse.Content.ReadFromJsonAsync<ApiResponse<AIProcessingJobDto>>();
         Assert.NotNull(jobEnvelope?.Data);
@@ -73,11 +79,8 @@ public sealed class DocumentAccessAuthorizationTests : IClassFixture<CustomWebAp
         var latestByAuthor = await authorAClient.GetAsync($"/api/ai/jobs/document/{documentId}");
         Assert.Equal(HttpStatusCode.OK, latestByAuthor.StatusCode);
 
-        var latestByReviewer = await reviewerClient.GetAsync($"/api/ai/jobs/document/{documentId}");
-        Assert.Equal(HttpStatusCode.OK, latestByReviewer.StatusCode);
-
-        // 4. Reviewer is forbidden from deleting Author A's document
-        Assert.Equal(HttpStatusCode.Forbidden, (await reviewerClient.DeleteAsync($"/api/documents/{documentId}")).StatusCode);
+        var latestByAdmin = await adminClient.GetAsync($"/api/ai/jobs/document/{documentId}");
+        Assert.Equal(HttpStatusCode.OK, latestByAdmin.StatusCode);
 
         // Chờ job AI kết thúc để không bị chặn 409 khi test admin xóa file.
         for (var attempt = 0; attempt < 50; attempt++)
@@ -92,8 +95,7 @@ public sealed class DocumentAccessAuthorizationTests : IClassFixture<CustomWebAp
             await Task.Delay(20);
         }
 
-        // 5. Administrator can download and delete Author A's document
-        Assert.Equal(HttpStatusCode.OK, (await adminClient.GetAsync($"/api/documents/{documentId}")).StatusCode);
+        // 5. Administrator can delete Author A's document
         Assert.Equal(HttpStatusCode.NoContent, (await adminClient.DeleteAsync($"/api/documents/{documentId}")).StatusCode);
     }
 }

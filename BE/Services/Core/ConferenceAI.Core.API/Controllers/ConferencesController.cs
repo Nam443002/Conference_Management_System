@@ -161,4 +161,43 @@ public class ConferencesController : ApiControllerBase
         var result = await _conferenceService.ChangeStatusAsync(id, ConferenceStatus.Archived, cancellationToken);
         return Success(result, "Hội thảo đã được lưu trữ vào kho tư liệu.");
     }
+
+    /// <summary>
+    /// Thiết lập tiêu chí phản biện cho hội thảo.
+    /// </summary>
+    [Authorize(Roles = $"{RoleNames.Organizer},{RoleNames.Administrator}")]
+    [HttpPut("{id:guid}/review-criteria")]
+    public async Task<IActionResult> UpdateReviewCriteria(
+        Guid id,
+        [FromBody] UpdateReviewCriteriaRequestDto dto,
+        CancellationToken cancellationToken)
+    {
+        var result = await _conferenceService.UpdateReviewCriteriaAsync(id, dto, cancellationToken);
+        return Success(result, "Cập nhật tiêu chí phản biện thành công.");
+    }
+
+    /// <summary>
+    /// Mở lại nhận bài cho hội thảo đang ở trạng thái SubmissionClosed.
+    /// </summary>
+    [Authorize(Roles = $"{RoleNames.Organizer},{RoleNames.Administrator}")]
+    [HttpPost("{id:guid}/reopen-submission")]
+    public async Task<IActionResult> ReopenSubmission(
+        Guid id,
+        CancellationToken cancellationToken)
+    {
+        var result = await _conferenceService.ReopenSubmissionAsync(id, cancellationToken);
+        return Success(result, "Mở lại nhận bài cho hội thảo thành công.");
+    }
+
+    /// <summary>
+    /// Tổng quan số liệu thống kê cho Dashboard.
+    /// </summary>
+    [Authorize(Roles = $"{RoleNames.Organizer},{RoleNames.Administrator}")]
+    [HttpGet("dashboard-summary")]
+    public async Task<IActionResult> GetDashboardSummary(
+        CancellationToken cancellationToken)
+    {
+        var result = await _conferenceService.GetDashboardSummaryAsync(cancellationToken);
+        return Success(result);
+    }
 }

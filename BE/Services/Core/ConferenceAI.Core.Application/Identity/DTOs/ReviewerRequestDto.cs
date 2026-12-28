@@ -16,6 +16,10 @@ public sealed class ReviewerRequestDto
 
     public string Expertise { get; set; } = string.Empty;
 
+    public string? AcademicProofFileName { get; set; }
+
+    public bool HasAcademicProof { get; set; }
+
     public ReviewerRequestStatus Status { get; set; }
 
     public Guid? ReviewedBy { get; set; }

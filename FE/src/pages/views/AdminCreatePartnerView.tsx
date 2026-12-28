@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { ArrowLeft, Shield, Sparkles, CheckCircle2 } from 'lucide-react'
+import { useToast } from '../../components/ui/ToastProvider'
 
 interface AdminCreatePartnerViewProps {
   onBackToAccounts?: () => void
@@ -8,6 +9,7 @@ interface AdminCreatePartnerViewProps {
 export const AdminCreatePartnerView: React.FC<AdminCreatePartnerViewProps> = ({
   onBackToAccounts,
 }) => {
+  const toast = useToast()
   const [formData, setFormData] = useState({
     fullName: 'GS. Lê Hoàng Nam',
     email: 'nam.lh@huce.edu.vn',
@@ -25,7 +27,7 @@ export const AdminCreatePartnerView: React.FC<AdminCreatePartnerViewProps> = ({
     e.preventDefault()
     setSubmitted(true)
     setTimeout(() => {
-      alert(`Đã cấp tài khoản Partner Owner thành công cho: ${formData.fullName} (${formData.email})`)
+      toast.info('Chức năng hiện chưa khả dụng.')
       if (onBackToAccounts) onBackToAccounts()
     }, 800)
   }
@@ -35,11 +37,6 @@ export const AdminCreatePartnerView: React.FC<AdminCreatePartnerViewProps> = ({
       {/* Header Bar */}
       <div className="view-header-bar">
         <div>
-          <div className="text-xs text-slate-500 mb-1 flex items-center gap-1.5">
-            <span>Super Admin</span>
-            <span>/</span>
-            <span>Quản trị Partner</span>
-          </div>
           <h1 className="view-title-main">Cấp Tài khoản Partner Mới</h1>
           <p className="view-sub-text">
             Thiết lập đơn vị đăng cai tổ chức, quyền quản lý hội thảo và định mức tài nguyên AI.

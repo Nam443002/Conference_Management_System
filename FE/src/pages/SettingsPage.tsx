@@ -1,162 +1,141 @@
-import React, { useState } from 'react'
-import { Settings, Sparkles, Shield, Check } from 'lucide-react'
+import React, { useCallback, useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { Activity, Database, RefreshCw, Settings, Shield } from 'lucide-react'
 import { TopHeader } from '../layouts/TopHeader'
+import { getHealth } from '../api/healthApi'
+import { axiosClient } from '../api/axiosClient'
 
 export const SettingsPage: React.FC = () => {
-  const [similarityThreshold, setSimilarityThreshold] = useState(15)
-  const [autoMatchReviewers, setAutoMatchReviewers] = useState(true)
-  const [aiSummaryModel, setAiSummaryModel] = useState('Gemini 1.5 Pro')
-  const [toastMessage, setToastMessage] = useState<string | null>(null)
+  const [apiHealth, setApiHealth] = useState<string>('Đang kiểm tra...')
+  const [dbHealth, setDbHealth] = useState<string>('Đang kiểm tra...')
+  const [checking, setChecking] = useState(false)
 
-  const handleSave = (e: React.FormEvent) => {
-    e.preventDefault()
-    setToastMessage('Đã lưu cấu hình hệ thống và tham số AI thành công!')
-    setTimeout(() => setToastMessage(null), 3000)
-  }
+  const checkConnections = useCallback(async () => {
+    setChecking(true)
+    setApiHealth('Đang kiểm tra...')
+    setDbHealth('Đang kiểm tra...')
+
+    const [apiRes, dbRes] = await Promise.allSettled([
+      getHealth(),
+      axiosClient.get<{ success: boolean; data?: { database: string } }>('/health/database'),
+    ])
+
+    if (apiRes.status === 'fulfilled') {
+      setApiHealth(
+        apiRes.value.success
+          ? `Hoạt động ổn định (${apiRes.value.data?.service ?? 'Core API'})`
+          : 'Dịch vụ không sẵn sàng',
+      )
+    } else {
+      setApiHealth('Không thể kết nối Backend API')
+    }
+
+    if (dbRes.status === 'fulfilled') {
+      setDbHealth(
+        dbRes.value.data?.success
+          ? `Đã kết nối (${dbRes.value.data.data?.database ?? 'PostgreSQL'})`
+          : 'Lỗi kết nối cơ sở dữ liệu',
+      )
+    } else {
+      setDbHealth('Không thể kết nối PostgreSQL')
+    }
+
+    setChecking(false)
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    void Promise.resolve().then(() => {
+      if (active) void checkConnections()
+    })
+    return () => {
+      active = false
+    }
+  }, [checkConnections])
 
   return (
     <>
       <TopHeader
-        title="Cài đặt hệ thống"
-        subtitle="Quản lý cấu hình hội thảo, tham số AI và phân quyền người dùng"
+        title="Cài đặt Hệ thống"
+        subtitle="Giám sát trạng thái vận hành, quản trị cấu hình nghiệp vụ và chính sách bảo mật"
         showSearch={false}
       />
 
       <div className="page-container">
-        {toastMessage && (
-          <div
-            style={{
-              position: 'fixed',
-              top: '20px',
-              right: '24px',
-              backgroundColor: '#1e293b',
-              color: '#ffffff',
-              padding: '12px 20px',
-              borderRadius: '8px',
-              boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
-              zIndex: 1000,
-              fontSize: '14px',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-            }}
-          >
-            <Check size={16} color="#34d399" />
-            <span>{toastMessage}</span>
-          </div>
-        )}
-
-        <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-          {/* General Conference Info */}
-          <div className="card">
-            <div className="card-header">
-              <h2 className="card-title">
-                <Settings size={18} color="#2563eb" />
-                <span>Thông tin hội thảo ICSE 2026</span>
-              </h2>
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
-              <div>
-                <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, color: '#334155', marginBottom: '6px' }}>
-                  Tên hội thảo
-                </label>
-                <input
-                  type="text"
-                  defaultValue="Hội nghị Quốc tế về Công nghệ Phần mềm & Trí tuệ Nhân tạo 2026"
-                  style={{ width: '100%', padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '13px' }}
-                />
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, color: '#334155', marginBottom: '6px' }}>
-                  Mã định danh
-                </label>
-                <input
-                  type="text"
-                  defaultValue="ICSE 2026"
-                  style={{ width: '100%', padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '13px' }}
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* AI Configuration */}
-          <div className="card">
-            <div className="card-header">
-              <h2 className="card-title" style={{ color: '#2563eb' }}>
-                <Sparkles size={18} />
-                <span>Cấu hình tích hợp AI (Gemini & Matching Engine)</span>
-              </h2>
-            </div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
-              <div>
-                <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, color: '#334155', marginBottom: '6px' }}>
-                  Mô hình AI trích xuất và tóm tắt
-                </label>
-                <select
-                  value={aiSummaryModel}
-                  onChange={(e) => setAiSummaryModel(e.target.value)}
-                  style={{ width: '100%', maxWidth: '340px', padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '13px' }}
-                >
-                  <option value="Gemini 1.5 Pro">Google Gemini 1.5 Pro</option>
-                  <option value="Gemini 1.5 Flash">Google Gemini 1.5 Flash (Nhanh)</option>
-                  <option value="BERT Multilingual">BERT Multilingual Local Model</option>
-                </select>
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, color: '#334155', marginBottom: '6px' }}>
-                  Ngưỡng cảnh báo trùng lặp nội dung ({similarityThreshold}%)
-                </label>
-                <input
-                  type="range"
-                  min="5"
-                  max="40"
-                  value={similarityThreshold}
-                  onChange={(e) => setSimilarityThreshold(Number(e.target.value))}
-                  style={{ width: '100%', maxWidth: '340px', accentColor: '#2563eb' }}
-                />
-                <span style={{ fontSize: '12px', color: '#64748b', marginLeft: '12px' }}>
-                  Hệ thống sẽ gắn cờ cảnh báo khi tỷ lệ vượt quá {similarityThreshold}%
-                </span>
-              </div>
-
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <input
-                  type="checkbox"
-                  id="autoMatch"
-                  checked={autoMatchReviewers}
-                  onChange={(e) => setAutoMatchReviewers(e.target.checked)}
-                  style={{ width: '16px', height: '16px', accentColor: '#2563eb' }}
-                />
-                <label htmlFor="autoMatch" style={{ fontSize: '13px', color: '#334155', cursor: 'pointer' }}>
-                  Tự động đề xuất hội đồng phản biện ngay khi tác giả nạp bài hoàn tất
-                </label>
-              </div>
-            </div>
-          </div>
-
-          {/* Security & Access */}
-          <div className="card">
-            <div className="card-header">
-              <h2 className="card-title">
-                <Shield size={18} color="#2563eb" />
-                <span>Bảo mật & Phân quyền</span>
-              </h2>
-            </div>
-            <p style={{ fontSize: '13px', color: '#64748b' }}>
-              Chính sách phản biện giấu tên (Double-blind review) đang được kích hoạt cho toàn bộ các track. Tác giả không thấy thông tin phản biện và ngược lại.
+        <div className="view-header-bar">
+          <div>
+            <h1 className="view-title-main">Giám sát &amp; Cấu hình Hệ thống</h1>
+            <p className="view-sub-text">
+              Theo dõi tình trạng kết nối dịch vụ lõi và truy cập nhanh các phân hệ quản trị
             </p>
           </div>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            disabled={checking}
+            onClick={() => void checkConnections()}
+          >
+            <RefreshCw size={15} className={checking ? 'spin' : undefined} />
+            <span>{checking ? 'Đang kiểm tra...' : 'Kiểm tra lại kết nối'}</span>
+          </button>
+        </div>
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px' }}>
-            <button type="submit" className="btn btn-primary" style={{ padding: '10px 24px' }}>
-              Lưu thay đổi
-            </button>
+        <div className="charts-grid-2">
+          <div className="card space-y-3">
+            <div className="card-header">
+              <h2 className="card-title">
+                <Activity size={18} color="#2563EB" />
+                <span>Trạng thái Backend API</span>
+              </h2>
+            </div>
+            <p className="text-sm text-slate-700">{apiHealth}</p>
           </div>
-        </form>
+
+          <div className="card space-y-3">
+            <div className="card-header">
+              <h2 className="card-title">
+                <Database size={18} color="#2563EB" />
+                <span>Trạng thái Cơ sở dữ liệu</span>
+              </h2>
+            </div>
+            <p className="text-sm text-slate-700">{dbHealth}</p>
+          </div>
+        </div>
+
+        <div className="card space-y-3">
+          <div className="card-header">
+            <h2 className="card-title">
+              <Settings size={18} color="#2563EB" />
+              <span>Quản trị cấu hình nghiệp vụ</span>
+            </h2>
+          </div>
+          <p className="text-sm text-slate-600 leading-relaxed">
+            Các tham số học thuật (tiêu chí phản biện, chủ đề, mốc thời hạn) được quản lý độc lập theo từng hội thảo.
+          </p>
+          <div className="flex flex-wrap gap-3 pt-2">
+            <Link to="/conferences" className="btn btn-primary btn-sm">
+              Quản lý Hội thảo
+            </Link>
+            <Link to="/users" className="btn btn-secondary btn-sm">
+              Quản lý Tài khoản
+            </Link>
+            <Link to="/audit-logs" className="btn btn-secondary btn-sm">
+              Nhật ký hệ thống
+            </Link>
+          </div>
+        </div>
+
+        <div className="card space-y-2">
+          <div className="card-header">
+            <h2 className="card-title">
+              <Shield size={18} color="#2563EB" />
+              <span>Chính sách Bảo mật &amp; Phản biện</span>
+            </h2>
+          </div>
+          <p className="text-sm text-slate-600 leading-relaxed">
+            Hệ thống áp dụng xác thực phiên đăng nhập theo vai trò, bắt buộc chính sách mật khẩu mạnh và quy trình phản biện ẩn danh hai chiều (Double-blind) để bảo vệ tính khách quan và bảo mật dữ liệu nghiên cứu.
+          </p>
+        </div>
       </div>
     </>
   )

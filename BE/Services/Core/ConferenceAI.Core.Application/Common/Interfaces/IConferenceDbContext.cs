@@ -40,6 +40,8 @@ public interface IConferenceDbContext
 
     DbSet<PaperVersion> PaperVersions { get; }
 
+    DbSet<PaperStatusHistory> PaperStatusHistories { get; }
+
     // Documents & AI Processing
     DbSet<StoredDocument> StoredDocuments { get; }
 

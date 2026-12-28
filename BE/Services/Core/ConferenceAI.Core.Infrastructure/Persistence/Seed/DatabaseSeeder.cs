@@ -48,30 +48,51 @@ public static class DatabaseSeeder
         // ── Resolve seed password ───────────────────────────────────
         var defaultPassword =
             configuration["Seed:DefaultPassword"]
-            ?? Environment.GetEnvironmentVariable("Seed__DefaultPassword")
-            ?? "Password@123";
+            ?? Environment.GetEnvironmentVariable("Seed__DefaultPassword");
 
         // ── Seed 4 Tài khoản mẫu (Active) ───────────────────────────
         var seedUsers = new[]
         {
             (Email: "admin@conference.ai",
              FullName: "Administrator",
-             Role: RoleNames.Administrator),
+             Role: RoleNames.Administrator,
+             PhoneNumber: "0901000001"),
 
             (Email: "organizer@conference.ai",
              FullName: "Organizer",
-             Role: RoleNames.Organizer),
+             Role: RoleNames.Organizer,
+             PhoneNumber: "0901000002"),
 
             (Email: "author@conference.ai",
              FullName: "Author",
-             Role: RoleNames.Author),
+             Role: RoleNames.Author,
+             PhoneNumber: "0901000003"),
 
             (Email: "reviewer@conference.ai",
              FullName: "Reviewer",
-             Role: RoleNames.Reviewer)
-        };
+             Role: RoleNames.Reviewer,
+             PhoneNumber: "0901000004"),
 
-        var passwordHash = passwordHasher.Hash(defaultPassword);
+            (Email: "admin@conferenceai.vn",
+             FullName: "Trần Hoàng Nam (Admin)",
+             Role: RoleNames.Administrator,
+             PhoneNumber: "0912000001"),
+
+            (Email: "partner@conferenceai.vn",
+             FullName: "Lê Thu Hà (BTC)",
+             Role: RoleNames.Organizer,
+             PhoneNumber: "0912000002"),
+
+            (Email: "nguyenvanan.dev@gmail.com",
+             FullName: "Nguyễn Minh Anh (Tác giả)",
+             Role: RoleNames.Author,
+             PhoneNumber: "0912000003"),
+
+            (Email: "reviewer@conferenceai.vn",
+             FullName: "Phạm Quốc Dũng (Reviewer)",
+             Role: RoleNames.Reviewer,
+             PhoneNumber: "0912000004")
+        };
 
         var roles = await dbContext.Roles
             .IgnoreQueryFilters()
@@ -79,16 +100,42 @@ public static class DatabaseSeeder
             .ToDictionaryAsync(r => r.Name, cancellationToken);
 
         var pendingUserRoles = new List<(Guid UserId, string RoleName)>();
+        var updatedSeedPhoneCount = 0;
+        var hasDefaultPassword = !string.IsNullOrWhiteSpace(defaultPassword);
+        var passwordHash = hasDefaultPassword
+            ? passwordHasher.Hash(defaultPassword!)
+            : null;
 
-        foreach (var (email, fullName, roleName) in seedUsers)
+        if (!hasDefaultPassword)
         {
-            var userExists = await dbContext.Users
+            logger?.LogWarning("Seed:DefaultPassword chưa được cấu hình; bỏ qua việc tạo mới tài khoản mẫu.");
+        }
+
+        foreach (var (email, fullName, roleName, phoneNumber) in seedUsers)
+        {
+            var existingUser = await dbContext.Users
                 .IgnoreQueryFilters()
-                .AnyAsync(
+                .FirstOrDefaultAsync(
                     u => u.Email == email,
                     cancellationToken);
 
-            if (userExists)
+            if (existingUser != null)
+            {
+                if (string.IsNullOrWhiteSpace(existingUser.PhoneNumber))
+                {
+                    existingUser.SetExtendedProfile(
+                        existingUser.AcademicTitle,
+                        existingUser.Department,
+                        phoneNumber,
+                        existingUser.Orcid,
+                        existingUser.ResearchFields,
+                        existingUser.ProfileUrl);
+                    updatedSeedPhoneCount++;
+                }
+                continue;
+            }
+
+            if (passwordHash is null)
             {
                 continue;
             }
@@ -100,10 +147,16 @@ public static class DatabaseSeeder
                 organization: "ConferenceAI",
                 country: "Vietnam");
 
+            user.SetExtendedProfile(phoneNumber: phoneNumber);
             user.VerifyEmail();
 
             dbContext.Users.Add(user);
             pendingUserRoles.Add((user.Id, roleName));
+        }
+
+        if (updatedSeedPhoneCount > 0)
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
         }
 
         if (pendingUserRoles.Count > 0)
@@ -124,7 +177,10 @@ public static class DatabaseSeeder
         // ── Seed 1 Hội thảo mẫu kèm 4 Topics và 3 Deadlines (OpenForSubmission) ──
         var organizerUser = await dbContext.Users
             .IgnoreQueryFilters()
-            .FirstOrDefaultAsync(u => u.Email == "organizer@conference.ai", cancellationToken);
+            .FirstOrDefaultAsync(
+                u => u.Email == "partner@conferenceai.vn"
+                    || u.Email == "organizer@conference.ai",
+                cancellationToken);
 
         if (organizerUser != null)
         {
@@ -137,6 +193,12 @@ public static class DatabaseSeeder
                 var startDate = DateTime.UtcNow.AddMonths(2);
                 var endDate = startDate.AddDays(3);
 
+                var sampleReviewCriteria =
+                    "1. Tính mới và đóng góp khoa học (30%)\n" +
+                    "2. Cơ sở lý thuyết và phương pháp nghiên cứu (25%)\n" +
+                    "3. Kết quả thực nghiệm và tính khả thi (25%)\n" +
+                    "4. Bố cục, diễn đạt và trích dẫn (20%)";
+
                 var conference = new Conference(
                     title: "International Conference on Artificial Intelligence & Intelligent Systems 2026",
                     acronym: "ICAI2026",
@@ -145,7 +207,8 @@ public static class DatabaseSeeder
                     endDate: endDate,
                     createdByUserId: organizerUser.Id,
                     theme: "Advancing AI for Sustainable and Resilient Development",
-                    location: "Hanoi, Vietnam");
+                    location: "Hanoi, Vietnam",
+                    reviewCriteria: sampleReviewCriteria);
 
                 conference.Publish(organizerUser.Id);
 
@@ -205,6 +268,34 @@ public static class DatabaseSeeder
                 await dbContext.SaveChangesAsync(cancellationToken);
 
                 logger?.LogInformation("Đã khởi tạo hội thảo mẫu ICAI2026 ở trạng thái OpenForSubmission kèm 4 chủ đề và 3 mốc thời hạn.");
+            }
+        }
+
+        var authorUser = await dbContext.Users
+            .IgnoreQueryFilters()
+            .FirstOrDefaultAsync(
+                u => u.Email == "nguyenvanan.dev@gmail.com"
+                    || u.Email == "author@conference.ai",
+                cancellationToken);
+
+        if (authorUser != null)
+        {
+            var hasPendingRequest = await dbContext.ReviewerRequests
+                .IgnoreQueryFilters()
+                .AnyAsync(
+                    r => r.UserId == authorUser.Id
+                        && r.Status == ReviewerRequestStatus.Pending,
+                    cancellationToken);
+
+            if (!hasPendingRequest)
+            {
+                var reviewerRequest = new ReviewerRequest(
+                    authorUser.Id,
+                    "Trường Đại học Bách khoa Hà Nội",
+                    "Trí tuệ nhân tạo, thị giác máy tính và xử lý ngôn ngữ tự nhiên");
+
+                dbContext.ReviewerRequests.Add(reviewerRequest);
+                await dbContext.SaveChangesAsync(cancellationToken);
             }
         }
     }

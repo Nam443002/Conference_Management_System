@@ -117,11 +117,7 @@ public static class DependencyInjection
                 storageRoot,
                 storageOptions.MaxPdfBytes));
 
-        services.AddSingleton<DatabaseFileStorageService>();
-        services.AddSingleton<IFileStorageService>(
-            provider => provider.GetRequiredService<DatabaseFileStorageService>());
-        services.AddSingleton<IDocumentAccessService>(
-            provider => provider.GetRequiredService<DatabaseFileStorageService>());
+        services.AddSingleton<IFileStorageService, DatabaseFileStorageService>();
 
         var ocrSection = configuration.GetSection(PdfOcrOptions.SectionName);
         services
@@ -199,7 +195,13 @@ public static class DependencyInjection
                     UseProxy = ollamaOptions.AllowRemote
                 });
 
-        services.AddSingleton<AIProcessingJobService>();
+        services.AddSingleton(provider =>
+            new AIProcessingJobService(
+                provider.GetRequiredService<IFileStorageService>(),
+                provider.GetRequiredService<IPdfTextExtractor>(),
+                provider.GetRequiredService<IDocumentAIAnalyzer>(),
+                provider.GetRequiredService<ILogger<AIProcessingJobService>>(),
+                provider.GetRequiredService<IServiceScopeFactory>()));
 
         services.AddSingleton<IAIProcessingJobService>(
             provider => provider.GetRequiredService<AIProcessingJobService>());

@@ -1,5 +1,4 @@
 using ConferenceAI.ApplicationBase.Exceptions;
-using ConferenceAI.Core.Application.AIProcessing.Interfaces;
 using ConferenceAI.Core.Domain.Documents;
 using ConferenceAI.Core.Infrastructure.Persistence;
 using ConferenceAI.InfrastructureBase.FileStorage;
@@ -9,9 +8,7 @@ using System.Text.RegularExpressions;
 
 namespace ConferenceAI.Core.Infrastructure.FileStorage;
 
-public sealed partial class DatabaseFileStorageService :
-    IFileStorageService,
-    IDocumentAccessService
+public sealed partial class DatabaseFileStorageService : IFileStorageService
 {
     private readonly LocalFileStorageService _innerStorage;
     private readonly IServiceScopeFactory _scopeFactory;
@@ -74,73 +71,32 @@ public sealed partial class DatabaseFileStorageService :
         Guid ownerId,
         CancellationToken cancellationToken = default)
     {
-        var document = await GetAccessibleAsync(
-            fileId,
-            ownerId,
-            canAccessAll: false,
-            cancellationToken);
+        ValidateFileId(fileId);
 
-        return document is null
-            ? null
-            : new StoredFileDto(
-                document.Id,
-                document.OriginalFileName,
-                document.ContentType,
-                document.Length,
-                document.OwnerId,
-                document.CreatedAtUtc);
-    }
-
-    public Task<Stream> OpenReadAsync(
-        string fileId,
-        Guid ownerId,
-        CancellationToken cancellationToken = default) =>
-        OpenReadAccessibleAsync(
-            fileId,
-            ownerId,
-            canAccessAll: false,
-            cancellationToken);
-
-    public Task DeleteAsync(
-        string fileId,
-        Guid ownerId,
-        CancellationToken cancellationToken = default) =>
-        DeleteAccessibleAsync(
-            fileId,
-            ownerId,
-            canReadAll: false,
-            canDeleteAny: false,
-            cancellationToken);
-
-    public async Task<IReadOnlyList<StoredDocumentDto>> ListAsync(
-        Guid currentUserId,
-        bool canAccessAll,
-        int limit = 100,
-        CancellationToken cancellationToken = default)
-    {
         using var scope = _scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ConferenceDbContext>();
 
-        var query = db.StoredDocuments.AsNoTracking();
-        if (!canAccessAll)
+        var document = await db.StoredDocuments
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                x => x.FileId == fileId && x.OwnerId == ownerId,
+                cancellationToken);
+
+        if (document is null)
         {
-            query = query.Where(x => x.OwnerId == currentUserId);
+            return null;
         }
 
-        var documents = await query
-            .OrderByDescending(x => x.CreatedAtUtc)
-            .Take(Math.Clamp(limit, 1, 200))
-            .ToListAsync(cancellationToken);
+        var diskMeta = await _innerStorage.GetAsync(
+            fileId,
+            document.OwnerId,
+            cancellationToken);
 
-        return documents
-            .Select(ToDto)
-            .ToList();
+        return diskMeta is null ? null : ToDto(document);
     }
 
-    public async Task<StoredDocumentDto?> GetAccessibleAsync(
+    public async Task<StoredFileDto?> GetByIdAsync(
         string fileId,
-        Guid currentUserId,
-        bool canAccessAll,
         CancellationToken cancellationToken = default)
     {
         ValidateFileId(fileId);
@@ -151,7 +107,7 @@ public sealed partial class DatabaseFileStorageService :
         var document = await db.StoredDocuments
             .AsNoTracking()
             .FirstOrDefaultAsync(
-                x => x.FileId == fileId && (canAccessAll || x.OwnerId == currentUserId),
+                x => x.FileId == fileId,
                 cancellationToken);
 
         if (document is null)
@@ -159,25 +115,21 @@ public sealed partial class DatabaseFileStorageService :
             return null;
         }
 
-        // Truyền document.OwnerId thực tế xuống LocalFileStorageService sau khi đã kiểm tra quyền ở DB.
-        var diskMeta = await _innerStorage.GetAsync(
+        var diskMeta = await _innerStorage.GetByIdAsync(
             fileId,
-            document.OwnerId,
             cancellationToken);
 
         return diskMeta is null ? null : ToDto(document);
     }
 
-    public async Task<Stream> OpenReadAccessibleAsync(
+    public async Task<Stream> OpenReadAsync(
         string fileId,
-        Guid currentUserId,
-        bool canAccessAll,
+        Guid ownerId,
         CancellationToken cancellationToken = default)
     {
-        var document = await GetAccessibleAsync(
+        var document = await GetAsync(
             fileId,
-            currentUserId,
-            canAccessAll,
+            ownerId,
             cancellationToken)
             ?? throw new KeyNotFoundException("Không tìm thấy tài liệu PDF.");
 
@@ -187,11 +139,9 @@ public sealed partial class DatabaseFileStorageService :
             cancellationToken);
     }
 
-    public async Task DeleteAccessibleAsync(
+    public async Task DeleteAsync(
         string fileId,
-        Guid currentUserId,
-        bool canReadAll,
-        bool canDeleteAny,
+        Guid ownerId,
         CancellationToken cancellationToken = default)
     {
         ValidateFileId(fileId);
@@ -201,24 +151,11 @@ public sealed partial class DatabaseFileStorageService :
 
         var document = await db.StoredDocuments
             .FirstOrDefaultAsync(
-                x => x.FileId == fileId,
+                x => x.FileId == fileId && x.OwnerId == ownerId,
                 cancellationToken);
 
         if (document is null)
         {
-            throw new KeyNotFoundException("Không tìm thấy tài liệu PDF.");
-        }
-
-        if (document.OwnerId != currentUserId && !canDeleteAny)
-        {
-            if (canReadAll)
-            {
-                throw new UserFriendlyException(
-                    "Bạn không có quyền xóa tài liệu của người khác.",
-                    "DOCUMENT_DELETE_FORBIDDEN",
-                    403);
-            }
-
             throw new KeyNotFoundException("Không tìm thấy tài liệu PDF.");
         }
 
@@ -254,7 +191,7 @@ public sealed partial class DatabaseFileStorageService :
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    private static StoredDocumentDto ToDto(StoredDocument document) =>
+    private static StoredFileDto ToDto(StoredDocument document) =>
         new(
             document.FileId,
             document.OriginalFileName,

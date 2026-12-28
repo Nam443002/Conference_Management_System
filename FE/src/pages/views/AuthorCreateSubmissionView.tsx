@@ -8,11 +8,9 @@ import {
   ArrowLeft,
   FileCheck,
 } from 'lucide-react'
-import {
-  documentsApi,
-  extractApiError,
-  type StoredDocumentDto,
-} from '../../api/documentsApi'
+import { documentsApi, type StoredDocument } from '../../api/documentsApi'
+import { getApiErrorMessage } from '../../types/apiResponse'
+import { useToast } from '../../components/ui/ToastProvider'
 
 interface AuthorCreateSubmissionViewProps {
   onBackToPortal?: () => void
@@ -21,6 +19,7 @@ interface AuthorCreateSubmissionViewProps {
 export const AuthorCreateSubmissionView: React.FC<
   AuthorCreateSubmissionViewProps
 > = ({ onBackToPortal }) => {
+  const toast = useToast()
   const [formData, setFormData] = useState({
     conference: 'VCAI-2026',
     track: 'ai-ml',
@@ -33,9 +32,8 @@ export const AuthorCreateSubmissionView: React.FC<
   })
 
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const [uploadedDoc, setUploadedDoc] = useState<StoredDocumentDto | null>(null)
+  const [uploadedDoc, setUploadedDoc] = useState<StoredDocument | null>(null)
   const [isUploading, setIsUploading] = useState(false)
-  const [uploadError, setUploadError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   const handleFileSelected = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -44,19 +42,19 @@ export const AuthorCreateSubmissionView: React.FC<
     if (!file) return
 
     setIsUploading(true)
-    setUploadError(null)
     try {
       const stored = await documentsApi.uploadPdf(file)
       setUploadedDoc(stored)
+      toast.success(`Đã tải lên ${stored.originalFileName} thành công.`)
     } catch (err) {
-      setUploadError(extractApiError(err, 'Tải tệp PDF lên thất bại.').message)
+      toast.error(getApiErrorMessage(err))
     } finally {
       setIsUploading(false)
     }
   }
 
   const handleSaveDraft = () => {
-    alert('Đã lưu bản nháp thành công! Bạn có thể tiếp tục hoàn thiện bất kỳ lúc nào.')
+    toast.info('Chức năng hiện chưa khả dụng.')
   }
 
   const handleNextStep = (e: React.FormEvent) => {
@@ -64,9 +62,7 @@ export const AuthorCreateSubmissionView: React.FC<
     setIsSubmitting(true)
     setTimeout(() => {
       setIsSubmitting(false)
-      alert(
-        'Đã lưu thông tin Bước 1! Đang chuyển tiếp sang Bước 2: Danh sách Đồng tác giả.'
-      )
+      toast.info('Chức năng hiện chưa khả dụng.')
     }, 600)
   }
 
@@ -75,11 +71,6 @@ export const AuthorCreateSubmissionView: React.FC<
       {/* Header Bar */}
       <div className="view-header-bar">
         <div>
-          <div className="text-xs text-slate-500 mb-1 flex items-center gap-1.5">
-            <span>Tác giả</span>
-            <span>/</span>
-            <span>Hội thảo VCAI 2026</span>
-          </div>
           <h1 className="view-title-main">Quy trình Nộp Bản thảo Mới (Submission Wizard)</h1>
           <p className="view-sub-text">
             Hoàn thiện 4 bước để gửi bài báo tham dự hội thảo khoa học chuẩn quốc tế.
@@ -266,11 +257,6 @@ export const AuthorCreateSubmissionView: React.FC<
                   <div className="mt-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-semibold">
                     <FileCheck size={13} />
                     <span>Đã lưu lên hệ thống • ID: {uploadedDoc.id}</span>
-                  </div>
-                )}
-                {uploadError && (
-                  <div className="mt-2.5 text-[11px] font-semibold text-red-700">
-                    {uploadError}
                   </div>
                 )}
               </div>

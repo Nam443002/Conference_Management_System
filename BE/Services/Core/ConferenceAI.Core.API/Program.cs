@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using ConferenceAI.Core.API.Middlewares;
 using ConferenceAI.Core.Application;
 using ConferenceAI.Core.Infrastructure;
@@ -7,7 +9,13 @@ using ConferenceAI.Utilities.Security;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddControllers();
+builder.Services
+    .AddControllers()
+    .AddJsonOptions(options =>
+    {
+        options.JsonSerializerOptions.Converters.Add(new FlexibleGuidJsonConverter());
+        options.JsonSerializerOptions.Converters.Add(new FlexibleNullableGuidJsonConverter());
+    });
 builder.Services.AddOpenApi();
 
 builder.Services.AddCoreApplication();
@@ -86,3 +94,76 @@ app.Run();
 
 // Cho phép WebApplicationFactory<Program> truy cập entry point.
 public partial class Program;
+
+internal sealed class FlexibleGuidJsonConverter : JsonConverter<Guid>
+{
+    public override Guid Read(
+        ref Utf8JsonReader reader,
+        Type typeToConvert,
+        JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.String)
+        {
+            var value = reader.GetString();
+            if (Guid.TryParse(value, out var parsed))
+            {
+                return parsed;
+            }
+        }
+
+        throw new JsonException("Giá trị Guid không hợp lệ.");
+    }
+
+    public override void Write(
+        Utf8JsonWriter writer,
+        Guid value,
+        JsonSerializerOptions options)
+    {
+        writer.WriteStringValue(value.ToString("D"));
+    }
+}
+
+internal sealed class FlexibleNullableGuidJsonConverter : JsonConverter<Guid?>
+{
+    public override Guid? Read(
+        ref Utf8JsonReader reader,
+        Type typeToConvert,
+        JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.Null)
+        {
+            return null;
+        }
+
+        if (reader.TokenType == JsonTokenType.String)
+        {
+            var value = reader.GetString();
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                return null;
+            }
+
+            if (Guid.TryParse(value, out var parsed))
+            {
+                return parsed;
+            }
+        }
+
+        throw new JsonException("Giá trị Guid không hợp lệ.");
+    }
+
+    public override void Write(
+        Utf8JsonWriter writer,
+        Guid? value,
+        JsonSerializerOptions options)
+    {
+        if (value.HasValue)
+        {
+            writer.WriteStringValue(value.Value.ToString("D"));
+        }
+        else
+        {
+            writer.WriteNullValue();
+        }
+    }
+}

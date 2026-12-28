@@ -1,570 +1,717 @@
-import React, { useEffect, useState } from 'react'
-import { useParams, Link } from 'react-router-dom'
+import React, { useCallback, useEffect, useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
 import {
-  Download,
-  Edit,
-  FileText,
-  Maximize2,
-  Sparkles,
-  RotateCw,
+  CheckCircle2,
   Copy,
-  AlertTriangle,
-  Check,
+  Download,
+  FileText,
+  Gavel,
+  Menu,
+  Sparkles,
+  UploadCloud,
+  UserPlus,
+  X,
 } from 'lucide-react'
-import { papersApi } from '../api/papersApi'
+import { useAuth } from '../contexts/AuthContext'
+import { useToast } from '../components/ui/ToastProvider'
+import { ConfirmDialog } from '../components/ui/ConfirmDialog'
+import { ErrorStateBlock } from '../components/ui/ErrorStateBlock'
 import { aiApi } from '../api/aiApi'
-import { reviewsApi } from '../api/reviewsApi'
-import type { PaperItem } from '../types/paper'
+import { documentsApi } from '../api/documentsApi'
+import {
+  papersApi,
+  type BackendPaperDto,
+  type DecisionTypeCode,
+} from '../api/papersApi'
+import { reviewsApi, type ReviewerCandidateDto } from '../api/reviewsApi'
+import { PaperStatusBadge } from '../components/ui/PaperStatusBadge'
+import { getApiErrorMessage } from '../types/apiResponse'
+
+const DECISION_LABELS: Record<DecisionTypeCode, string> = {
+  1: 'Chấp nhận (Accept)',
+  2: 'Chỉnh sửa nhỏ (Minor Revision)',
+  3: 'Chỉnh sửa lớn (Major Revision)',
+  4: 'Từ chối (Reject)',
+}
 
 export const PaperDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>()
-  const [paper, setPaper] = useState<PaperItem | null>(null)
-  const [activeTab, setActiveTab] = useState<'abstract' | 'history' | 'comments'>('abstract')
-  const [isSummarizing, setIsSummarizing] = useState(false)
-  const [copied, setCopied] = useState(false)
-  const [invitedIds, setInvitedIds] = useState<string[]>([])
-  const [toastMessage, setToastMessage] = useState<string | null>(null)
+  const { user } = useAuth()
+  const toast = useToast()
+
+  const userRoles = user?.roles ?? []
+  const isManager =
+    userRoles.includes('Administrator') || userRoles.includes('Organizer')
+
+  const [paper, setPaper] = useState<BackendPaperDto | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [activeTab, setActiveTab] = useState<'abstract' | 'versions' | 'reviews' | 'decisions'>(
+    'abstract',
+  )
+
+  const [isAnalyzing, setIsAnalyzing] = useState(false)
+  const [aiProgress, setAiProgress] = useState<string | null>(null)
+
+  const [candidates, setCandidates] = useState<ReviewerCandidateDto[]>([])
+  const [selectedReviewerId, setSelectedReviewerId] = useState('')
+  const [assignDueDate, setAssignDueDate] = useState('')
+  const [assignNote, setAssignNote] = useState('')
+  const [assigning, setAssigning] = useState(false)
+
+  const [decisionType, setDecisionType] = useState<DecisionTypeCode>(1)
+  const [commentsToAuthor, setCommentsToAuthor] = useState('')
+  const [internalNotes, setInternalNotes] = useState('')
+  const [savingDecision, setSavingDecision] = useState(false)
+
+  const [showVersionModal, setShowVersionModal] = useState(false)
+  const [versionFile, setVersionFile] = useState<File | null>(null)
+  const [versionNotes, setVersionNotes] = useState('')
+  const [uploadingVersion, setUploadingVersion] = useState(false)
+
+  const [showWithdrawConfirm, setShowWithdrawConfirm] = useState(false)
+  const [withdrawing, setWithdrawing] = useState(false)
+
+  const loadPaper = useCallback(async () => {
+    if (!id) return
+    const [paperRes, candRes] = await Promise.allSettled([
+      papersApi.getById(id),
+      isManager
+        ? reviewsApi.getReviewerCandidates()
+        : Promise.resolve<ReviewerCandidateDto[]>([]),
+    ])
+
+    if (paperRes.status === 'fulfilled') {
+      setPaper(paperRes.value)
+      setLoadError(null)
+    } else {
+      const msg = getApiErrorMessage(paperRes.reason)
+      setLoadError(msg)
+      toast.error(msg)
+    }
+
+    if (candRes.status === 'fulfilled') {
+      setCandidates(candRes.value)
+    }
+
+    setLoading(false)
+  }, [id, isManager, toast])
+
+  const handleRetry = () => {
+    setLoading(true)
+    setLoadError(null)
+    void loadPaper()
+  }
 
   useEffect(() => {
-    const fetchPaper = async () => {
-      const data = await papersApi.getById(id || 'SUB-0128')
-      setPaper(data)
+    let active = true
+    void Promise.resolve().then(() => {
+      if (active) void loadPaper()
+    })
+    return () => {
+      active = false
     }
-    fetchPaper()
-  }, [id])
+  }, [loadPaper])
 
-  if (!paper) {
+  if (loading || loadError || !paper) {
     return (
-      <div className="page-container" style={{ padding: '60px', textAlign: 'center' }}>
-        <p style={{ color: '#64748b' }}>Đang nạp chi tiết bài nộp...</p>
+      <div className="page-container">
+        <div className="card" style={{ padding: '48px', textAlign: 'center' }}>
+          {loading ? (
+            <p style={{ color: '#64748b' }}>Đang nạp chi tiết bài báo...</p>
+          ) : loadError ? (
+            <ErrorStateBlock message={loadError} onRetry={handleRetry} />
+          ) : (
+            <p style={{ color: '#64748b' }}>Không tìm thấy bài báo.</p>
+          )}
+        </div>
       </div>
     )
   }
 
-  const handleCopySummary = () => {
-    if (paper.aiSummary) {
-      navigator.clipboard.writeText(paper.aiSummary)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
-    }
-  }
+  const isOwner = paper.submittedByUserId === user?.id || userRoles.includes('Administrator')
 
-  const handleReSummarize = async () => {
-    setIsSummarizing(true)
+  const handleDownloadPdf = async (documentId: string, fileName: string) => {
     try {
-      const res = await aiApi.summarizePaper(paper.id)
-      setPaper({ ...paper, aiSummary: res.summary })
-      showToast('Đã làm mới bản tóm tắt học thuật bằng AI!')
-    } finally {
-      setIsSummarizing(false)
+      const blob = await documentsApi.downloadPdf(documentId)
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = fileName
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      URL.revokeObjectURL(url)
+    } catch (err) {
+      toast.error(getApiErrorMessage(err))
     }
   }
 
-  const handleInvite = async (reviewerId: string, reviewerName: string) => {
-    await reviewsApi.inviteReviewer(reviewerId, paper.id)
-    setInvitedIds([...invitedIds, reviewerId])
-    showToast(`Đã gửi thư mời phản biện tới ${reviewerName}!`)
+  const handleRunAiAnalysis = async () => {
+    if (!paper.documentId) {
+      toast.warning('Bài báo chưa đính kèm tệp PDF để phân tích bằng Ollama AI.')
+      return
+    }
+    setIsAnalyzing(true)
+    setAiProgress('Đang khởi tạo AI job...')
+    try {
+      const result = await aiApi.analyzeDocument(paper.documentId, {
+        onProgress: (job) => setAiProgress(`${job.progress}% – ${job.message}`),
+      })
+      const updated = await papersApi.saveAiAnalysis(paper.id, {
+        aiSummary: result.summary,
+        aiConfidence: 90,
+      })
+      setPaper(updated)
+      toast.success('Đã hoàn tất phân tích tài liệu bằng Ollama AI và lưu kết quả.')
+    } catch (err) {
+      toast.error(getApiErrorMessage(err))
+    } finally {
+      setIsAnalyzing(false)
+      setAiProgress(null)
+    }
   }
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg)
-    setTimeout(() => setToastMessage(null), 3000)
+  const handleAssignReviewer = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!selectedReviewerId) return
+    setAssigning(true)
+    try {
+      await reviewsApi.assignReviewer({
+        paperId: paper.id,
+        reviewerId: selectedReviewerId,
+        dueDate: assignDueDate
+          ? new Date(assignDueDate).toISOString()
+          : new Date(Date.now() + 14 * 86400_000).toISOString(),
+        invitationNote: assignNote.trim() || undefined,
+      })
+      toast.success('Đã phân công phản biện thành công.')
+      setSelectedReviewerId('')
+      setAssignNote('')
+      await loadPaper()
+    } catch (err) {
+      toast.error(getApiErrorMessage(err))
+    } finally {
+      setAssigning(false)
+    }
+  }
+
+  const handleMakeDecision = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setSavingDecision(true)
+    try {
+      const updated = await papersApi.makeDecision(paper.id, {
+        decisionType,
+        commentsToAuthor: commentsToAuthor.trim() || undefined,
+        internalNotes: internalNotes.trim() || undefined,
+      })
+      setPaper(updated)
+      toast.success('Đã lưu quyết định học thuật cho bài báo.')
+    } catch (err) {
+      toast.error(getApiErrorMessage(err))
+    } finally {
+      setSavingDecision(false)
+    }
+  }
+
+  const handleAddVersion = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!versionFile) {
+      toast.warning('Vui lòng chọn tệp PDF phiên bản mới.')
+      return
+    }
+    setUploadingVersion(true)
+    try {
+      const stored = await documentsApi.uploadPdf(versionFile)
+      const updated = await papersApi.addVersion(paper.id, {
+        documentId: stored.id,
+        fileName: stored.originalFileName,
+        fileSize: stored.length,
+        submissionNotes: versionNotes.trim() || undefined,
+      })
+      setPaper(updated)
+      setShowVersionModal(false)
+      setVersionFile(null)
+      setVersionNotes('')
+      toast.success('Đã tải lên phiên bản mới thành công.')
+    } catch (err) {
+      toast.error(getApiErrorMessage(err))
+    } finally {
+      setUploadingVersion(false)
+    }
+  }
+
+  const handleWithdraw = async () => {
+    setWithdrawing(true)
+    try {
+      const updated = await papersApi.withdraw(paper.id)
+      setPaper(updated)
+      setShowWithdrawConfirm(false)
+      toast.info('Đã rút bài báo khỏi hội thảo.')
+    } catch (err) {
+      toast.error(getApiErrorMessage(err))
+    } finally {
+      setWithdrawing(false)
+    }
   }
 
   return (
     <div style={{ backgroundColor: '#f8fafc', minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
-      {/* Toast */}
-      {toastMessage && (
-        <div
-          style={{
-            position: 'fixed',
-            top: '20px',
-            right: '24px',
-            backgroundColor: '#1e293b',
-            color: '#ffffff',
-            padding: '12px 20px',
-            borderRadius: '8px',
-            boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
-            zIndex: 1000,
-            fontSize: '14px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-          }}
-        >
-          <Check size={16} color="#34d399" />
-          <span>{toastMessage}</span>
-        </div>
-      )}
-
-      {/* Top Banner Navigation */}
       <div
         style={{
           backgroundColor: '#ffffff',
           borderBottom: '1px solid #e2e8f0',
-          padding: '14px 36px',
+          padding: '14px 24px',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '12px',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px' }}>
-          <Link to="/submissions" style={{ color: '#2563eb', textDecoration: 'none', fontWeight: 500 }}>
-            Bài nộp
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '13px' }}>
+          <button
+            type="button"
+            className="mobile-menu-btn"
+            onClick={() => window.dispatchEvent(new CustomEvent('conferenceai:toggle-mobile-sidebar'))}
+            aria-label="Mở menu điều hướng"
+          >
+            <Menu size={18} />
+          </button>
+          <Link to="/submissions" className="btn btn-secondary btn-sm">
+            ← Quay lại Bài nộp
           </Link>
-          <span style={{ color: '#94a3b8' }}>/</span>
-          <span style={{ color: '#64748b' }}>{paper.code}</span>
+          <span className="font-mono-code font-bold text-slate-700">{paper.code}</span>
+          <PaperStatusBadge status={paper.status} />
         </div>
 
-        <div style={{ display: 'flex', gap: '10px' }}>
-          <button
-            onClick={() => showToast(`Bắt đầu tải tệp ${paper.pdfFileName || 'SUB_0128.pdf'}...`)}
-            className="btn btn-secondary btn-sm"
-          >
-            <Download size={15} />
-            <span>Tải PDF</span>
-          </button>
-          <button
-            onClick={() => showToast('Mở cửa sổ chỉnh sửa thông tin bài viết')}
-            className="btn btn-primary btn-sm"
-          >
-            <Edit size={15} />
-            <span>Chỉnh sửa</span>
-          </button>
+        <div className="flex items-center gap-2 flex-wrap">
+          {paper.documentId && (
+            <button
+              type="button"
+              onClick={() => handleDownloadPdf(paper.documentId!, `${paper.code}.pdf`)}
+              className="btn btn-secondary btn-sm"
+            >
+              <Download size={14} />
+              <span>Tải PDF</span>
+            </button>
+          )}
+          {isOwner && paper.status !== 5 && paper.status !== 6 && (
+            <>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setShowVersionModal(true)}
+              >
+                <UploadCloud size={14} />
+                <span>Nộp phiên bản mới</span>
+              </button>
+              {paper.status !== 4 && (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  style={{ color: '#DC2626' }}
+                  onClick={() => setShowWithdrawConfirm(true)}
+                >
+                  Rút bài
+                </button>
+              )}
+            </>
+          )}
         </div>
       </div>
 
-      {/* Main Body */}
-      <div className="page-container" style={{ flex: 1, paddingBottom: '60px' }}>
-        {/* Paper Title Header */}
+      <div className="page-container" style={{ flex: 1 }}>
         <div>
           <h1 style={{ fontSize: '24px', fontWeight: 700, color: '#0f172a', lineHeight: 1.35 }}>
             {paper.title}
           </h1>
+          <p className="text-xs text-slate-500 mt-1">
+            Hội thảo: <strong>{paper.conferenceAcronym}</strong> – {paper.conferenceTitle}
+            {paper.primaryTopicName ? ` · Chủ đề: ${paper.primaryTopicName}` : ''}
+          </p>
         </div>
 
-        {/* 2 Columns Layout */}
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'minmax(0, 1.3fr) minmax(0, 1fr)',
-            gap: '24px',
-            alignItems: 'start',
-          }}
-        >
-          {/* Left Column: Metadata, Preview, Abstract */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-            {/* Information Card */}
+        <div className="paper-detail-grid">
+          <div className="space-y-5">
             <div className="card">
-              <h3 style={{ fontSize: '15px', fontWeight: 600, color: '#0f172a', marginBottom: '14px' }}>
-                Thông tin bài viết
+              <h3 className="card-title" style={{ marginBottom: '12px' }}>
+                Thông tin tác giả &amp; Metadata
               </h3>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '13px', color: '#334155' }}>
-                {paper.authorDetails ? (
-                  paper.authorDetails.map((a, i) => (
-                    <div key={i}>
-                      • <strong>{a.name}</strong> – {a.affiliation}
+              {paper.authors.length > 0 ? (
+                <div className="space-y-1.5 text-sm text-slate-700">
+                  {paper.authors.map((a) => (
+                    <div key={a.id}>
+                      • <strong>{a.fullName}</strong> ({a.email}) – {a.organization}, {a.country}
+                      {a.isCorresponding ? ' [Liên hệ chính]' : ''}
                     </div>
-                  ))
-                ) : (
-                  <div>• {typeof paper.authors === 'string' ? paper.authors : paper.authors.join(', ')}</div>
-                )}
+                  ))}
+                </div>
+              ) : (
+                <p className="text-sm text-slate-500">
+                  Thông tin tác giả được ẩn theo quy trình phản biện kín hai chiều (Double-blind).
+                </p>
+              )}
+              <div className="text-xs text-slate-500 mt-3 tabular-nums">
+                Ngày nộp: <strong className="text-slate-900">{new Date(paper.createdAt).toLocaleString('vi-VN')}</strong>
               </div>
-
-              <div style={{ marginTop: '16px', fontSize: '13px', color: '#64748b' }}>
-                Ngày nộp: <strong style={{ color: '#0f172a' }}>{paper.submissionDate}</strong>
-              </div>
-
               {paper.keywords && (
-                <div style={{ marginTop: '16px' }}>
-                  <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '8px' }}>Từ khóa:</div>
-                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                    {paper.keywords.map((kw, i) => (
-                      <span key={i} className="badge badge-gray" style={{ fontSize: '12px', padding: '4px 10px' }}>
-                        {kw}
-                      </span>
-                    ))}
-                  </div>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {paper.keywords.split(',').map((kw, idx) => (
+                    <span key={idx} className="badge badge-gray">
+                      {kw.trim()}
+                    </span>
+                  ))}
                 </div>
               )}
             </div>
 
-            {/* Document PDF Preview */}
-            <div className="card">
-              <h3 style={{ fontSize: '15px', fontWeight: 600, color: '#0f172a', marginBottom: '14px' }}>
-                Bản xem trước tài liệu (PDF)
-              </h3>
-
-              <div
-                style={{
-                  backgroundColor: '#f1f5f9',
-                  borderRadius: '10px',
-                  padding: '40px 20px',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '12px',
-                  minHeight: '220px',
-                  border: '1px dashed #cbd5e1',
-                }}
-              >
-                <div
-                  style={{
-                    width: '64px',
-                    height: '64px',
-                    borderRadius: '50%',
-                    backgroundColor: '#fee2e2',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    color: '#ef4444',
-                  }}
-                >
-                  <FileText size={32} />
-                </div>
-
-                <div style={{ textAlign: 'center' }}>
-                  <p style={{ fontWeight: 600, color: '#0f172a', fontSize: '14px' }}>
-                    {paper.pdfFileName || 'SUB_0128_Paper_Final.pdf'}
-                  </p>
-                  <p style={{ fontSize: '12px', color: '#64748b', marginTop: '2px' }}>
-                    Kích thước file: {paper.pdfFileSize || '4.8 MB'}
-                  </p>
-                </div>
-
-                <button
-                  onClick={() => showToast('Mở trình xem tài liệu toàn màn hình...')}
-                  className="btn btn-secondary btn-sm"
-                  style={{ marginTop: '8px', backgroundColor: '#ffffff' }}
-                >
-                  <Maximize2 size={14} />
-                  <span>Xem toàn màn hình</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Abstract and Tabs Card */}
-            <div className="card" style={{ padding: '0', overflow: 'hidden' }}>
-              <div
-                style={{
-                  display: 'flex',
-                  borderBottom: '1px solid #e2e8f0',
-                  backgroundColor: '#fafbfc',
-                }}
-              >
-                <button
-                  onClick={() => setActiveTab('abstract')}
-                  style={{
-                    padding: '12px 20px',
-                    fontSize: '13px',
-                    fontWeight: 600,
-                    border: 'none',
-                    background: 'none',
-                    cursor: 'pointer',
-                    color: activeTab === 'abstract' ? '#2563eb' : '#64748b',
-                    borderBottom: activeTab === 'abstract' ? '2px solid #2563eb' : '2px solid transparent',
-                  }}
-                >
-                  Nội dung (Abstract)
-                </button>
-                <button
-                  onClick={() => setActiveTab('history')}
-                  style={{
-                    padding: '12px 20px',
-                    fontSize: '13px',
-                    fontWeight: 600,
-                    border: 'none',
-                    background: 'none',
-                    cursor: 'pointer',
-                    color: activeTab === 'history' ? '#2563eb' : '#64748b',
-                    borderBottom: activeTab === 'history' ? '2px solid #2563eb' : '2px solid transparent',
-                  }}
-                >
-                  Lịch sử chỉnh sửa
-                </button>
-                <button
-                  onClick={() => setActiveTab('comments')}
-                  style={{
-                    padding: '12px 20px',
-                    fontSize: '13px',
-                    fontWeight: 600,
-                    border: 'none',
-                    background: 'none',
-                    cursor: 'pointer',
-                    color: activeTab === 'comments' ? '#2563eb' : '#64748b',
-                    borderBottom: activeTab === 'comments' ? '2px solid #2563eb' : '2px solid transparent',
-                  }}
-                >
-                  Bình luận nội bộ
-                </button>
+            <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+              <div className="flex border-b border-slate-200 bg-slate-50" style={{ overflowX: 'auto' }}>
+                {(
+                  [
+                    ['abstract', 'Tóm tắt (Abstract)'],
+                    ['versions', `Phiên bản (${paper.versions.length})`],
+                    ['reviews', `Phản biện (${paper.reviews.length})`],
+                    ['decisions', `Quyết định (${paper.decisions.length})`],
+                  ] as const
+                ).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setActiveTab(key)}
+                    style={{
+                      padding: '12px 18px',
+                      border: 'none',
+                      background: 'none',
+                      cursor: 'pointer',
+                      fontWeight: 600,
+                      fontSize: '13px',
+                      whiteSpace: 'nowrap',
+                      color: activeTab === key ? '#2563EB' : '#64748B',
+                      borderBottom: activeTab === key ? '2px solid #2563EB' : '2px solid transparent',
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
               </div>
 
-              <div style={{ padding: '24px' }}>
+              <div style={{ padding: '22px' }}>
                 {activeTab === 'abstract' && (
-                  <div>
-                    <h4 style={{ fontSize: '14px', fontWeight: 600, color: '#0f172a', marginBottom: '10px' }}>
-                      Tóm tắt (Abstract) bài báo khoa học:
-                    </h4>
-                    <p style={{ fontSize: '14px', lineHeight: 1.7, color: '#334155' }}>
-                      {paper.abstract ||
-                        'Sự bùng nổ của các thiết bị Internet vạn vật (IoT) mang lại nhiều tiện ích vượt trội nhưng đồng thời cũng mở ra nhiều nguy cơ tấn công an ninh mạng. Bài báo này đề xuất giải pháp phát hiện mã độc IoT dựa trên mô hình học sâu Transformer cải tiến hiệu năng. Bằng cách điều chỉnh cơ chế chú ý (attention mechanism) tinh gọn, mô hình giảm tải độ phức tạp tính toán nhưng vẫn giữ nguyên độ chính xác cao trong quá trình phân tích hành vi gói tin mạng trên thiết bị biên. Thử nghiệm trên tập dữ liệu chuẩn chứng minh mô hình tối ưu hơn các phương pháp truyền thống đáng kể...'}
-                    </p>
+                  <p className="text-sm text-slate-700 leading-relaxed">{paper.abstract}</p>
+                )}
+
+                {activeTab === 'versions' && (
+                  <div className="space-y-3">
+                    {paper.versions.length === 0 ? (
+                      <p className="text-sm text-slate-500">Chưa có tệp PDF phiên bản nào được đính kèm.</p>
+                    ) : (
+                      paper.versions.map((v) => (
+                        <div
+                          key={v.id}
+                          className="p-3 rounded-lg border border-slate-200 flex items-center justify-between gap-3"
+                        >
+                          <div>
+                            <div className="font-semibold text-sm text-slate-900">
+                              Phiên bản v{v.versionNumber} – {v.fileName}
+                            </div>
+                            <div className="text-xs text-slate-500">
+                              {(v.fileSize / 1024).toFixed(1)} KB · {new Date(v.createdAt).toLocaleString('vi-VN')}
+                              {v.submissionNotes ? ` · ${v.submissionNotes}` : ''}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => handleDownloadPdf(v.documentId, v.fileName)}
+                          >
+                            <Download size={13} />
+                            <span>Tải</span>
+                          </button>
+                        </div>
+                      ))
+                    )}
                   </div>
                 )}
 
-                {activeTab === 'history' && (
-                  <div style={{ fontSize: '13px', color: '#475569', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                    <div>• <strong>Phiên bản 1.0 (v1)</strong>: Nạp file ban đầu ngày 15/08/2026 bởi TS. Nguyễn Minh Tuấn.</div>
-                    <div>• <strong>AI Processing</strong>: Trích xuất nội dung và phân loại tự động bởi hệ thống AI lúc 10:15 15/08/2026.</div>
+                {activeTab === 'reviews' && (
+                  <div className="space-y-3">
+                    {paper.reviews.length === 0 ? (
+                      <p className="text-sm text-slate-500">Chưa có phản biện nào cho bài báo này.</p>
+                    ) : (
+                      paper.reviews.map((rev) => (
+                        <div key={rev.assignmentId} className="p-4 rounded-xl border border-slate-200 space-y-2">
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <span className="font-semibold text-sm text-slate-900">
+                              {rev.reviewerDisplayName}
+                            </span>
+                            <div className="flex items-center gap-2">
+                              {rev.score !== null && rev.score !== undefined && (
+                                <span className="badge badge-blue">Điểm: {rev.score}/10</span>
+                              )}
+                              {rev.recommendation && (
+                                <span className="badge badge-purple">
+                                  {DECISION_LABELS[rev.recommendation]}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                          {rev.evaluationSummary && (
+                            <p className="text-sm text-slate-700">{rev.evaluationSummary}</p>
+                          )}
+                          {rev.strengths && (
+                            <p className="text-xs text-slate-600">
+                              <strong>Điểm mạnh:</strong> {rev.strengths}
+                            </p>
+                          )}
+                          {rev.weaknesses && (
+                            <p className="text-xs text-slate-600">
+                              <strong>Điểm yếu:</strong> {rev.weaknesses}
+                            </p>
+                          )}
+                          {rev.confidentialCommentsToChair && (
+                            <p className="text-xs text-amber-900 bg-slate-50 p-2 rounded">
+                              <strong>Ghi chú mật gửi Ban tổ chức:</strong> {rev.confidentialCommentsToChair}
+                            </p>
+                          )}
+                        </div>
+                      ))
+                    )}
                   </div>
                 )}
 
-                {activeTab === 'comments' && (
-                  <div style={{ fontSize: '13px', color: '#64748b' }}>
-                    Chưa có bình luận nội bộ nào từ ban thư ký hội thảo.
+                {activeTab === 'decisions' && (
+                  <div className="space-y-3">
+                    {paper.decisions.length === 0 ? (
+                      <p className="text-sm text-slate-500">Chưa có quyết định học thuật nào.</p>
+                    ) : (
+                      paper.decisions.map((d) => (
+                        <div key={d.id} className="p-4 rounded-xl border border-slate-200 space-y-1.5">
+                          <div className="flex items-center justify-between">
+                            <span className="badge badge-green">
+                              {DECISION_LABELS[d.decisionType]}
+                            </span>
+                            <span className="text-xs text-slate-500 tabular-nums">
+                              {new Date(d.decisionDate).toLocaleString('vi-VN')}
+                            </span>
+                          </div>
+                          {d.commentsToAuthor && (
+                            <p className="text-sm text-slate-700">{d.commentsToAuthor}</p>
+                          )}
+                          {d.internalNotes && (
+                            <p className="text-xs text-slate-500">Ghi chú nội bộ: {d.internalNotes}</p>
+                          )}
+                        </div>
+                      ))
+                    )}
                   </div>
                 )}
               </div>
             </div>
           </div>
 
-          {/* Right Column: AI Insights Panel */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+          {/* Right column: AI + Manager Actions */}
+          <div className="space-y-5">
             <div className="ai-panel">
               <div className="ai-panel-header">
-                <Sparkles size={18} />
-                <span>Trợ lý Học thuật AI Insights</span>
+                <Sparkles size={17} />
+                <span>Phân tích Tài liệu Ollama AI</span>
               </div>
-
-              <div style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
-                {/* AI Summary Card */}
-                <div
-                  style={{
-                    backgroundColor: '#fafbfc',
-                    border: '1px solid #e2e8f0',
-                    borderRadius: '10px',
-                    padding: '16px',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#2563eb', fontWeight: 600, fontSize: '14px', marginBottom: '8px' }}>
-                    <Sparkles size={16} />
-                    <span>Tóm tắt tự động bài viết</span>
+              <div style={{ padding: '18px' }} className="space-y-4">
+                {paper.aiSummary ? (
+                  <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 space-y-2">
+                    <p className="text-sm text-slate-700 leading-relaxed">{paper.aiSummary}</p>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => {
+                        navigator.clipboard.writeText(paper.aiSummary!)
+                        toast.success('Đã sao chép bản tóm tắt AI.')
+                      }}
+                    >
+                      <Copy size={13} />
+                      <span>Sao chép</span>
+                    </button>
                   </div>
-
-                  <p style={{ fontSize: '13px', lineHeight: 1.6, color: '#334155' }}>
-                    {paper.aiSummary ||
-                      'Bài viết trình bày kiến trúc phát hiện mã độc IoT tối ưu bằng cách cải tiến mô hình học sâu Transformer. Đóng góp chính gồm (1) Giảm tải cơ chế Self-Attention để chạy mượt mà trên Edge Computing, và (2) Đạt độ chính xác 98.6% trên tập mẫu độc hại, vượt trội so với các mô hình CNN/RNN truyền thống về mặt thời gian đáp ứng thực tế.'}
+                ) : (
+                  <p className="text-xs text-slate-500">
+                    Chưa có kết quả tóm tắt AI được lưu cho bài báo này.
                   </p>
+                )}
 
-                  <div style={{ display: 'flex', gap: '10px', marginTop: '14px' }}>
-                    <button
-                      onClick={handleReSummarize}
-                      disabled={isSummarizing}
-                      className="btn btn-secondary btn-sm"
-                      style={{ fontSize: '12px' }}
-                    >
-                      <RotateCw size={12} className={isSummarizing ? 'spin' : ''} />
-                      <span>{isSummarizing ? 'Đang tóm tắt...' : 'Tóm tắt lại'}</span>
-                    </button>
-                    <button
-                      onClick={handleCopySummary}
-                      className="btn btn-secondary btn-sm"
-                      style={{ fontSize: '12px' }}
-                    >
-                      <Copy size={12} />
-                      <span>{copied ? 'Đã sao chép!' : 'Sao chép'}</span>
-                    </button>
-                  </div>
-                </div>
+                {aiProgress && (
+                  <p className="text-xs font-semibold text-blue-600">{aiProgress}</p>
+                )}
 
-                {/* Topic Classification */}
-                <div>
-                  <h4 style={{ fontSize: '13px', fontWeight: 600, color: '#0f172a', marginBottom: '10px' }}>
-                    Phân loại chủ đề đề xuất
-                  </h4>
-                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                    {paper.topicPredictions ? (
-                      paper.topicPredictions.map((tp, idx) => (
-                        <span
-                          key={idx}
-                          style={{
-                            backgroundColor: idx === 0 ? '#eff6ff' : idx === 1 ? '#ecfdf5' : '#f1f5f9',
-                            color: idx === 0 ? '#1d4ed8' : idx === 1 ? '#047857' : '#475569',
-                            border: `1px solid ${idx === 0 ? '#bfdbfe' : idx === 1 ? '#a7f3d0' : '#e2e8f0'}`,
-                            padding: '4px 10px',
-                            borderRadius: '6px',
-                            fontSize: '12px',
-                            fontWeight: 600,
-                          }}
-                        >
-                          {tp.topic} {tp.percentage}%
-                        </span>
-                      ))
-                    ) : (
-                      <>
-                        <span className="badge badge-blue">Học máy 85%</span>
-                        <span className="badge badge-green">Bảo mật 10%</span>
-                        <span className="badge badge-gray">Khác 5%</span>
-                      </>
-                    )}
-                  </div>
-                </div>
-
-                {/* Reviewer Suggestions */}
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '14px', fontWeight: 600, color: '#0f172a' }}>
-                      <Sparkles size={16} color="#2563eb" />
-                      <span>Gợi ý phản biện phù hợp (AI)</span>
-                    </div>
-                  </div>
-
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                    {(paper.suggestedReviewers || []).map((rev) => {
-                      const isInvited = invitedIds.includes(rev.id)
-                      return (
-                        <div
-                          key={rev.id}
-                          style={{
-                            border: '1px solid #e2e8f0',
-                            borderRadius: '10px',
-                            padding: '14px',
-                            backgroundColor: '#ffffff',
-                            display: 'flex',
-                            flexDirection: 'column',
-                            gap: '10px',
-                          }}
-                        >
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                            <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-                              <img
-                                src={rev.avatar || 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80'}
-                                alt={rev.name}
-                                style={{ width: '38px', height: '38px', borderRadius: '50%', objectFit: 'cover' }}
-                              />
-                              <div>
-                                <h5 style={{ fontSize: '14px', fontWeight: 600, color: '#0f172a' }}>
-                                  {rev.name}
-                                </h5>
-                                <p style={{ fontSize: '11px', color: '#64748b' }}>
-                                  {rev.title}
-                                </p>
-                              </div>
-                            </div>
-
-                            <button
-                              disabled={isInvited}
-                              onClick={() => handleInvite(rev.id, rev.name)}
-                              className={`btn ${isInvited ? 'btn-secondary' : 'btn-primary'} btn-sm`}
-                              style={{ fontSize: '12px', padding: '4px 10px' }}
-                            >
-                              {isInvited ? 'Đã mời' : 'Mời phản biện'}
-                            </button>
-                          </div>
-
-                          {/* Match Bar */}
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                            <span style={{ fontSize: '11px', color: '#64748b', minWidth: '70px' }}>
-                              Độ tương hợp:
-                            </span>
-                            <div className="progress-track" style={{ height: '6px' }}>
-                              <div
-                                className="progress-fill"
-                                style={{ width: `${rev.matchPercentage}%` }}
-                              />
-                            </div>
-                            <span style={{ fontSize: '12px', fontWeight: 600, color: '#2563eb' }}>
-                              {rev.matchPercentage}%
-                            </span>
-                            <span style={{ fontSize: '11px', color: rev.hasSlot ? '#059669' : '#dc2626', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                              • {rev.hasSlot ? 'Còn slot' : 'Đã đầy'}
-                            </span>
-                          </div>
-
-                          {/* Reason */}
-                          <div
-                            style={{
-                              backgroundColor: '#f8fafc',
-                              padding: '8px 10px',
-                              borderRadius: '6px',
-                              fontSize: '12px',
-                              color: '#475569',
-                            }}
-                          >
-                            💡 <strong>Lý do:</strong> {rev.reason}
-                          </div>
-                        </div>
-                      )
-                    })}
-                  </div>
-                </div>
-
-                {/* Plagiarism Alert */}
-                <div
-                  style={{
-                    backgroundColor: '#fffbeb',
-                    border: '1px solid #fde68a',
-                    borderRadius: '8px',
-                    padding: '12px 14px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    fontSize: '13px',
-                    color: '#92400e',
-                  }}
+                <button
+                  type="button"
+                  disabled={isAnalyzing || !paper.documentId}
+                  onClick={handleRunAiAnalysis}
+                  className="btn btn-primary w-full"
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <AlertTriangle size={16} color="#d97706" />
-                    <span style={{ fontWeight: 600 }}>{paper.plagiarismRate || 12}% trùng lặp được phát hiện</span>
-                  </div>
-                  <button
-                    onClick={() => showToast('Báo cáo phân tích đạo văn chi tiết (Turnitin / AI Detector)')}
-                    style={{
-                      background: 'none',
-                      border: 'none',
-                      color: '#b45309',
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                      fontSize: '12px',
-                    }}
-                  >
-                    Xem chi tiết &gt;
-                  </button>
-                </div>
+                  <Sparkles size={15} />
+                  <span>
+                    {isAnalyzing
+                      ? 'Đang phân tích bằng Ollama...'
+                      : paper.documentId
+                      ? 'Phân tích PDF bằng Ollama AI'
+                      : 'Chưa có tệp PDF để phân tích'}
+                  </span>
+                </button>
               </div>
             </div>
+
+            {isManager && (
+              <>
+                <form onSubmit={handleAssignReviewer} className="card space-y-3">
+                  <div className="card-header" style={{ marginBottom: '6px' }}>
+                    <h3 className="card-title">
+                      <UserPlus size={16} color="#2563EB" />
+                      <span>Phân công Phản biện</span>
+                    </h3>
+                  </div>
+
+                  <select
+                    required
+                    className="enterprise-select w-full p-2.5"
+                    value={selectedReviewerId}
+                    onChange={(e) => setSelectedReviewerId(e.target.value)}
+                  >
+                    <option value="">-- Chọn Phản biện viên --</option>
+                    {candidates.map((c) => (
+                      <option key={c.userId} value={c.userId}>
+                        {c.fullName} ({c.email}) – Đang chấm: {c.activeAssignmentsCount}
+                      </option>
+                    ))}
+                  </select>
+
+                  <input
+                    type="date"
+                    className="enterprise-input w-full p-2.5"
+                    value={assignDueDate}
+                    onChange={(e) => setAssignDueDate(e.target.value)}
+                  />
+
+                  <input
+                    type="text"
+                    className="enterprise-input w-full p-2.5"
+                    placeholder="Lời mời / ghi chú (tùy chọn)"
+                    value={assignNote}
+                    onChange={(e) => setAssignNote(e.target.value)}
+                  />
+
+                  <button type="submit" disabled={assigning} className="btn btn-primary w-full">
+                    <CheckCircle2 size={15} />
+                    <span>{assigning ? 'Đang phân công...' : 'Gửi phân công phản biện'}</span>
+                  </button>
+                </form>
+
+                <form onSubmit={handleMakeDecision} className="card space-y-3">
+                  <div className="card-header" style={{ marginBottom: '6px' }}>
+                    <h3 className="card-title">
+                      <Gavel size={16} color="#2563EB" />
+                      <span>Ra Quyết định Học thuật</span>
+                    </h3>
+                  </div>
+
+                  <select
+                    className="enterprise-select w-full p-2.5"
+                    value={decisionType}
+                    onChange={(e) => setDecisionType(Number(e.target.value) as DecisionTypeCode)}
+                  >
+                    {Object.entries(DECISION_LABELS).map(([val, label]) => (
+                      <option key={val} value={val}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+
+                  <textarea
+                    rows={3}
+                    className="enterprise-input w-full p-2.5"
+                    placeholder="Nhận xét gửi tác giả..."
+                    value={commentsToAuthor}
+                    onChange={(e) => setCommentsToAuthor(e.target.value)}
+                  />
+
+                  <input
+                    type="text"
+                    className="enterprise-input w-full p-2.5"
+                    placeholder="Ghi chú nội bộ..."
+                    value={internalNotes}
+                    onChange={(e) => setInternalNotes(e.target.value)}
+                  />
+
+                  <button type="submit" disabled={savingDecision} className="btn btn-primary w-full">
+                    {savingDecision ? 'Đang lưu...' : 'Xác nhận quyết định'}
+                  </button>
+                </form>
+              </>
+            )}
           </div>
         </div>
       </div>
 
-      {/* Footer bar matching Screenshot 3 */}
-      <footer
-        style={{
-          borderTop: '1px solid #e2e8f0',
-          backgroundColor: '#ffffff',
-          padding: '12px 36px',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          fontSize: '13px',
-          marginTop: 'auto',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#2563eb', fontWeight: 700 }}>
-          <Sparkles size={16} />
-          <span>ConfManage AI</span>
+      {showVersionModal && (
+        <div className="ui-dialog-overlay" onClick={() => !uploadingVersion && setShowVersionModal(false)}>
+          <div className="ui-dialog-panel" onClick={(e) => e.stopPropagation()}>
+            <div className="ui-dialog-header">
+              <h3 className="ui-dialog-title">Nộp phiên bản bản thảo mới</h3>
+              <button
+                type="button"
+                className="ui-dialog-close"
+                onClick={() => setShowVersionModal(false)}
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <form onSubmit={handleAddVersion} className="space-y-4">
+              <label className="btn btn-secondary w-full" style={{ cursor: 'pointer' }}>
+                <FileText size={15} />
+                <span>{versionFile ? versionFile.name : 'Chọn tệp PDF mới'}</span>
+                <input
+                  type="file"
+                  accept="application/pdf,.pdf"
+                  hidden
+                  onChange={(e) => setVersionFile(e.target.files?.[0] ?? null)}
+                />
+              </label>
+              <textarea
+                rows={3}
+                className="enterprise-input w-full p-2.5"
+                placeholder="Ghi chú thay đổi ở phiên bản mới..."
+                value={versionNotes}
+                onChange={(e) => setVersionNotes(e.target.value)}
+              />
+              <div className="ui-dialog-actions">
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={uploadingVersion}
+                  onClick={() => setShowVersionModal(false)}
+                >
+                  Hủy
+                </button>
+                <button type="submit" className="btn btn-primary" disabled={uploadingVersion}>
+                  {uploadingVersion ? 'Đang tải lên...' : 'Cập nhật phiên bản'}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <span style={{ color: '#64748b', fontSize: '12px' }}>Bảo trì viên Hệ thống</span>
-          <img
-            src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80"
-            alt="Admin"
-            style={{ width: '28px', height: '28px', borderRadius: '50%', objectFit: 'cover' }}
-          />
-        </div>
-      </footer>
+      )}
+
+      <ConfirmDialog
+        isOpen={showWithdrawConfirm}
+        title="Xác nhận rút bài báo"
+        message={`Bạn chắc chắn muốn rút bài báo ${paper.code} khỏi hội thảo?`}
+        confirmLabel="Xác nhận rút bài"
+        variant="danger"
+        loading={withdrawing}
+        onConfirm={handleWithdraw}
+        onCancel={() => setShowWithdrawConfirm(false)}
+      />
     </div>
   )
 }

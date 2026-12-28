@@ -1,4 +1,5 @@
 using ConferenceAI.Core.Application.AIProcessing.Interfaces;
+using ConferenceAI.Core.Application.Common.Interfaces;
 using ConferenceAI.InfrastructureBase.FileStorage;
 using Microsoft.Extensions.DependencyInjection;
 

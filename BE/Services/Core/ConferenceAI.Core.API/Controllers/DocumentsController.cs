@@ -1,6 +1,5 @@
 using ConferenceAI.ApplicationBase.Exceptions;
 using ConferenceAI.Constants.Authorization;
-using ConferenceAI.Core.Application.AIProcessing.Interfaces;
 using ConferenceAI.Core.Application.Common.Interfaces;
 using ConferenceAI.Core.Infrastructure.FileStorage;
 using ConferenceAI.InfrastructureBase.FileStorage;
@@ -10,6 +9,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
 namespace ConferenceAI.Core.API.Controllers;
@@ -19,29 +19,71 @@ namespace ConferenceAI.Core.API.Controllers;
 public sealed class DocumentsController : ApiControllerBase
 {
     private readonly IFileStorageService _fileStorage;
-    private readonly IDocumentAccessService _documentAccess;
     private readonly ICurrentUserService _currentUser;
+    private readonly IDocumentAccessService _documentAccess;
+    private readonly IConferenceDbContext _db;
 
     public DocumentsController(
         IFileStorageService fileStorage,
+        ICurrentUserService currentUser,
         IDocumentAccessService documentAccess,
-        ICurrentUserService currentUser)
+        IConferenceDbContext db)
     {
         _fileStorage = fileStorage;
-        _documentAccess = documentAccess;
         _currentUser = currentUser;
+        _documentAccess = documentAccess;
+        _db = db;
     }
 
     [HttpGet]
     public async Task<IActionResult> List(CancellationToken cancellationToken)
     {
-        var documents = await _documentAccess.ListAsync(
-            RequireOwnerId(),
-            CanReadAllDocuments(),
-            limit: 100,
-            cancellationToken);
+        var currentUserId = RequireOwnerId();
+        var isAdmin = _currentUser.IsInRole(RoleNames.Administrator);
+        var isOrganizerOrReviewer =
+            _currentUser.IsInRole(RoleNames.Organizer) ||
+            _currentUser.IsInRole(RoleNames.Reviewer);
 
-        return Success(documents);
+        var query = _db.StoredDocuments.AsNoTracking();
+        if (!isAdmin && !isOrganizerOrReviewer)
+        {
+            query = query.Where(x => x.OwnerId == currentUserId);
+        }
+
+        var candidates = await query
+            .OrderByDescending(x => x.CreatedAtUtc)
+            .Take(100)
+            .ToListAsync(cancellationToken);
+
+        var results = new List<StoredFileDto>(candidates.Count);
+        foreach (var document in candidates)
+        {
+            var canRead = isAdmin ||
+                document.OwnerId == currentUserId ||
+                await _documentAccess.CanReadDocumentAsync(
+                    document.FileId,
+                    document.OwnerId,
+                    currentUserId,
+                    cancellationToken);
+
+            if (!canRead)
+            {
+                continue;
+            }
+
+            if (await _fileStorage.GetByIdAsync(document.FileId, cancellationToken) is not null)
+            {
+                results.Add(new StoredFileDto(
+                    document.FileId,
+                    document.OriginalFileName,
+                    document.ContentType,
+                    document.FileSize,
+                    document.OwnerId,
+                    document.CreatedAtUtc));
+            }
+        }
+
+        return Success(results);
     }
 
     [HttpPost]
@@ -86,19 +128,28 @@ public sealed class DocumentsController : ApiControllerBase
         string documentId,
         CancellationToken cancellationToken)
     {
-        var ownerId = RequireOwnerId();
-        var canReadAll = CanReadAllDocuments();
-        var metadata = await _documentAccess.GetAccessibleAsync(
+        var currentUserId = RequireOwnerId();
+        var metadata = await _fileStorage.GetByIdAsync(
             documentId,
-            ownerId,
-            canReadAll,
             cancellationToken)
             ?? throw new KeyNotFoundException(
                 "Không tìm thấy tài liệu PDF.");
-        var stream = await _documentAccess.OpenReadAccessibleAsync(
+
+        if (!await _documentAccess.CanReadDocumentAsync(
+                documentId,
+                metadata.OwnerId,
+                currentUserId,
+                cancellationToken))
+        {
+            throw new UserFriendlyException(
+                "Bạn không có quyền truy cập tài liệu PDF này.",
+                "FORBIDDEN",
+                StatusCodes.Status403Forbidden);
+        }
+
+        var stream = await _fileStorage.OpenReadAsync(
             documentId,
-            ownerId,
-            canReadAll,
+            metadata.OwnerId,
             cancellationToken);
 
         return File(
@@ -113,24 +164,31 @@ public sealed class DocumentsController : ApiControllerBase
         string documentId,
         CancellationToken cancellationToken)
     {
-        await _documentAccess.DeleteAccessibleAsync(
+        var currentUserId = RequireOwnerId();
+        var metadata = await _fileStorage.GetByIdAsync(
             documentId,
-            RequireOwnerId(),
-            CanReadAllDocuments(),
-            CanDeleteAnyDocument(),
+            cancellationToken)
+            ?? throw new KeyNotFoundException(
+                "Không tìm thấy tài liệu PDF.");
+
+        if (!await _documentAccess.CanDeleteDocumentAsync(
+                metadata.OwnerId,
+                currentUserId,
+                cancellationToken))
+        {
+            throw new UserFriendlyException(
+                "Bạn không có quyền xóa tài liệu PDF này.",
+                "FORBIDDEN",
+                StatusCodes.Status403Forbidden);
+        }
+
+        await _fileStorage.DeleteAsync(
+            documentId,
+            metadata.OwnerId,
             cancellationToken);
 
         return NoContent();
     }
-
-    // shortcut: Reviewer currently has read access to all StoredDocuments until PaperVersion/ReviewAssignment APIs link assignments to document IDs.
-    private bool CanReadAllDocuments() =>
-        _currentUser.IsInRole(RoleNames.Administrator) ||
-        _currentUser.IsInRole(RoleNames.Organizer) ||
-        _currentUser.IsInRole(RoleNames.Reviewer);
-
-    private bool CanDeleteAnyDocument() =>
-        _currentUser.IsInRole(RoleNames.Administrator);
 
     private Guid RequireOwnerId() =>
         _currentUser.UserId

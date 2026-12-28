@@ -1,81 +1,227 @@
 import { axiosClient } from './axiosClient'
-import type { PaperItem } from '../types/paper'
-import type { ApiResponse } from '../types/api'
-import { mockPapers } from '../mock/conferenceData'
+import { unwrapApiResponse, type ApiResponse } from '../types/apiResponse'
+
+export type PaperStatusCode = 1 | 2 | 3 | 4 | 5 | 6
+export type DecisionTypeCode = 1 | 2 | 3 | 4
+export type ReviewAssignmentStatusCode = 1 | 2 | 3 | 4
+
+export interface BackendPaperAuthorDto {
+  id: string
+  fullName: string
+  email: string
+  organization: string
+  country: string
+  isCorresponding: boolean
+  displayOrder: number
+}
+
+export interface BackendPaperVersionDto {
+  id: string
+  versionNumber: number
+  documentId: string
+  fileName: string
+  fileSize: number
+  submissionNotes?: string | null
+  createdAt: string
+}
+
+export interface BackendPaperDecisionDto {
+  id: string
+  decisionType: DecisionTypeCode
+  decisionDate: string
+  commentsToAuthor?: string | null
+  internalNotes?: string | null
+}
+
+export interface BackendPaperReviewSummaryDto {
+  assignmentId: string
+  reviewerDisplayName: string
+  status: ReviewAssignmentStatusCode
+  dueDate: string
+  score?: number | null
+  recommendation?: DecisionTypeCode | null
+  evaluationSummary?: string | null
+  strengths?: string | null
+  weaknesses?: string | null
+  detailedComments?: string | null
+  confidentialCommentsToChair?: string | null
+}
+
+export interface BackendPaperDto {
+  id: string
+  conferenceId: string
+  conferenceAcronym: string
+  conferenceTitle: string
+  code: string
+  title: string
+  abstract: string
+  keywords?: string | null
+  primaryTopicId?: string | null
+  primaryTopicName?: string | null
+  status: PaperStatusCode
+  submittedByUserId: string
+  documentId?: string | null
+  plagiarismRate?: number | null
+  plagiarismStatus?: string | null
+  aiSummary?: string | null
+  aiConfidence?: number | null
+  createdAt: string
+  updatedAt?: string | null
+  authors: BackendPaperAuthorDto[]
+  versions: BackendPaperVersionDto[]
+  reviews: BackendPaperReviewSummaryDto[]
+  decisions: BackendPaperDecisionDto[]
+}
+
+function toNullableGuid(value?: string | null): string | null {
+  if (!value) return null
+  const trimmed = value.trim()
+  if (!trimmed) return null
+
+  const cleanHex = trimmed.replace(/-/g, '')
+  if (/^[a-f0-9]{32}$/i.test(cleanHex)) {
+    return `${cleanHex.slice(0, 8)}-${cleanHex.slice(8, 12)}-${cleanHex.slice(12, 16)}-${cleanHex.slice(16, 20)}-${cleanHex.slice(20)}`
+  }
+
+  return trimmed
+}
+
+export interface CreatePaperPayload {
+  conferenceId: string
+  title: string
+  abstract: string
+  keywords?: string | null
+  primaryTopicId?: string | null
+  documentId?: string | null
+  fileName?: string | null
+  fileSize?: number | null
+  submissionNotes?: string | null
+  authors?: {
+    fullName: string
+    email: string
+    organization: string
+    country: string
+    isCorresponding: boolean
+  }[] | null
+}
+
+export interface UpdatePaperPayload {
+  title: string
+  abstract: string
+  keywords?: string | null
+  primaryTopicId?: string | null
+}
+
+export interface MakeDecisionPayload {
+  decisionType: DecisionTypeCode
+  commentsToAuthor?: string
+  internalNotes?: string
+}
 
 export const papersApi = {
   getAll: async (params?: {
+    conferenceId?: string
+    status?: PaperStatusCode
     search?: string
-    topic?: string
-    status?: string
-    reviewer?: string
-  }): Promise<PaperItem[]> => {
-    try {
-      const response = await axiosClient.get<ApiResponse<PaperItem[]> | PaperItem[]>('/papers', { params })
-      const resData = response.data
-      if (Array.isArray(resData)) {
-        return resData
-      }
-      if (resData && typeof resData === 'object' && 'data' in resData && Array.isArray(resData.data)) {
-        return resData.data
-      }
-      throw new Error('Invalid response structure')
-    } catch {
-      let filtered = [...mockPapers]
-      if (params?.search) {
-        const query = params.search.toLowerCase()
-        filtered = filtered.filter(
-          (p) =>
-            p.title.toLowerCase().includes(query) ||
-            p.code.toLowerCase().includes(query) ||
-            (typeof p.authors === 'string' && p.authors.toLowerCase().includes(query))
-        )
-      }
-      if (params?.status && params.status !== 'Tất cả') {
-        filtered = filtered.filter((p) => p.status === params.status)
-      }
-      if (params?.topic && params.topic !== 'Tất cả') {
-        filtered = filtered.filter((p) => p.topics.includes(params.topic!))
-      }
-      return filtered
-    }
+  }): Promise<BackendPaperDto[]> => {
+    const response = await axiosClient.get<ApiResponse<BackendPaperDto[]>>('/papers', {
+      params,
+    })
+    return unwrapApiResponse(response.data)
   },
 
-  getById: async (id: string): Promise<PaperItem | null> => {
-    try {
-      const response = await axiosClient.get<ApiResponse<PaperItem> | PaperItem>(`/papers/${id}`)
-      const resData = response.data
-      if (resData && 'id' in resData && resData.id) return resData as PaperItem
-      if (resData && 'data' in resData && resData.data?.id) return resData.data
-      throw new Error('Not found')
-    } catch {
-      const cleanId = id.replace('#', '')
-      const found = mockPapers.find((p) => p.id === cleanId || p.code === id || p.id === id)
-      return found || mockPapers[0]
-    }
+  getById: async (id: string): Promise<BackendPaperDto> => {
+    const response = await axiosClient.get<ApiResponse<BackendPaperDto>>(`/papers/${id}`)
+    return unwrapApiResponse(response.data)
   },
 
-  create: async (paper: Partial<PaperItem>): Promise<PaperItem> => {
-    try {
-      const response = await axiosClient.post<ApiResponse<PaperItem> | PaperItem>('/papers', paper)
-      const resData = response.data
-      if (resData && 'id' in resData && resData.id) return resData as PaperItem
-      if (resData && 'data' in resData && resData.data?.id) return resData.data
-      throw new Error('Fallback to mock')
-    } catch {
-      const newPaper: PaperItem = {
-        id: `SUB-${136 + Math.floor(Math.random() * 100)}`,
-        code: `#SUB-${136 + Math.floor(Math.random() * 100)}`,
-        title: paper.title || 'Bài báo khoa học mới',
-        authors: paper.authors || 'Tác giả',
-        topics: paper.topics || ['AI/ML'],
-        status: 'Mới nộp',
-        submissionDate: new Date().toLocaleDateString('vi-VN'),
-        aiConfidence: 85,
-        ...paper,
-      }
-      mockPapers.unshift(newPaper)
-      return newPaper
+  submit: async (payload: CreatePaperPayload): Promise<BackendPaperDto> => {
+    const normalizedPayload = {
+      conferenceId: toNullableGuid(payload.conferenceId) ?? payload.conferenceId,
+      title: payload.title.trim(),
+      abstract: payload.abstract.trim(),
+      keywords: payload.keywords?.trim() || null,
+      primaryTopicId: toNullableGuid(payload.primaryTopicId),
+      documentId: toNullableGuid(payload.documentId),
+      fileName: payload.fileName?.trim() || null,
+      fileSize: payload.fileSize ?? null,
+      submissionNotes: payload.submissionNotes?.trim() || null,
+      authors: payload.authors && payload.authors.length > 0 ? payload.authors : null,
     }
+    const response = await axiosClient.post<ApiResponse<BackendPaperDto>>(
+      '/papers',
+      normalizedPayload,
+      { headers: { 'Content-Type': 'application/json' } },
+    )
+    return unwrapApiResponse(response.data)
+  },
+
+  update: async (id: string, payload: UpdatePaperPayload): Promise<BackendPaperDto> => {
+    const normalizedPayload = {
+      title: payload.title.trim(),
+      abstract: payload.abstract.trim(),
+      keywords: payload.keywords?.trim() || null,
+      primaryTopicId: toNullableGuid(payload.primaryTopicId),
+    }
+    const response = await axiosClient.put<ApiResponse<BackendPaperDto>>(
+      `/papers/${id}`,
+      normalizedPayload,
+      { headers: { 'Content-Type': 'application/json' } },
+    )
+    return unwrapApiResponse(response.data)
+  },
+
+  addVersion: async (
+    id: string,
+    payload: {
+      documentId: string
+      fileName: string
+      fileSize: number
+      submissionNotes?: string | null
+    },
+  ): Promise<BackendPaperDto> => {
+    const normalizedPayload = {
+      documentId: toNullableGuid(payload.documentId) ?? payload.documentId,
+      fileName: payload.fileName.trim(),
+      fileSize: payload.fileSize,
+      submissionNotes: payload.submissionNotes?.trim() || null,
+    }
+    const response = await axiosClient.post<ApiResponse<BackendPaperDto>>(
+      `/papers/${id}/versions`,
+      normalizedPayload,
+      { headers: { 'Content-Type': 'application/json' } },
+    )
+    return unwrapApiResponse(response.data)
+  },
+
+  withdraw: async (id: string): Promise<BackendPaperDto> => {
+    const response = await axiosClient.post<ApiResponse<BackendPaperDto>>(
+      `/papers/${id}/withdraw`,
+    )
+    return unwrapApiResponse(response.data)
+  },
+
+  saveAiAnalysis: async (
+    id: string,
+    payload: {
+      aiSummary?: string
+      aiConfidence?: number
+      plagiarismRate?: number
+      plagiarismStatus?: string
+    },
+  ): Promise<BackendPaperDto> => {
+    const response = await axiosClient.put<ApiResponse<BackendPaperDto>>(
+      `/papers/${id}/ai-analysis`,
+      payload,
+    )
+    return unwrapApiResponse(response.data)
+  },
+
+  makeDecision: async (id: string, payload: MakeDecisionPayload): Promise<BackendPaperDto> => {
+    const response = await axiosClient.post<ApiResponse<BackendPaperDto>>(
+      `/papers/${id}/decision`,
+      payload,
+    )
+    return unwrapApiResponse(response.data)
   },
 }

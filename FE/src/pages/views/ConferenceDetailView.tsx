@@ -10,6 +10,7 @@ import {
   HelpCircle,
   PlusCircle,
 } from 'lucide-react'
+import { useToast } from '../../components/ui/ToastProvider'
 
 interface ConferenceDetailViewProps {
   paperId?: string
@@ -22,32 +23,31 @@ export const ConferenceDetailView: React.FC<ConferenceDetailViewProps> = ({
   onBackToPortal,
   onNavigateToSubmit,
 }) => {
+  const toast = useToast()
+
   return (
     <div className="space-y-6">
-      {/* Top Header & Breadcrumb */}
+      {/* Header Bar */}
       <div className="view-header-bar">
         <div>
-          <div className="flex items-center gap-2 text-xs text-slate-500 mb-1">
-            {onBackToPortal && (
-              <button
-                type="button"
-                className="hover:text-slate-900 flex items-center gap-1 font-semibold text-[#1E40AF]"
-                onClick={onBackToPortal}
-              >
-                <ArrowLeft size={13} />
-                <span>Cổng thông tin</span>
-              </button>
-            )}
-            <span>/</span>
-            <span className="font-mono-code font-bold text-slate-900">
+          {onBackToPortal && (
+            <button
+              type="button"
+              className="hover:text-slate-900 flex items-center gap-1 text-xs font-semibold text-[#1E40AF] mb-2"
+              onClick={onBackToPortal}
+            >
+              <ArrowLeft size={13} />
+              <span>Quay lại Cổng thông tin</span>
+            </button>
+          )}
+          <div className="flex items-center gap-2 flex-wrap">
+            <h1 className="view-title-main">
+              Hội thảo Trí tuệ Nhân tạo Việt Nam 2026 (VCAI 2026)
+            </h1>
+            <span className="craft-status-pill pill-blue font-mono-code">
               {paperId}
             </span>
-            <span>/</span>
-            <span>Chi tiết Hội thảo & Thẩm định</span>
           </div>
-          <h1 className="view-title-main">
-            Hội thảo Trí tuệ Nhân tạo Việt Nam 2026 (VCAI 2026)
-          </h1>
           <p className="view-sub-text">
             Hội thảo chuyên sâu về AI, Computer Vision và Kiến trúc Hệ thống An toàn
           </p>
@@ -57,9 +57,7 @@ export const ConferenceDetailView: React.FC<ConferenceDetailViewProps> = ({
           <button
             type="button"
             className="btn-secondary-craft"
-            onClick={() =>
-              alert(`Mở Secure Viewer cho bài báo ${paperId} kèm dấu thủy vân số độc bản.`)
-            }
+            onClick={() => toast.info('Chức năng hiện chưa khả dụng.')}
           >
             <FileText size={14} />
             <span>Đọc với Secure Viewer</span>
@@ -272,7 +270,7 @@ export const ConferenceDetailView: React.FC<ConferenceDetailViewProps> = ({
               <button
                 type="button"
                 className="btn-secondary-craft w-full justify-center text-xs"
-                onClick={() => alert('Đang tải IEEE Template (.DOCX)...')}
+                onClick={() => toast.info('Chức năng hiện chưa khả dụng.')}
               >
                 <Download size={13} />
                 <span>Tải Mẫu IEEE Template (.DOCX)</span>
@@ -280,7 +278,7 @@ export const ConferenceDetailView: React.FC<ConferenceDetailViewProps> = ({
               <button
                 type="button"
                 className="btn-secondary-craft w-full justify-center text-xs"
-                onClick={() => alert('Đang tải IEEE LaTeX Template (.ZIP)...')}
+                onClick={() => toast.info('Chức năng hiện chưa khả dụng.')}
               >
                 <Download size={13} />
                 <span>Tải Gói LaTeX Template (.ZIP)</span>

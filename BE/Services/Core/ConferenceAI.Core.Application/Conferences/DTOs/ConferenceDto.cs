@@ -12,6 +12,7 @@ public class ConferenceDto
     public DateTime StartDate { get; init; }
     public DateTime EndDate { get; init; }
     public string? Location { get; init; }
+    public string? ReviewCriteria { get; init; }
     public ConferenceStatus Status { get; init; }
     public Guid? CreatedBy { get; init; }
     public DateTime CreatedAt { get; init; }

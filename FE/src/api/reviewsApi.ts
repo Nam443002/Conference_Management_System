@@ -1,72 +1,116 @@
 import { axiosClient } from './axiosClient'
-import type { ReviewerItem, ReviewerStats } from '../types/reviewer'
-import type { ApiResponse } from '../types/api'
-import { mockReviewers, mockReviewerStats } from '../mock/conferenceData'
+import { unwrapApiResponse, type ApiResponse } from '../types/apiResponse'
+import type { DecisionTypeCode, ReviewAssignmentStatusCode } from './papersApi'
+
+export interface ReviewerCandidateDto {
+  userId: string
+  fullName: string
+  email: string
+  organization: string
+  academicTitle?: string | null
+  researchFields?: string | null
+  activeAssignmentsCount: number
+  completedReviewsCount: number
+  averageScoreGiven?: number | null
+}
+
+export interface ReviewDetailDto {
+  id: string
+  score: number
+  evaluationSummary: string
+  strengths?: string | null
+  weaknesses?: string | null
+  detailedComments?: string | null
+  confidentialCommentsToChair?: string | null
+  recommendation: DecisionTypeCode
+  createdAt: string
+}
+
+export interface ReviewAssignmentDto {
+  id: string
+  paperId: string
+  paperCode: string
+  paperTitle: string
+  paperAbstract: string
+  conferenceAcronym: string
+  reviewerId: string
+  reviewerName: string
+  reviewerEmail: string
+  status: ReviewAssignmentStatusCode
+  assignedDate: string
+  dueDate: string
+  invitationNote?: string | null
+  responseDate?: string | null
+  responseReason?: string | null
+  review?: ReviewDetailDto | null
+}
 
 export const reviewsApi = {
-  getAllReviewers: async (params?: {
-    search?: string
-    expertise?: string
-    loadStatus?: string
-    status?: string
-  }): Promise<ReviewerItem[]> => {
-    try {
-      const response = await axiosClient.get<ApiResponse<ReviewerItem[]> | ReviewerItem[]>('/reviews/reviewers', { params })
-      const resData = response.data
-      if (Array.isArray(resData)) {
-        return resData
-      }
-      if (resData && typeof resData === 'object' && 'data' in resData && Array.isArray(resData.data)) {
-        return resData.data
-      }
-      throw new Error('Not an array')
-    } catch {
-      let filtered = [...mockReviewers]
-      if (params?.search) {
-        const query = params.search.toLowerCase()
-        filtered = filtered.filter(
-          (r) =>
-            r.name.toLowerCase().includes(query) ||
-            r.institution.toLowerCase().includes(query) ||
-            r.academicTitle.toLowerCase().includes(query)
-        )
-      }
-      if (params?.status && params.status !== 'Tất cả') {
-        filtered = filtered.filter((r) => r.status === params.status)
-      }
-      if (params?.loadStatus === 'Còn chỗ') {
-        filtered = filtered.filter((r) => r.assignedPapersCount < r.maxPapersCount)
-      } else if (params?.loadStatus === 'Đã đầy') {
-        filtered = filtered.filter((r) => r.assignedPapersCount >= r.maxPapersCount)
-      }
-      if (params?.expertise && params.expertise !== 'Tất cả') {
-        filtered = filtered.filter((r) => r.expertise.includes(params.expertise!))
-      }
-      return filtered
-    }
+  getReviewerCandidates: async (): Promise<ReviewerCandidateDto[]> => {
+    const response = await axiosClient.get<ApiResponse<ReviewerCandidateDto[]>>(
+      '/reviews/reviewers',
+    )
+    return unwrapApiResponse(response.data)
   },
 
-  getStats: async (): Promise<ReviewerStats> => {
-    try {
-      const response = await axiosClient.get<ApiResponse<ReviewerStats> | ReviewerStats>('/reviews/stats')
-      const resData = response.data
-      if (resData && 'totalReviewers' in resData) return resData as ReviewerStats
-      if (resData && 'data' in resData && resData.data?.totalReviewers) return resData.data
-      return mockReviewerStats
-    } catch {
-      return mockReviewerStats
-    }
+  getAssignments: async (params?: {
+    paperId?: string
+    mineOnly?: boolean
+  }): Promise<ReviewAssignmentDto[]> => {
+    const response = await axiosClient.get<ApiResponse<ReviewAssignmentDto[]>>(
+      '/reviews/assignments',
+      { params },
+    )
+    return unwrapApiResponse(response.data)
   },
 
-  inviteReviewer: async (reviewerId: string, paperId?: string): Promise<{ success: boolean; message: string }> => {
-    try {
-      const response = await axiosClient.post<ApiResponse<{ success: boolean; message: string }> | { success: boolean; message: string }>('/reviews/invite', { reviewerId, paperId })
-      const resData = response.data
-      if (resData && 'message' in resData) return resData as { success: boolean; message: string }
-      if (resData && 'data' in resData && resData.data?.message) return resData.data
-      return { success: true, message: 'Đã gửi lời mời!' }
-    } catch {
-      return { success: true, message: 'Đã gửi lời mời phản biện thành công!' }
-    }
+  assignReviewer: async (payload: {
+    paperId: string
+    reviewerId: string
+    dueDate: string
+    invitationNote?: string
+  }): Promise<ReviewAssignmentDto> => {
+    const response = await axiosClient.post<ApiResponse<ReviewAssignmentDto>>(
+      '/reviews/assignments',
+      payload,
+    )
+    return unwrapApiResponse(response.data)
+  },
+
+  acceptAssignment: async (assignmentId: string): Promise<ReviewAssignmentDto> => {
+    const response = await axiosClient.post<ApiResponse<ReviewAssignmentDto>>(
+      `/reviews/assignments/${assignmentId}/accept`,
+    )
+    return unwrapApiResponse(response.data)
+  },
+
+  declineAssignment: async (
+    assignmentId: string,
+    reason?: string,
+  ): Promise<ReviewAssignmentDto> => {
+    const response = await axiosClient.post<ApiResponse<ReviewAssignmentDto>>(
+      `/reviews/assignments/${assignmentId}/decline`,
+      { reason },
+    )
+    return unwrapApiResponse(response.data)
+  },
+
+  submitReview: async (
+    assignmentId: string,
+    payload: {
+      score: number
+      evaluationSummary: string
+      recommendation: DecisionTypeCode
+      strengths?: string
+      weaknesses?: string
+      detailedComments?: string
+      confidentialCommentsToChair?: string
+    },
+  ): Promise<ReviewAssignmentDto> => {
+    const response = await axiosClient.post<ApiResponse<ReviewAssignmentDto>>(
+      `/reviews/assignments/${assignmentId}/submit`,
+      payload,
+    )
+    return unwrapApiResponse(response.data)
   },
 }

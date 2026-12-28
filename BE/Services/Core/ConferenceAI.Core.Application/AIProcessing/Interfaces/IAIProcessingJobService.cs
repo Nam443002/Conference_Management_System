@@ -7,18 +7,19 @@ public interface IAIProcessingJobService
     Task<AIProcessingJobDto> EnqueueAsync(
         string documentId,
         Guid ownerId,
-        bool canAccessAll = false,
         CancellationToken cancellationToken = default);
+
+    AIProcessingJobDto? Get(
+        Guid jobId,
+        Guid ownerId);
 
     Task<AIProcessingJobDto?> GetAsync(
         Guid jobId,
         Guid ownerId,
-        bool canAccessAll = false,
         CancellationToken cancellationToken = default);
 
     Task<AIProcessingJobDto?> GetLatestByDocumentAsync(
         string documentId,
         Guid ownerId,
-        bool canAccessAll = false,
         CancellationToken cancellationToken = default);
 }

@@ -160,6 +160,9 @@ public class Conference : AuditedEntity
     public void CloseSubmission(Guid? updatedByUserId = null) =>
         ChangeStatus(ConferenceStatus.SubmissionClosed, updatedByUserId);
 
+    public void ReopenSubmission(Guid? updatedByUserId = null) =>
+        ChangeStatus(ConferenceStatus.OpenForSubmission, updatedByUserId);
+
     public void StartReview(Guid? updatedByUserId = null) =>
         ChangeStatus(ConferenceStatus.UnderReview, updatedByUserId);
 
@@ -180,6 +183,7 @@ public class Conference : AuditedEntity
         {
             (ConferenceStatus.Draft, ConferenceStatus.OpenForSubmission) => true,
             (ConferenceStatus.OpenForSubmission, ConferenceStatus.SubmissionClosed) => true,
+            (ConferenceStatus.SubmissionClosed, ConferenceStatus.OpenForSubmission) => true,
             (ConferenceStatus.SubmissionClosed, ConferenceStatus.UnderReview) => true,
             (ConferenceStatus.UnderReview, ConferenceStatus.Completed) => true,
             (ConferenceStatus.Completed, ConferenceStatus.Archived) => true,

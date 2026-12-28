@@ -7,6 +7,7 @@ import {
   Eye,
   UserCheck,
 } from 'lucide-react'
+import { useToast } from '../../components/ui/ToastProvider'
 
 interface OrganizerSubmissionsViewProps {
   onSelectPaper?: (paperId: string) => void
@@ -90,6 +91,7 @@ const mockSubmissions: SubmissionItem[] = [
 export const OrganizerSubmissionsView: React.FC<
   OrganizerSubmissionsViewProps
 > = ({ onSelectPaper }) => {
+  const toast = useToast()
   const [searchTerm, setSearchTerm] = useState('')
   const [selectedTrack, setSelectedTrack] = useState('all')
   const [selectedStatus, setSelectedStatus] = useState('all')
@@ -135,7 +137,7 @@ export const OrganizerSubmissionsView: React.FC<
           <button
             type="button"
             className="btn-secondary-craft"
-            onClick={() => alert('Xuất danh sách bài nộp ra Excel (CSV)...')}
+            onClick={() => toast.info('Chức năng hiện chưa khả dụng.')}
           >
             <Download size={14} />
             <span>Xuất dữ liệu Excel</span>
@@ -143,9 +145,7 @@ export const OrganizerSubmissionsView: React.FC<
           <button
             type="button"
             className="btn-primary-craft"
-            onClick={() =>
-              alert(`Thực hiện tác vụ hàng loạt trên ${selectedIds.length} bài nộp đã chọn.`)
-            }
+            onClick={() => toast.info('Chức năng hiện chưa khả dụng.')}
           >
             <CheckCircle2 size={14} />
             <span>Tác vụ hàng loạt ({selectedIds.length})</span>
@@ -308,7 +308,7 @@ export const OrganizerSubmissionsView: React.FC<
                             if (onSelectPaper) {
                               onSelectPaper(sub.paperCode)
                             } else {
-                              alert(`Xem chi tiết bài báo ${sub.paperCode}`)
+                              toast.info('Chức năng hiện chưa khả dụng.')
                             }
                           }}
                         >
@@ -319,9 +319,7 @@ export const OrganizerSubmissionsView: React.FC<
                           <button
                             type="button"
                             className="py-1 px-2.5 rounded-lg text-[11px] font-semibold bg-blue-50 text-[#1E40AF] border border-blue-200 hover:bg-blue-100 transition-colors inline-flex items-center gap-1"
-                            onClick={() =>
-                              alert(`Gán reviewer cho bài nộp ${sub.paperCode}`)
-                            }
+                            onClick={() => toast.info('Chức năng hiện chưa khả dụng.')}
                           >
                             <UserCheck size={12} />
                             <span>Gán Reviewer</span>
@@ -330,9 +328,7 @@ export const OrganizerSubmissionsView: React.FC<
                           <button
                             type="button"
                             className="py-1 px-2.5 rounded-lg text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 transition-colors inline-flex items-center gap-1"
-                            onClick={() =>
-                              alert(`Phê duyệt quyết định học thuật cho bài ${sub.paperCode}`)
-                            }
+                            onClick={() => toast.info('Chức năng hiện chưa khả dụng.')}
                           >
                             <CheckCircle2 size={12} />
                             <span>Phê duyệt</span>

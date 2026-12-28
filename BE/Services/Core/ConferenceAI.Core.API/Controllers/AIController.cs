@@ -1,4 +1,3 @@
-using ConferenceAI.Constants.Authorization;
 using ConferenceAI.Core.Application.AIProcessing.Interfaces;
 using ConferenceAI.Core.Application.AIProcessing.Models;
 using ConferenceAI.Core.Application.Common.Interfaces;
@@ -39,7 +38,6 @@ public sealed class AIController : ApiControllerBase
         var job = await _jobs.EnqueueAsync(
             request.DocumentId,
             RequireOwnerId(),
-            CanAccessAllDocuments(),
             cancellationToken);
 
         return AcceptedAtAction(
@@ -61,7 +59,6 @@ public sealed class AIController : ApiControllerBase
         var job = await _jobs.GetAsync(
             jobId,
             RequireOwnerId(),
-            CanAccessAllDocuments(),
             cancellationToken)
             ?? throw new KeyNotFoundException(
                 "Không tìm thấy AI job.");
@@ -77,18 +74,12 @@ public sealed class AIController : ApiControllerBase
         var job = await _jobs.GetLatestByDocumentAsync(
             documentId,
             RequireOwnerId(),
-            CanAccessAllDocuments(),
             cancellationToken)
             ?? throw new KeyNotFoundException(
                 "Chưa có kết quả phân tích AI cho tài liệu này.");
 
         return Success(job);
     }
-
-    private bool CanAccessAllDocuments() =>
-        _currentUser.IsInRole(RoleNames.Administrator) ||
-        _currentUser.IsInRole(RoleNames.Organizer) ||
-        _currentUser.IsInRole(RoleNames.Reviewer);
 
     private Guid RequireOwnerId() =>
         _currentUser.UserId

@@ -30,8 +30,8 @@ public sealed class AIProcessingJobServiceTests
             new FakeFileStorage(ownerId),
             extractor ?? new FakePdfExtractor(),
             analyzer ?? new FakeAnalyzer(),
-            provider.GetRequiredService<IServiceScopeFactory>(),
-            NullLogger<AIProcessingJobService>.Instance);
+            NullLogger<AIProcessingJobService>.Instance,
+            provider.GetRequiredService<IServiceScopeFactory>());
 
     [Fact]
     public async Task EnqueueAsync_ProcessesPdfAndStoresCompletedResult()
@@ -249,8 +249,8 @@ public sealed class AIProcessingJobServiceTests
             new DisappearingFileStorage(ownerId),
             new FakePdfExtractor(),
             new FakeAnalyzer(),
-            provider.GetRequiredService<IServiceScopeFactory>(),
-            NullLogger<AIProcessingJobService>.Instance);
+            NullLogger<AIProcessingJobService>.Instance,
+            provider.GetRequiredService<IServiceScopeFactory>());
 
         await service.StartAsync(CancellationToken.None);
         try

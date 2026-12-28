@@ -1,3 +1,5 @@
+using ConferenceAI.ApplicationBase.Exceptions;
+using ConferenceAI.Constants.Authorization;
 using ConferenceAI.Core.Application.Audit.DTOs;
 using ConferenceAI.Core.Application.Common.Interfaces;
 using ConferenceAI.Core.Domain.Audit;
@@ -72,6 +74,24 @@ public class AuditLogService : IAuditLogService
         Guid conferenceId,
         CancellationToken ct = default)
     {
+        if (!_currentUserService.IsInRole(RoleNames.Administrator))
+        {
+            var currentUserId = _currentUserService.UserId
+                ?? throw new UnauthorizedAccessException("Người dùng chưa đăng nhập.");
+
+            var conference = await _db.Conferences
+                .FirstOrDefaultAsync(c => c.Id == conferenceId, ct)
+                ?? throw new UserFriendlyException("Không tìm thấy hội thảo.", statusCode: 404);
+
+            if (conference.CreatedBy != currentUserId)
+            {
+                throw new UserFriendlyException(
+                    "Bạn không có quyền xem nhật ký của hội thảo này.",
+                    "FORBIDDEN",
+                    403);
+            }
+        }
+
         var logs = await _db.AuditLogs
             .Where(x => x.ConferenceId == conferenceId)
             .OrderByDescending(x => x.CreatedAt)

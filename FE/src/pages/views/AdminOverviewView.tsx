@@ -10,6 +10,7 @@ import {
   ShieldCheck,
   Clock,
 } from 'lucide-react'
+import { useToast } from '../../components/ui/ToastProvider'
 
 interface AdminOverviewViewProps {
   onNavigateToAccounts?: () => void
@@ -18,6 +19,8 @@ interface AdminOverviewViewProps {
 export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
   onNavigateToAccounts,
 }) => {
+  const toast = useToast()
+
   return (
     <div className="space-y-6">
       {/* Header Bar */}
@@ -32,7 +35,7 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
           <button
             type="button"
             className="btn-secondary-craft"
-            onClick={() => alert('Đang tạo báo cáo tổng hợp hệ thống (PDF)...')}
+            onClick={() => toast.info('Chức năng hiện chưa khả dụng.')}
           >
             <Download size={14} />
             <span>Xuất báo cáo hệ thống</span>

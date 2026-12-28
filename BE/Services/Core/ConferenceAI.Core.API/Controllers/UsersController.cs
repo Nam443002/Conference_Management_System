@@ -1,6 +1,7 @@
 using ConferenceAI.Constants.Authorization;
 using ConferenceAI.Core.Application.Identity.DTOs;
 using ConferenceAI.Core.Application.Identity.Services;
+using ConferenceAI.Core.Application.Conferences.Services;
 using ConferenceAI.WebAPIBase.Controllers;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -76,5 +77,17 @@ public class UsersController : ApiControllerBase
         await _identityService.UpdateUserRolesAsync(id, dto, cancellationToken);
         return Success<object?>(null, "Cập nhật vai trò người dùng thành công.");
     }
-}
 
+    /// <summary>
+    /// Thống kê tổng quan cho Dashboard.
+    /// </summary>
+    [Authorize(Roles = $"{RoleNames.Organizer},{RoleNames.Administrator}")]
+    [HttpGet("dashboard-summary")]
+    public async Task<IActionResult> GetDashboardSummary(
+        [FromServices] IConferenceService conferenceService,
+        CancellationToken cancellationToken)
+    {
+        var summary = await conferenceService.GetDashboardSummaryAsync(cancellationToken);
+        return Success(summary);
+    }
+}

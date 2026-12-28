@@ -21,8 +21,7 @@ RUN dotnet restore Services/Core/ConferenceAI.Core.API/ConferenceAI.Core.API.csp
 COPY . .
 RUN dotnet publish Services/Core/ConferenceAI.Core.API/ConferenceAI.Core.API.csproj \
     --configuration Release \
-    --output /app/publish \
-    --no-restore
+    --output /app/publish
 
 # --- Runtime stage ---
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime

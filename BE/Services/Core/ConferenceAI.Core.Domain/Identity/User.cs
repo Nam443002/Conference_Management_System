@@ -65,6 +65,12 @@ public class User : AuditedEntity
 
     public string? ProfileUrl { get; private set; }
 
+    public string? AvatarUrl { get; private set; }
+
+    public string? AcademicProofFileName { get; private set; }
+
+    public string? AcademicProofFilePath { get; private set; }
+
     public UserStatus Status { get; private set; }
 
     public DateTime? EmailVerifiedAt { get; private set; }
@@ -91,16 +97,48 @@ public class User : AuditedEntity
             throw new ArgumentException("Đơn vị công tác không được để trống.");
         if (string.IsNullOrWhiteSpace(country))
             throw new ArgumentException("Quốc gia/khu vực không được để trống.");
+        if (string.IsNullOrWhiteSpace(phoneNumber))
+            throw new ArgumentException("Số điện thoại không được để trống.");
 
         FullName = fullName.Trim();
         Organization = organization.Trim();
         Country = country.Trim();
+        SetExtendedProfile(
+            academicTitle,
+            department,
+            phoneNumber,
+            orcid,
+            researchFields,
+            profileUrl);
+    }
+
+    public void SetExtendedProfile(
+        string? academicTitle = null,
+        string? department = null,
+        string? phoneNumber = null,
+        string? orcid = null,
+        string? researchFields = null,
+        string? profileUrl = null)
+    {
         AcademicTitle = string.IsNullOrWhiteSpace(academicTitle) ? null : academicTitle.Trim();
         Department = string.IsNullOrWhiteSpace(department) ? null : department.Trim();
         PhoneNumber = string.IsNullOrWhiteSpace(phoneNumber) ? null : phoneNumber.Trim();
         Orcid = string.IsNullOrWhiteSpace(orcid) ? null : orcid.Trim();
         ResearchFields = string.IsNullOrWhiteSpace(researchFields) ? null : researchFields.Trim();
         ProfileUrl = string.IsNullOrWhiteSpace(profileUrl) ? null : profileUrl.Trim();
+        UpdatedAt = DateTime.UtcNow;
+    }
+
+    public void UpdateAvatar(string? avatarUrl)
+    {
+        AvatarUrl = string.IsNullOrWhiteSpace(avatarUrl) ? null : avatarUrl.Trim();
+        UpdatedAt = DateTime.UtcNow;
+    }
+
+    public void UpdateAcademicProof(string? fileName, string? filePath)
+    {
+        AcademicProofFileName = string.IsNullOrWhiteSpace(fileName) ? null : fileName.Trim();
+        AcademicProofFilePath = string.IsNullOrWhiteSpace(filePath) ? null : filePath.Trim();
         UpdatedAt = DateTime.UtcNow;
     }
 
