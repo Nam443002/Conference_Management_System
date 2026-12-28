@@ -17,6 +17,7 @@ import { OrganizerSubmissionsView } from '../pages/views/OrganizerSubmissionsVie
 import { AuthorPortalView } from '../pages/views/AuthorPortalView'
 import { ConferenceDetailView } from '../pages/views/ConferenceDetailView'
 import { AuthorCreateSubmissionView } from '../pages/views/AuthorCreateSubmissionView'
+import { DocumentAIWorkspaceView } from '../pages/views/DocumentAIWorkspaceView'
 
 interface RoleMeta {
   section: string
@@ -128,6 +129,9 @@ export const MainLayout: React.FC = () => {
           />
         )
       }
+      if (activeItem.id === 'ai') {
+        return <DocumentAIWorkspaceView />
+      }
       // Fallback for other admin items
       return (
         <div className="craft-surface p-8">
@@ -182,6 +186,9 @@ export const MainLayout: React.FC = () => {
             }}
           />
         )
+      }
+      if (activeItem.id === 'ai-outline') {
+        return <DocumentAIWorkspaceView />
       }
       // Fallback for other organizer items
       return (
@@ -245,6 +252,9 @@ export const MainLayout: React.FC = () => {
             }}
           />
         )
+      }
+      if (activeItem.id === 'ai-assistant') {
+        return <DocumentAIWorkspaceView />
       }
       // Fallback for other author items
       return (

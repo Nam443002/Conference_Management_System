@@ -1,7 +1,8 @@
+import axios from 'axios'
 import { axiosClient } from './axiosClient'
 import type { ApiResponse } from '../types/apiResponse'
 
-export type AIProcessingJobStatus = 0 | 1 | 2 | 3 | 'Queued' | 'Processing' | 'Completed' | 'Failed'
+export type AIProcessingJobStatus = 'Queued' | 'Processing' | 'Completed' | 'Failed'
 
 export interface DocumentAnalysisResult {
   documentType: string
@@ -14,33 +15,61 @@ export interface DocumentAnalysisResult {
   risks: string[]
 }
 
-export interface AIProcessingJob {
+interface RawAIProcessingJobDto {
+  id: string
+  documentId: string
+  ownerId: string
+  status: AIProcessingJobStatus | number
+  progress: number
+  message: string
+  result?: DocumentAnalysisResult | null
+  errorCode?: string | null
+  createdAtUtc: string
+  updatedAtUtc: string
+}
+
+export interface AIProcessingJobDto {
   id: string
   documentId: string
   ownerId: string
   status: AIProcessingJobStatus
   progress: number
   message: string
-  result: DocumentAnalysisResult | null
-  errorCode: string | null
+  result?: DocumentAnalysisResult | null
+  errorCode?: string | null
   createdAtUtc: string
   updatedAtUtc: string
 }
+
+export type AIProcessingJob = AIProcessingJobDto
 
 export interface AnalyzeDocumentOptions {
   pollIntervalMs?: number
   timeoutMs?: number
   signal?: AbortSignal
-  onProgress?: (job: AIProcessingJob) => void
+  onProgress?: (job: AIProcessingJobDto) => void
 }
 
 const DOCUMENT_ID_PATTERN = /^[a-f0-9]{32}$/i
 
-const isCompletedStatus = (status: AIProcessingJobStatus): boolean =>
-  status === 2 || status === 'Completed'
+const statusFromNumber: AIProcessingJobStatus[] = [
+  'Queued',
+  'Processing',
+  'Completed',
+  'Failed',
+]
 
-const isFailedStatus = (status: AIProcessingJobStatus): boolean =>
-  status === 3 || status === 'Failed'
+function normalizeJob(raw: RawAIProcessingJobDto): AIProcessingJobDto {
+  const status: AIProcessingJobStatus =
+    typeof raw.status === 'number'
+      ? (statusFromNumber[raw.status] ?? 'Failed')
+      : raw.status
+
+  return {
+    ...raw,
+    status,
+  }
+}
 
 const delay = (ms: number, signal?: AbortSignal): Promise<void> =>
   new Promise((resolve, reject) => {
@@ -63,8 +92,8 @@ const delay = (ms: number, signal?: AbortSignal): Promise<void> =>
   })
 
 export const aiApi = {
-  createJob: async (documentId: string, signal?: AbortSignal): Promise<AIProcessingJob> => {
-    const response = await axiosClient.post<ApiResponse<AIProcessingJob>>(
+  createJob: async (documentId: string, signal?: AbortSignal): Promise<AIProcessingJobDto> => {
+    const response = await axiosClient.post<ApiResponse<RawAIProcessingJobDto>>(
       '/ai/jobs',
       { documentId },
       { signal },
@@ -75,11 +104,11 @@ export const aiApi = {
       throw new Error(response.data?.message || 'Không thể khởi tạo hàng đợi phân tích AI.')
     }
 
-    return job
+    return normalizeJob(job)
   },
 
-  getJob: async (jobId: string, signal?: AbortSignal): Promise<AIProcessingJob> => {
-    const response = await axiosClient.get<ApiResponse<AIProcessingJob>>(
+  getJob: async (jobId: string, signal?: AbortSignal): Promise<AIProcessingJobDto> => {
+    const response = await axiosClient.get<ApiResponse<RawAIProcessingJobDto>>(
       `/ai/jobs/${encodeURIComponent(jobId)}`,
       { signal },
     )
@@ -89,10 +118,28 @@ export const aiApi = {
       throw new Error(response.data?.message || 'Không tìm thấy trạng thái tác vụ AI.')
     }
 
-    return job
+    return normalizeJob(job)
   },
 
-  waitForJob: async (jobId: string, options?: AnalyzeDocumentOptions): Promise<AIProcessingJob> => {
+  getLatestByDocument: async (
+    documentId: string,
+    signal?: AbortSignal,
+  ): Promise<AIProcessingJobDto | null> => {
+    try {
+      const response = await axiosClient.get<ApiResponse<RawAIProcessingJobDto>>(
+        `/ai/jobs/document/${encodeURIComponent(documentId)}`,
+        { signal },
+      )
+      return response.data?.data ? normalizeJob(response.data.data) : null
+    } catch (error) {
+      if (axios.isAxiosError(error) && error.response?.status === 404) {
+        return null
+      }
+      throw error
+    }
+  },
+
+  waitForJob: async (jobId: string, options?: AnalyzeDocumentOptions): Promise<AIProcessingJobDto> => {
     const pollIntervalMs = options?.pollIntervalMs ?? 1500
     const timeoutMs = options?.timeoutMs ?? 180_000
     const deadline = Date.now() + timeoutMs
@@ -101,16 +148,16 @@ export const aiApi = {
       const job = await aiApi.getJob(jobId, options?.signal)
       options?.onProgress?.(job)
 
-      if (isCompletedStatus(job.status)) {
+      if (job.status === 'Completed') {
         return job
       }
 
-      if (isFailedStatus(job.status)) {
+      if (job.status === 'Failed') {
         throw new Error(job.message || 'Phân tích tài liệu bằng AI thất bại.')
       }
 
       if (Date.now() >= deadline) {
-        throw new Error('Quá thời gian chờ kết quả phân tích từ Ollama local.')
+        throw new Error('Quá thời gian chờ kết quả phân tích từ Ollama.')
       }
 
       await delay(pollIntervalMs, options?.signal)
@@ -124,7 +171,7 @@ export const aiApi = {
     const queuedJob = await aiApi.createJob(documentId, options?.signal)
     options?.onProgress?.(queuedJob)
 
-    if (isCompletedStatus(queuedJob.status) && queuedJob.result) {
+    if (queuedJob.status === 'Completed' && queuedJob.result) {
       return queuedJob.result
     }
 

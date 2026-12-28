@@ -1,3 +1,4 @@
+import axios from 'axios'
 import { axiosClient } from './axiosClient'
 import type { ApiResponse } from '../types/apiResponse'
 
@@ -10,12 +11,40 @@ export interface StoredDocument {
   createdAtUtc: string
 }
 
+export type StoredDocumentDto = StoredDocument
+
+export function extractApiError(
+  error: unknown,
+  fallback: string,
+): { message: string; code?: string } {
+  if (axios.isAxiosError(error)) {
+    const data = error.response?.data as Partial<ApiResponse<unknown>> | undefined
+    if (data?.message) {
+      return {
+        message: data.message,
+        code: data.errors?.[0],
+      }
+    }
+    if (error.message) {
+      return { message: error.message }
+    }
+  }
+  return { message: fallback }
+}
+
 export const documentsApi = {
-  uploadPdf: async (file: File, signal?: AbortSignal): Promise<StoredDocument> => {
+  list: async (signal?: AbortSignal): Promise<StoredDocumentDto[]> => {
+    const response = await axiosClient.get<ApiResponse<StoredDocumentDto[]>>('/documents', {
+      signal,
+    })
+    return response.data.data ?? []
+  },
+
+  uploadPdf: async (file: File, signal?: AbortSignal): Promise<StoredDocumentDto> => {
     const formData = new FormData()
     formData.append('file', file)
 
-    const response = await axiosClient.post<ApiResponse<StoredDocument>>('/documents', formData, {
+    const response = await axiosClient.post<ApiResponse<StoredDocumentDto>>('/documents', formData, {
       signal,
     })
 
@@ -27,7 +56,7 @@ export const documentsApi = {
     return stored
   },
 
-  downloadPdf: async (documentId: string, signal?: AbortSignal): Promise<Blob> => {
+  downloadPdfBlob: async (documentId: string, signal?: AbortSignal): Promise<Blob> => {
     const response = await axiosClient.get<Blob>(`/documents/${encodeURIComponent(documentId)}`, {
       responseType: 'blob',
       signal,
@@ -36,9 +65,25 @@ export const documentsApi = {
     return response.data
   },
 
+  downloadPdf: async (documentId: string, fallbackFileName: string): Promise<void> => {
+    const blob = await documentsApi.downloadPdfBlob(documentId)
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = fallbackFileName
+    document.body.appendChild(anchor)
+    anchor.click()
+    anchor.remove()
+    URL.revokeObjectURL(url)
+  },
+
   deletePdf: async (documentId: string, signal?: AbortSignal): Promise<void> => {
     await axiosClient.delete(`/documents/${encodeURIComponent(documentId)}`, {
       signal,
     })
+  },
+
+  deleteDocument: async (documentId: string, signal?: AbortSignal): Promise<void> => {
+    await documentsApi.deletePdf(documentId, signal)
   },
 }
