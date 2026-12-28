@@ -4,6 +4,7 @@ using ConferenceAI.Core.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -61,7 +62,8 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
 
             if (useInMemory)
             {
-                // Gỡ bỏ cấu hình DbContext PostgreSQL mặc định
+                // Gỡ bỏ cấu hình DbContext PostgreSQL mặc định (bao gồm OptionsConfiguration ở EF Core 9/10)
+                services.RemoveAll<IDbContextOptionsConfiguration<ConferenceDbContext>>();
                 services.RemoveAll<DbContextOptions<ConferenceDbContext>>();
                 services.RemoveAll<ConferenceDbContext>();
                 services.RemoveAll<IConferenceDbContext>();
