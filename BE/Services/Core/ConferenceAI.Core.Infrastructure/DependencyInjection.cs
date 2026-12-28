@@ -1,8 +1,12 @@
 
 using System;
 using System.IO;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Sockets;
 using System.Security.Claims;
 using System.Text;
+using System.Text.RegularExpressions;
 using ConferenceAI.Constants.Authorization;
 using ConferenceAI.Core.Application.Common.Interfaces;
 using ConferenceAI.Core.Application.AIProcessing.Interfaces;
@@ -20,6 +24,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 
 namespace ConferenceAI.Core.Infrastructure;
@@ -106,12 +112,44 @@ public static class DependencyInjection
             ? storageOptions.RootPath
             : Path.Combine(contentRoot, storageOptions.RootPath);
 
-        services.AddSingleton<IFileStorageService>(
+        services.AddSingleton(
             new LocalFileStorageService(
                 storageRoot,
                 storageOptions.MaxPdfBytes));
 
-        services.AddSingleton<IPdfTextExtractor, PdfPigTextExtractor>();
+        services.AddSingleton<DatabaseFileStorageService>();
+        services.AddSingleton<IFileStorageService>(
+            provider => provider.GetRequiredService<DatabaseFileStorageService>());
+        services.AddSingleton<IDocumentAccessService>(
+            provider => provider.GetRequiredService<DatabaseFileStorageService>());
+
+        var ocrSection = configuration.GetSection(PdfOcrOptions.SectionName);
+        services
+            .AddOptions<PdfOcrOptions>()
+            .Bind(ocrSection)
+            .Validate(
+                options => options.Dpi is >= 72 and <= 400,
+                "PdfOcr:Dpi phải nằm trong khoảng 72 đến 400.")
+            .Validate(
+                options => options.MaxPages > 0,
+                "PdfOcr:MaxPages phải lớn hơn 0.")
+            .Validate(
+                options => options.TimeoutSeconds > 0,
+                "PdfOcr:TimeoutSeconds phải lớn hơn 0.")
+            .Validate(
+                options => !string.IsNullOrWhiteSpace(options.Languages) &&
+                           Regex.IsMatch(options.Languages, "^[a-zA-Z0-9_+]+$"),
+                "PdfOcr:Languages không hợp lệ.")
+            .ValidateOnStart();
+
+        services.AddSingleton<IPdfOcrService, TesseractPdfOcrService>();
+
+        services.AddSingleton<IPdfTextExtractor>(provider =>
+            new PdfPigTextExtractor(
+                PdfPigTextExtractor.DefaultMaxPages,
+                provider.GetRequiredService<IPdfOcrService>(),
+                provider.GetRequiredService<IOptions<PdfOcrOptions>>(),
+                provider.GetRequiredService<ILogger<PdfPigTextExtractor>>()));
 
         var ollamaSection = configuration.GetSection(
             OllamaOptions.SectionName);
@@ -119,8 +157,9 @@ public static class DependencyInjection
         var ollamaOptions = ollamaSection.Get<OllamaOptions>()
             ?? new OllamaOptions();
 
-        var ollamaUri = ValidateLocalOllamaUri(
-            ollamaOptions.BaseUrl);
+        var ollamaUri = ValidateOllamaUri(
+            ollamaOptions.BaseUrl,
+            ollamaOptions.AllowRemote);
 
         services
             .AddOptions<OllamaOptions>()
@@ -141,21 +180,23 @@ public static class DependencyInjection
             .Validate(
                 options => options.MaxChunks > 0,
                 "Ollama:MaxChunks phải lớn hơn 0.")
+            .Validate(
+                options => string.IsNullOrEmpty(options.ApiKey) ||
+                           (!options.ApiKey.Contains('\r') && !options.ApiKey.Contains('\n')),
+                "Ollama:ApiKey không hợp lệ.")
             .ValidateOnStart();
 
         services
             .AddHttpClient<IDocumentAIAnalyzer, OllamaDocumentAnalyzer>(
-                client =>
-                {
-                    client.BaseAddress = ollamaUri;
-                    client.Timeout = TimeSpan.FromSeconds(
-                        ollamaOptions.TimeoutSeconds);
-                })
+                client => ConfigureOllamaHttpClient(
+                    client,
+                    ollamaUri,
+                    ollamaOptions))
             .ConfigurePrimaryHttpMessageHandler(() =>
                 new SocketsHttpHandler
                 {
                     AllowAutoRedirect = false,
-                    UseProxy = false
+                    UseProxy = ollamaOptions.AllowRemote
                 });
 
         services.AddSingleton<AIProcessingJobService>();
@@ -167,23 +208,91 @@ public static class DependencyInjection
             provider => provider.GetRequiredService<AIProcessingJobService>());
     }
 
-    private static Uri ValidateLocalOllamaUri(string baseUrl)
+    public static void ConfigureOllamaHttpClient(
+        HttpClient client,
+        Uri baseAddress,
+        OllamaOptions options)
+    {
+        client.BaseAddress = baseAddress;
+        client.Timeout = TimeSpan.FromSeconds(
+            options.TimeoutSeconds);
+
+        if (options.AllowRemote)
+        {
+            client.DefaultRequestHeaders.TryAddWithoutValidation(
+                "ngrok-skip-browser-warning",
+                "true");
+        }
+
+        if (!string.IsNullOrWhiteSpace(options.ApiKey))
+        {
+            client.DefaultRequestHeaders.Authorization =
+                new AuthenticationHeaderValue(
+                    "Bearer",
+                    options.ApiKey.Trim());
+        }
+    }
+
+    public static Uri ValidateOllamaUri(
+        string baseUrl,
+        bool allowRemote)
     {
         if (!Uri.TryCreate(
                 baseUrl,
                 UriKind.Absolute,
                 out var uri) ||
-            uri.Scheme != Uri.UriSchemeHttp ||
-            !IsAllowedLocalOllamaHost(uri) ||
             !string.IsNullOrEmpty(uri.UserInfo) ||
             !string.IsNullOrEmpty(uri.Query) ||
             !string.IsNullOrEmpty(uri.Fragment))
         {
             throw new InvalidOperationException(
-                "Ollama:BaseUrl phải là HTTP local loopback hoặc host.docker.internal, ví dụ http://127.0.0.1:11434.");
+                "Ollama:BaseUrl không hợp lệ hoặc chứa userinfo, query hoặc fragment.");
         }
 
-        return uri;
+        if (!allowRemote)
+        {
+            var isAllowedLocalHost = uri.IsLoopback ||
+                string.Equals(uri.Host, "host.docker.internal", StringComparison.OrdinalIgnoreCase);
+
+            if (uri.Scheme != Uri.UriSchemeHttp || !isAllowedLocalHost)
+            {
+                throw new InvalidOperationException(
+                    "Ollama:BaseUrl phải là HTTP loopback local (hoặc host.docker.internal) khi AllowRemote = false, ví dụ http://127.0.0.1:11434.");
+            }
+        }
+        else
+        {
+            if (uri.Scheme != Uri.UriSchemeHttps)
+            {
+                throw new InvalidOperationException(
+                    "Ollama:BaseUrl bắt buộc dùng HTTPS khi AllowRemote = true.");
+            }
+
+            if (uri.IsLoopback || IsBlockedRemoteIp(uri.Host))
+            {
+                throw new InvalidOperationException(
+                    "Ollama:BaseUrl không được trỏ tới loopback hoặc địa chỉ link-local khi AllowRemote = true.");
+            }
+        }
+
+        return uri.AbsoluteUri.EndsWith('/')
+            ? uri
+            : new Uri(uri.AbsoluteUri + "/");
+    }
+
+    private static bool IsBlockedRemoteIp(string host)
+    {
+        if (!IPAddress.TryParse(host, out var ip))
+        {
+            return false;
+        }
+
+        var isIpv4LinkLocal = ip.AddressFamily == AddressFamily.InterNetwork &&
+            ip.GetAddressBytes() is [169, 254, ..];
+
+        return IPAddress.IsLoopback(ip) ||
+            ip.IsIPv6LinkLocal ||
+            isIpv4LinkLocal;
     }
 
     private static bool IsAllowedLocalOllamaHost(Uri uri) =>

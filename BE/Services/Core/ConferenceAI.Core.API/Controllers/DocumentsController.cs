@@ -1,4 +1,6 @@
 using ConferenceAI.ApplicationBase.Exceptions;
+using ConferenceAI.Constants.Authorization;
+using ConferenceAI.Core.Application.AIProcessing.Interfaces;
 using ConferenceAI.Core.Application.Common.Interfaces;
 using ConferenceAI.Core.Infrastructure.FileStorage;
 using ConferenceAI.InfrastructureBase.FileStorage;
@@ -17,14 +19,29 @@ namespace ConferenceAI.Core.API.Controllers;
 public sealed class DocumentsController : ApiControllerBase
 {
     private readonly IFileStorageService _fileStorage;
+    private readonly IDocumentAccessService _documentAccess;
     private readonly ICurrentUserService _currentUser;
 
     public DocumentsController(
         IFileStorageService fileStorage,
+        IDocumentAccessService documentAccess,
         ICurrentUserService currentUser)
     {
         _fileStorage = fileStorage;
+        _documentAccess = documentAccess;
         _currentUser = currentUser;
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> List(CancellationToken cancellationToken)
+    {
+        var documents = await _documentAccess.ListAsync(
+            RequireOwnerId(),
+            CanReadAllDocuments(),
+            limit: 100,
+            cancellationToken);
+
+        return Success(documents);
     }
 
     [HttpPost]
@@ -70,15 +87,18 @@ public sealed class DocumentsController : ApiControllerBase
         CancellationToken cancellationToken)
     {
         var ownerId = RequireOwnerId();
-        var metadata = await _fileStorage.GetAsync(
+        var canReadAll = CanReadAllDocuments();
+        var metadata = await _documentAccess.GetAccessibleAsync(
             documentId,
             ownerId,
+            canReadAll,
             cancellationToken)
             ?? throw new KeyNotFoundException(
                 "Không tìm thấy tài liệu PDF.");
-        var stream = await _fileStorage.OpenReadAsync(
+        var stream = await _documentAccess.OpenReadAccessibleAsync(
             documentId,
             ownerId,
+            canReadAll,
             cancellationToken);
 
         return File(
@@ -93,13 +113,24 @@ public sealed class DocumentsController : ApiControllerBase
         string documentId,
         CancellationToken cancellationToken)
     {
-        await _fileStorage.DeleteAsync(
+        await _documentAccess.DeleteAccessibleAsync(
             documentId,
             RequireOwnerId(),
+            CanReadAllDocuments(),
+            CanDeleteAnyDocument(),
             cancellationToken);
 
         return NoContent();
     }
+
+    // shortcut: Reviewer currently has read access to all StoredDocuments until PaperVersion/ReviewAssignment APIs link assignments to document IDs.
+    private bool CanReadAllDocuments() =>
+        _currentUser.IsInRole(RoleNames.Administrator) ||
+        _currentUser.IsInRole(RoleNames.Organizer) ||
+        _currentUser.IsInRole(RoleNames.Reviewer);
+
+    private bool CanDeleteAnyDocument() =>
+        _currentUser.IsInRole(RoleNames.Administrator);
 
     private Guid RequireOwnerId() =>
         _currentUser.UserId
