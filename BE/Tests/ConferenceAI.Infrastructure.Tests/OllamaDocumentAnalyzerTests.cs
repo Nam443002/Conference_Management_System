@@ -1,4 +1,5 @@
 using ConferenceAI.ApplicationBase.Exceptions;
+using ConferenceAI.Core.Infrastructure;
 using ConferenceAI.Core.Infrastructure.Ollama;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -192,6 +193,110 @@ public sealed class OllamaDocumentAnalyzerTests
         Assert.Equal(504, exception.StatusCode);
     }
 
+    [Theory]
+    [InlineData("http://127.0.0.1:11434", "http://127.0.0.1:11434/")]
+    [InlineData("http://localhost:11434", "http://localhost:11434/")]
+    [InlineData("http://host.docker.internal:11434", "http://host.docker.internal:11434/")]
+    public void ValidateOllamaUri_LocalMode_AllowsLocalAndDockerHosts(
+        string baseUrl,
+        string expected)
+    {
+        var uri = DependencyInjection.ValidateOllamaUri(baseUrl, allowRemote: false);
+
+        Assert.Equal(expected, uri.AbsoluteUri);
+    }
+
+    [Theory]
+    [InlineData("https://example.trycloudflare.com")]
+    [InlineData("http://192.168.1.10:11434")]
+    public void ValidateOllamaUri_LocalMode_RejectsRemoteUrls(string baseUrl)
+    {
+        Assert.Throws<InvalidOperationException>(() =>
+            DependencyInjection.ValidateOllamaUri(baseUrl, allowRemote: false));
+    }
+
+    [Theory]
+    [InlineData("https://demo.trycloudflare.com", "https://demo.trycloudflare.com/")]
+    [InlineData("https://demo.trycloudflare.com/ollama", "https://demo.trycloudflare.com/ollama/")]
+    public void ValidateOllamaUri_RemoteMode_AllowsHttpsAndNormalizesTrailingSlash(
+        string baseUrl,
+        string expected)
+    {
+        var uri = DependencyInjection.ValidateOllamaUri(baseUrl, allowRemote: true);
+
+        Assert.Equal(expected, uri.AbsoluteUri);
+    }
+
+    [Theory]
+    [InlineData("http://demo.trycloudflare.com")]
+    [InlineData("https://user:pass@demo.trycloudflare.com")]
+    [InlineData("https://demo.trycloudflare.com?x=1")]
+    [InlineData("https://127.0.0.1:11434")]
+    [InlineData("https://169.254.169.254")]
+    public void ValidateOllamaUri_RemoteMode_RejectsUnsafeUrls(string baseUrl)
+    {
+        Assert.Throws<InvalidOperationException>(() =>
+            DependencyInjection.ValidateOllamaUri(baseUrl, allowRemote: true));
+    }
+
+    [Fact]
+    public async Task AnalyzeAsync_RemoteMode_PreservesSubpathAndSendsAuthAndNgrokHeaders()
+    {
+        var handler = new FakeOllamaHandler();
+        var options = new OllamaOptions
+        {
+            BaseUrl = "https://demo.trycloudflare.com/ollama",
+            AllowRemote = true,
+            ApiKey = "secret-token",
+            Model = "qwen2.5:7b"
+        };
+        var baseAddress = DependencyInjection.ValidateOllamaUri(
+            options.BaseUrl,
+            options.AllowRemote);
+        using var client = new HttpClient(handler);
+        DependencyInjection.ConfigureOllamaHttpClient(
+            client,
+            baseAddress,
+            options);
+
+        var analyzer = new OllamaDocumentAnalyzer(
+            client,
+            Options.Create(options),
+            NullLogger<OllamaDocumentAnalyzer>.Instance);
+
+        await analyzer.AnalyzeAsync("Nội dung hội nghị.");
+
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal(
+            "https://demo.trycloudflare.com/ollama/api/generate",
+            request.RequestUri?.AbsoluteUri);
+        Assert.Equal("Bearer", request.Headers.Authorization?.Scheme);
+        Assert.Equal("secret-token", request.Headers.Authorization?.Parameter);
+        Assert.Equal(
+            "true",
+            Assert.Single(request.Headers.GetValues("ngrok-skip-browser-warning")));
+    }
+
+    [Fact]
+    public void ConfigureOllamaHttpClient_LocalModeWithoutApiKey_OmitsRemoteHeaders()
+    {
+        var options = new OllamaOptions
+        {
+            BaseUrl = "http://127.0.0.1:11434",
+            AllowRemote = false,
+            ApiKey = null
+        };
+        using var client = new HttpClient();
+
+        DependencyInjection.ConfigureOllamaHttpClient(
+            client,
+            new Uri("http://127.0.0.1:11434/"),
+            options);
+
+        Assert.Null(client.DefaultRequestHeaders.Authorization);
+        Assert.False(client.DefaultRequestHeaders.Contains("ngrok-skip-browser-warning"));
+    }
+
     private sealed class FakeOllamaHandler : HttpMessageHandler
     {
         private readonly Func<string, string>? _responseJsonFactory;
@@ -208,6 +313,7 @@ public sealed class OllamaDocumentAnalyzerTests
             _exceptionToThrow = exceptionToThrow;
         }
 
+        public List<HttpRequestMessage> Requests { get; } = [];
         public List<string> RequestBodies { get; } = [];
 
         protected override async Task<HttpResponseMessage> SendAsync(
@@ -219,6 +325,7 @@ public sealed class OllamaDocumentAnalyzerTests
                 throw _exceptionToThrow;
             }
 
+            Requests.Add(request);
             var body = await request.Content!.ReadAsStringAsync(
                 cancellationToken);
             RequestBodies.Add(body);

@@ -48,17 +48,35 @@ public sealed class AIController : ApiControllerBase
             },
             ApiResponse<AIProcessingJobDto>.Ok(
                 job,
-                "Đã đưa tài liệu vào hàng đợi AI local."));
+                "Đã đưa tài liệu vào hàng đợi phân tích AI."));
     }
 
     [HttpGet("{jobId:guid}")]
-    public IActionResult Get(Guid jobId)
+    public async Task<IActionResult> Get(
+        Guid jobId,
+        CancellationToken cancellationToken)
     {
-        var job = _jobs.Get(
+        var job = await _jobs.GetAsync(
             jobId,
-            RequireOwnerId())
+            RequireOwnerId(),
+            cancellationToken)
             ?? throw new KeyNotFoundException(
                 "Không tìm thấy AI job.");
+
+        return Success(job);
+    }
+
+    [HttpGet("document/{documentId}")]
+    public async Task<IActionResult> GetLatestByDocument(
+        string documentId,
+        CancellationToken cancellationToken)
+    {
+        var job = await _jobs.GetLatestByDocumentAsync(
+            documentId,
+            RequireOwnerId(),
+            cancellationToken)
+            ?? throw new KeyNotFoundException(
+                "Chưa có kết quả phân tích AI cho tài liệu này.");
 
         return Success(job);
     }

@@ -17,4 +17,8 @@ public sealed class OllamaOptions
     public int ChunkOverlapCharacters { get; set; } = 300;
 
     public int MaxChunks { get; set; } = 15;
+
+    public bool AllowRemote { get; set; } = false;
+
+    public string? ApiKey { get; set; }
 }

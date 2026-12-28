@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import {
   Download,
   FileText,
@@ -30,6 +30,39 @@ export const DocumentsPage: React.FC = () => {
   const [analyzingId, setAnalyzingId] = useState<string | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<UploadedItem | null>(null)
   const [deleting, setDeleting] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    documentsApi
+      .list()
+      .then(async (docs) => {
+        if (cancelled) return
+        const enriched = await Promise.all(
+          docs.map(async (doc): Promise<UploadedItem> => {
+            try {
+              const latestJob = await aiApi.getLatestByDocument(doc.id)
+              return {
+                ...doc,
+                job: latestJob ?? undefined,
+                analysis: latestJob?.result ?? undefined,
+              }
+            } catch {
+              return doc
+            }
+          }),
+        )
+        if (!cancelled) {
+          setItems(enriched)
+        }
+      })
+      .catch(() => {
+        // Bỏ qua nếu chưa có dữ liệu hoặc backend chưa sẵn sàng.
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault()
