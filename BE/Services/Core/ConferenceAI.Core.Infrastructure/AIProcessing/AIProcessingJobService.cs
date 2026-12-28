@@ -1,10 +1,14 @@
 using ConferenceAI.ApplicationBase.Exceptions;
 using ConferenceAI.Core.Application.AIProcessing.Interfaces;
 using ConferenceAI.Core.Application.AIProcessing.Models;
+using ConferenceAI.Core.Domain.Documents;
+using ConferenceAI.Core.Infrastructure.Persistence;
 using ConferenceAI.InfrastructureBase.FileStorage;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using System.Collections.Concurrent;
+using System.Text.Json;
 using System.Threading.Channels;
 
 namespace ConferenceAI.Core.Infrastructure.AIProcessing;
@@ -13,12 +17,13 @@ public sealed class AIProcessingJobService :
     BackgroundService,
     IAIProcessingJobService
 {
-    private static readonly TimeSpan CompletedJobTtl = TimeSpan.FromMinutes(60);
-    private const int MaxStoredJobs = 500;
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true
+    };
 
-    private readonly ConcurrentDictionary<Guid, AIProcessingJobDto> _jobs = new();
-    private readonly ConcurrentDictionary<string, Guid> _activeDocumentJobs = new();
-    private readonly object _enqueueGate = new();
+    // shortcut: _enqueueLock only coordinates a single process; add a DB partial unique index + distributed queue if scaling beyond one instance.
+    private readonly SemaphoreSlim _enqueueLock = new(1, 1);
     private readonly Channel<QueuedJob> _queue = Channel.CreateBounded<QueuedJob>(
         new BoundedChannelOptions(100)
         {
@@ -27,111 +32,167 @@ public sealed class AIProcessingJobService :
             SingleWriter = false
         });
     private readonly IFileStorageService _fileStorage;
+    private readonly IDocumentAccessService? _documentAccess;
     private readonly IPdfTextExtractor _pdfTextExtractor;
     private readonly IDocumentAIAnalyzer _documentAIAnalyzer;
+    private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<AIProcessingJobService> _logger;
 
     public AIProcessingJobService(
         IFileStorageService fileStorage,
         IPdfTextExtractor pdfTextExtractor,
         IDocumentAIAnalyzer documentAIAnalyzer,
-        ILogger<AIProcessingJobService> logger)
+        IServiceScopeFactory scopeFactory,
+        ILogger<AIProcessingJobService> logger,
+        IDocumentAccessService? documentAccess = null)
     {
         _fileStorage = fileStorage;
         _pdfTextExtractor = pdfTextExtractor;
         _documentAIAnalyzer = documentAIAnalyzer;
+        _scopeFactory = scopeFactory;
         _logger = logger;
+        _documentAccess = documentAccess;
     }
 
     public async Task<AIProcessingJobDto> EnqueueAsync(
         string documentId,
         Guid ownerId,
+        bool canAccessAll = false,
         CancellationToken cancellationToken = default)
     {
-        if (await _fileStorage.GetAsync(
+        Guid? resolvedOwnerId = _documentAccess is not null
+            ? (await _documentAccess.GetAccessibleAsync(
                 documentId,
                 ownerId,
-                cancellationToken) is null)
+                canAccessAll,
+                cancellationToken))?.OwnerId
+            : (await _fileStorage.GetAsync(
+                documentId,
+                ownerId,
+                cancellationToken))?.OwnerId;
+
+        if (resolvedOwnerId is null)
         {
             throw new KeyNotFoundException(
                 "Không tìm thấy tài liệu PDF.");
         }
 
-        var activeKey = BuildActiveKey(ownerId, documentId);
-        AIProcessingJobDto job;
+        // Lưu job theo chủ sở hữu tài liệu để cả Author và Reviewer/Admin dùng chung kết quả.
+        var documentOwnerId = resolvedOwnerId.Value;
 
-        lock (_enqueueGate)
+        await _enqueueLock.WaitAsync(cancellationToken);
+        try
         {
-            CleanupExpiredJobs();
+            using var scope = _scopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ConferenceDbContext>();
 
-            if (_activeDocumentJobs.TryGetValue(activeKey, out var existingJobId) &&
-                _jobs.TryGetValue(existingJobId, out var existingJob) &&
-                existingJob.Status is AIProcessingJobStatus.Queued or AIProcessingJobStatus.Processing)
+            var existingJob = await db.AIProcessingJobs
+                .AsNoTracking()
+                .Where(job =>
+                    job.OwnerId == documentOwnerId &&
+                    job.DocumentId == documentId &&
+                    (job.Status == AIProcessingJob.StatusQueued ||
+                     job.Status == AIProcessingJob.StatusProcessing))
+                .OrderByDescending(job => job.CreatedAtUtc)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (existingJob is not null)
             {
                 _logger.LogInformation(
                     "Reusing active AI job {JobId} for document {DocumentId} and owner {OwnerId}.",
                     existingJob.Id,
                     documentId,
-                    ownerId);
+                    documentOwnerId);
 
-                return existingJob;
+                return ToDto(existingJob);
             }
 
-            var now = DateTime.UtcNow;
-            job = new AIProcessingJobDto(
-                Guid.NewGuid(),
-                documentId,
-                ownerId,
-                AIProcessingJobStatus.Queued,
-                0,
-                "Đang chờ xử lý",
-                null,
-                null,
-                now,
-                now);
-
-            _jobs[job.Id] = job;
-            _activeDocumentJobs[activeKey] = job.Id;
+            var entity = new AIProcessingJob(documentId, documentOwnerId);
+            db.AIProcessingJobs.Add(entity);
+            await db.SaveChangesAsync(cancellationToken);
 
             if (!_queue.Writer.TryWrite(new QueuedJob(
-                    job.Id,
+                    entity.Id,
                     documentId,
-                    ownerId,
-                    activeKey)))
+                    documentOwnerId)))
             {
-                _jobs.TryRemove(job.Id, out _);
-                _activeDocumentJobs.TryRemove(
-                    new KeyValuePair<string, Guid>(activeKey, job.Id));
+                db.AIProcessingJobs.Remove(entity);
+                await db.SaveChangesAsync(CancellationToken.None);
 
                 throw new UserFriendlyException(
                     "Hàng đợi AI đang đầy. Vui lòng thử lại sau.",
                     "AI_QUEUE_FULL",
                     503);
             }
+
+            _logger.LogInformation(
+                "Queued AI job {JobId} for document {DocumentId} and owner {OwnerId}.",
+                entity.Id,
+                documentId,
+                documentOwnerId);
+
+            return ToDto(entity);
         }
-
-        _logger.LogInformation(
-            "Queued AI job {JobId} for document {DocumentId} and owner {OwnerId}.",
-            job.Id,
-            documentId,
-            ownerId);
-
-        return job;
+        finally
+        {
+            _enqueueLock.Release();
+        }
     }
 
-    public AIProcessingJobDto? Get(
+    public async Task<AIProcessingJobDto?> GetAsync(
         Guid jobId,
-        Guid ownerId) =>
-        _jobs.TryGetValue(jobId, out var job) &&
-        job.OwnerId == ownerId
-            ? job
-            : null;
+        Guid ownerId,
+        bool canAccessAll = false,
+        CancellationToken cancellationToken = default)
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ConferenceDbContext>();
+
+        var job = await db.AIProcessingJobs
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                x => x.Id == jobId && (canAccessAll || x.OwnerId == ownerId),
+                cancellationToken);
+
+        return job is null ? null : ToDto(job);
+    }
+
+    public async Task<AIProcessingJobDto?> GetLatestByDocumentAsync(
+        string documentId,
+        Guid ownerId,
+        bool canAccessAll = false,
+        CancellationToken cancellationToken = default)
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ConferenceDbContext>();
+
+        var job = await db.AIProcessingJobs
+            .AsNoTracking()
+            .Where(x => x.DocumentId == documentId && (canAccessAll || x.OwnerId == ownerId))
+            .OrderByDescending(x => x.CreatedAtUtc)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return job is null ? null : ToDto(job);
+    }
+
+    public override void Dispose()
+    {
+        _enqueueLock.Dispose();
+        base.Dispose();
+    }
 
     protected override async Task ExecuteAsync(
         CancellationToken stoppingToken)
     {
         try
         {
+            // Xử lý trực tiếp các job phục hồi trước khi đọc channel để tránh deadlock khi số job vượt quá sức chứa channel.
+            var recovered = await RecoverPendingJobsAsync(stoppingToken);
+            foreach (var item in recovered)
+            {
+                await ProcessAsync(item, stoppingToken);
+            }
+
             await foreach (var queued in _queue.Reader.ReadAllAsync(stoppingToken))
             {
                 await ProcessAsync(
@@ -145,15 +206,71 @@ public sealed class AIProcessingJobService :
         }
     }
 
+    private async Task<List<QueuedJob>> RecoverPendingJobsAsync(CancellationToken stoppingToken)
+    {
+        try
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ConferenceDbContext>();
+
+            var jobs = await db.AIProcessingJobs
+                .Where(job =>
+                    job.Status == AIProcessingJob.StatusQueued ||
+                    job.Status == AIProcessingJob.StatusProcessing)
+                .OrderBy(job => job.CreatedAtUtc)
+                .ToListAsync(stoppingToken);
+
+            var modified = false;
+            foreach (var job in jobs)
+            {
+                if (job.Status == AIProcessingJob.StatusProcessing)
+                {
+                    job.ResetToQueued(
+                        "Đang chờ xử lý lại sau khi khởi động lại hệ thống");
+                    modified = true;
+                }
+            }
+
+            if (modified)
+            {
+                await db.SaveChangesAsync(stoppingToken);
+            }
+
+            if (jobs.Count > 0)
+            {
+                _logger.LogInformation(
+                    "Recovered {Count} pending AI processing job(s) from database.",
+                    jobs.Count);
+            }
+
+            return jobs
+                .Select(job => new QueuedJob(
+                    job.Id,
+                    job.DocumentId,
+                    job.OwnerId))
+                .ToList();
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(
+                exception,
+                "Failed to recover pending AI processing jobs on startup.");
+            return [];
+        }
+    }
+
     private async Task ProcessAsync(
         QueuedJob queued,
         CancellationToken cancellationToken)
     {
-        Update(
+        await UpdateJobAsync(
             queued.JobId,
-            AIProcessingJobStatus.Processing,
-            10,
-            "Đang đọc PDF");
+            job => job.MarkProcessing(10, "Đang đọc PDF"),
+            cancellationToken);
 
         try
         {
@@ -166,25 +283,24 @@ public sealed class AIProcessingJobService :
                 cancellationToken);
 
             var extractionMessage = extraction.HasSkippedEmptyPages
-                ? $"Đã đọc {extraction.ExtractedPageCount}/{extraction.PageCount} trang có văn bản (bỏ qua trang trống/scan); đang phân tích bằng Ollama local"
-                : $"Đã đọc {extraction.PageCount} trang; đang phân tích bằng Ollama local";
+                ? $"Đã đọc {extraction.ExtractedPageCount}/{extraction.PageCount} trang có văn bản (bỏ qua trang trống/scan); đang phân tích bằng Ollama"
+                : $"Đã đọc {extraction.PageCount} trang; đang phân tích bằng Ollama";
 
-            Update(
+            await UpdateJobAsync(
                 queued.JobId,
-                AIProcessingJobStatus.Processing,
-                55,
-                extractionMessage);
+                job => job.MarkProcessing(55, extractionMessage),
+                cancellationToken);
 
             var result = await _documentAIAnalyzer.AnalyzeAsync(
                 extraction.FullText,
                 cancellationToken);
 
-            Update(
+            var resultJson = JsonSerializer.Serialize(result, JsonOptions);
+
+            await UpdateJobAsync(
                 queued.JobId,
-                AIProcessingJobStatus.Completed,
-                100,
-                "Hoàn tất",
-                result);
+                job => job.MarkCompleted(resultJson, "Hoàn tất"),
+                CancellationToken.None);
 
             _logger.LogInformation(
                 "Completed AI job {JobId} for document {DocumentId}.",
@@ -193,22 +309,17 @@ public sealed class AIProcessingJobService :
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            Update(
-                queued.JobId,
-                AIProcessingJobStatus.Failed,
-                100,
-                "Tác vụ phân tích AI đã bị hủy.",
-                errorCode: "AI_JOB_CANCELLED");
+            // Giữ trạng thái Processing để lần khởi động lại sau tự phục hồi.
             throw;
         }
         catch (KeyNotFoundException)
         {
-            Update(
+            await UpdateJobAsync(
                 queued.JobId,
-                AIProcessingJobStatus.Failed,
-                100,
-                "Không tìm thấy tài liệu PDF để xử lý.",
-                errorCode: "DOCUMENT_NOT_FOUND");
+                job => job.MarkFailed(
+                    "DOCUMENT_NOT_FOUND",
+                    "Không tìm thấy tài liệu PDF để xử lý."),
+                CancellationToken.None);
 
             _logger.LogWarning(
                 "AI job {JobId} aborted because document {DocumentId} no longer exists.",
@@ -221,12 +332,10 @@ public sealed class AIProcessingJobService :
                 ? (userError.ErrorCode ?? "AI_PROCESSING_FAILED", userError.Message)
                 : ("AI_PROCESSING_FAILED", "Xử lý thất bại do lỗi hệ thống.");
 
-            Update(
+            await UpdateJobAsync(
                 queued.JobId,
-                AIProcessingJobStatus.Failed,
-                100,
-                errorMessage,
-                errorCode: errorCode);
+                job => job.MarkFailed(errorCode, errorMessage),
+                CancellationToken.None);
 
             _logger.LogError(
                 exception,
@@ -235,81 +344,61 @@ public sealed class AIProcessingJobService :
                 queued.DocumentId,
                 errorCode);
         }
-        finally
-        {
-            lock (_enqueueGate)
-            {
-                _activeDocumentJobs.TryRemove(
-                    new KeyValuePair<string, Guid>(queued.ActiveKey, queued.JobId));
-                CleanupExpiredJobs();
-            }
-        }
     }
 
-    private void CleanupExpiredJobs()
+    private async Task UpdateJobAsync(
+        Guid jobId,
+        Action<AIProcessingJob> update,
+        CancellationToken cancellationToken)
     {
-        var cutoff = DateTime.UtcNow - CompletedJobTtl;
+        using var scope = _scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ConferenceDbContext>();
 
-        foreach (var pair in _jobs)
-        {
-            if (IsTerminal(pair.Value.Status) &&
-                pair.Value.UpdatedAtUtc < cutoff)
-            {
-                _jobs.TryRemove(pair.Key, out _);
-            }
-        }
+        var job = await db.AIProcessingJobs
+            .FirstOrDefaultAsync(x => x.Id == jobId, cancellationToken);
 
-        if (_jobs.Count <= MaxStoredJobs)
+        if (job is null)
         {
+            _logger.LogWarning("AI job {JobId} no longer exists in database.", jobId);
             return;
         }
 
-        var overflow = _jobs.Count - MaxStoredJobs;
-        var oldestTerminalJobIds = _jobs.Values
-            .Where(job => IsTerminal(job.Status))
-            .OrderBy(job => job.UpdatedAtUtc)
-            .Take(overflow)
-            .Select(job => job.Id)
-            .ToList();
-
-        foreach (var id in oldestTerminalJobIds)
-        {
-            _jobs.TryRemove(id, out _);
-        }
+        update(job);
+        await db.SaveChangesAsync(cancellationToken);
     }
 
-    private static bool IsTerminal(AIProcessingJobStatus status) =>
-        status is AIProcessingJobStatus.Completed or AIProcessingJobStatus.Failed;
-
-    private static string BuildActiveKey(Guid ownerId, string documentId) =>
-        $"{ownerId:N}:{documentId}";
-
-    private void Update(
-        Guid jobId,
-        AIProcessingJobStatus status,
-        int progress,
-        string message,
-        DocumentAnalysisResult? result = null,
-        string? errorCode = null)
+    private static AIProcessingJobDto ToDto(AIProcessingJob job)
     {
-        _jobs.AddOrUpdate(
-            jobId,
-            _ => throw new InvalidOperationException(
-                $"Không tìm thấy AI job {jobId}."),
-            (_, current) => current with
-            {
-                Status = status,
-                Progress = progress,
-                Message = message,
-                Result = result,
-                ErrorCode = errorCode,
-                UpdatedAtUtc = DateTime.UtcNow
-            });
+        var status = Enum.TryParse<AIProcessingJobStatus>(
+            job.Status,
+            ignoreCase: true,
+            out var parsed)
+            ? parsed
+            : AIProcessingJobStatus.Failed;
+
+        DocumentAnalysisResult? result = null;
+        if (!string.IsNullOrWhiteSpace(job.ResultJson))
+        {
+            result = JsonSerializer.Deserialize<DocumentAnalysisResult>(
+                job.ResultJson,
+                JsonOptions);
+        }
+
+        return new AIProcessingJobDto(
+            job.Id,
+            job.DocumentId,
+            job.OwnerId,
+            status,
+            job.Progress,
+            job.Message,
+            result,
+            job.ErrorCode,
+            job.CreatedAtUtc,
+            job.UpdatedAtUtc);
     }
 
     private sealed record QueuedJob(
         Guid JobId,
         string DocumentId,
-        Guid OwnerId,
-        string ActiveKey);
+        Guid OwnerId);
 }
