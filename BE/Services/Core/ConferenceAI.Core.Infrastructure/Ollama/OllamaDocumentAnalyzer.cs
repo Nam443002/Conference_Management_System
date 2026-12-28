@@ -82,10 +82,11 @@ public sealed class OllamaDocumentAnalyzer : IDocumentAIAnalyzer
         }
 
         _logger.LogInformation(
-            "Starting local AI analysis with {ChunkCount} chunks using model {Model} (num_ctx={NumCtx}).",
+            "Starting AI analysis with {ChunkCount} chunks using model {Model} (num_ctx={NumCtx}, remote={AllowRemote}).",
             chunks.Count,
             _options.Model,
-            _options.NumCtx);
+            _options.NumCtx,
+            _options.AllowRemote);
 
         var partialResults = new List<DocumentAnalysisResult>();
         for (var index = 0; index < chunks.Count; index++)
@@ -226,7 +227,7 @@ public sealed class OllamaDocumentAnalyzer : IDocumentAIAnalyzer
         try
         {
             using var response = await _httpClient.PostAsJsonAsync(
-                "/api/generate",
+                "api/generate",
                 new
                 {
                     model = _options.Model,
@@ -288,7 +289,7 @@ public sealed class OllamaDocumentAnalyzer : IDocumentAIAnalyzer
         catch (HttpRequestException exception)
         {
             throw new UserFriendlyException(
-                $"Không kết nối được Ollama local: {exception.Message}",
+                $"Không kết nối được Ollama: {exception.Message}",
                 "OLLAMA_UNAVAILABLE",
                 503);
         }
