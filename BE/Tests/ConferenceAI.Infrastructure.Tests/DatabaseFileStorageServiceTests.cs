@@ -66,7 +66,7 @@ public sealed class DatabaseFileStorageServiceTests
     }
 
     [Fact]
-    public void ModelSnapshot_HasNoPendingModelChangesForDocumentAndAIJobTables()
+    public void ModelSnapshot_HasNoPendingModelChanges()
     {
         var options = new DbContextOptionsBuilder<ConferenceDbContext>()
             .UseNpgsql("Host=localhost;Database=conference_ai_test;Username=u;Password=p")
@@ -74,19 +74,6 @@ public sealed class DatabaseFileStorageServiceTests
 
         using var db = new ConferenceDbContext(options);
 
-        var assembly = Microsoft.EntityFrameworkCore.Infrastructure.AccessorExtensions.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrationsAssembly>(db);
-        var differ = Microsoft.EntityFrameworkCore.Infrastructure.AccessorExtensions.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrationsModelDiffer>(db);
-        var designTimeModel = Microsoft.EntityFrameworkCore.Infrastructure.AccessorExtensions.GetService<Microsoft.EntityFrameworkCore.Metadata.IDesignTimeModel>(db).Model;
-        var initializer = Microsoft.EntityFrameworkCore.Infrastructure.AccessorExtensions.GetService<Microsoft.EntityFrameworkCore.Infrastructure.IModelRuntimeInitializer>(db);
-        var snapshotModel = assembly.ModelSnapshot?.Model;
-        var finalizedSnapshot = snapshotModel is null ? null : initializer.Initialize(snapshotModel, designTime: true);
-        var ops = differ.GetDifferences(finalizedSnapshot?.GetRelationalModel(), designTimeModel.GetRelationalModel());
-
-        var documentOps = ops
-            .Select(o => (Operation: o.GetType().Name, Table: o.GetType().GetProperty("Table")?.GetValue(o)?.ToString() ?? o.GetType().GetProperty("Name")?.GetValue(o)?.ToString()))
-            .Where(x => x.Table is "StoredDocuments" or "AIProcessingJobs")
-            .ToList();
-
-        Assert.Empty(documentOps);
+        Assert.False(db.Database.HasPendingModelChanges());
     }
 }

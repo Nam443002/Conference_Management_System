@@ -784,6 +784,38 @@ namespace ConferenceAI.Core.Infrastructure.Persistence.Migrations
                     b.ToTable("PaperAuthors", (string)null);
                 });
 
+            modelBuilder.Entity("ConferenceAI.Core.Domain.Papers.PaperStatusHistory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("ChangedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ChangedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("FromStatus")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<Guid>("PaperId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("ToStatus")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PaperId", "ChangedAt");
+
+                    b.ToTable("PaperStatusHistories", (string)null);
+                });
+
             modelBuilder.Entity("ConferenceAI.Core.Domain.Papers.PaperVersion", b =>
                 {
                     b.Property<Guid>("Id")
@@ -878,7 +910,16 @@ namespace ConferenceAI.Core.Infrastructure.Persistence.Migrations
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("IsPublished")
+                        .HasColumnType("boolean");
+
                     b.Property<Guid>("PaperId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("PublishedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("PublishedByUserId")
                         .HasColumnType("uuid");
 
                     b.Property<DateTime?>("UpdatedAt")
@@ -940,9 +981,15 @@ namespace ConferenceAI.Core.Infrastructure.Persistence.Migrations
                         .HasPrecision(5, 2)
                         .HasColumnType("double precision");
 
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Strengths")
                         .HasMaxLength(4000)
                         .HasColumnType("character varying(4000)");
+
+                    b.Property<DateTime?>("SubmittedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -1158,6 +1205,17 @@ namespace ConferenceAI.Core.Infrastructure.Persistence.Migrations
                     b.Navigation("Paper");
                 });
 
+            modelBuilder.Entity("ConferenceAI.Core.Domain.Papers.PaperStatusHistory", b =>
+                {
+                    b.HasOne("ConferenceAI.Core.Domain.Papers.Paper", "Paper")
+                        .WithMany("StatusHistories")
+                        .HasForeignKey("PaperId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Paper");
+                });
+
             modelBuilder.Entity("ConferenceAI.Core.Domain.Papers.PaperVersion", b =>
                 {
                     b.HasOne("ConferenceAI.Core.Domain.Papers.Paper", "Paper")
@@ -1249,6 +1307,8 @@ namespace ConferenceAI.Core.Infrastructure.Persistence.Migrations
                     b.Navigation("Decisions");
 
                     b.Navigation("ReviewAssignments");
+
+                    b.Navigation("StatusHistories");
 
                     b.Navigation("Versions");
                 });
