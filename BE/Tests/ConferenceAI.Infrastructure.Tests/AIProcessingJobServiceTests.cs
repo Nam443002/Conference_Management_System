@@ -282,6 +282,95 @@ public sealed class AIProcessingJobServiceTests
         }
     }
 
+    [Fact]
+    public async Task GetLatestByDocumentsAsync_AndExtractionCache_WorkCleanly()
+    {
+        var ownerId = Guid.NewGuid();
+        const string doc1 = "11111111111111111111111111111111";
+        const string doc2 = "22222222222222222222222222222222";
+        using var provider = BuildProvider(Guid.NewGuid().ToString("N"));
+        var countingExtractor = new CountingPdfExtractor();
+        var flakyAnalyzer = new FailOnceAnalyzer();
+        var service = CreateService(ownerId, provider, countingExtractor, flakyAnalyzer);
+
+        await service.StartAsync(CancellationToken.None);
+        try
+        {
+            var firstRun = await service.EnqueueAsync(doc1, ownerId);
+            await WaitForTerminalAsync(service, firstRun.Id, ownerId);
+
+            // Chạy lại cùng document sau khi fail -> dùng cache extraction (không đọc/OCR lại PDF).
+            var secondRun = await service.EnqueueAsync(doc1, ownerId);
+            var secondResult = await WaitForTerminalAsync(service, secondRun.Id, ownerId);
+
+            Assert.Equal(AIProcessingJobStatus.Completed, secondResult?.Status);
+            Assert.Equal(1, countingExtractor.ExtractCount);
+
+            var batch = await service.GetLatestByDocumentsAsync([doc1, doc2], ownerId);
+            Assert.Single(batch);
+            Assert.Equal(secondRun.Id, batch[doc1].Id);
+            Assert.False(batch.ContainsKey(doc2));
+        }
+        finally
+        {
+            await service.StopAsync(CancellationToken.None);
+            service.Dispose();
+        }
+    }
+
+    private static async Task<AIProcessingJobDto?> WaitForTerminalAsync(
+        AIProcessingJobService service,
+        Guid jobId,
+        Guid ownerId)
+    {
+        for (var attempt = 0; attempt < 100; attempt++)
+        {
+            var current = await service.GetAsync(jobId, ownerId);
+            if (current?.Status is AIProcessingJobStatus.Completed or AIProcessingJobStatus.Failed)
+            {
+                return current;
+            }
+
+            await Task.Delay(10);
+        }
+
+        return await service.GetAsync(jobId, ownerId);
+    }
+
+    private sealed class CountingPdfExtractor : IPdfTextExtractor
+    {
+        public int ExtractCount { get; private set; }
+
+        public Task<PdfExtractionResult> ExtractAsync(
+            Stream pdfStream,
+            CancellationToken cancellationToken = default)
+        {
+            ExtractCount++;
+            return Task.FromResult(new PdfExtractionResult(
+                1,
+                12,
+                [new PdfPageText(1, "Nội dung PDF")]));
+        }
+    }
+
+    private sealed class FailOnceAnalyzer : IDocumentAIAnalyzer
+    {
+        private int _calls;
+
+        public Task<DocumentAnalysisResult> AnalyzeAsync(
+            string documentText,
+            CancellationToken cancellationToken = default)
+        {
+            if (Interlocked.Increment(ref _calls) == 1)
+            {
+                throw new InvalidOperationException("Transient fail");
+            }
+
+            return Task.FromResult(new DocumentAnalysisResult(
+                "minutes", "vi", "Tóm tắt", [], [], [], [], []));
+        }
+    }
+
     private sealed class DisappearingFileStorage(Guid ownerId) : IFileStorageService
     {
         private readonly StoredFileDto _file = new(
