@@ -267,16 +267,28 @@ public sealed partial class LocalFileStorageService : IFileStorageService
         string path,
         CancellationToken cancellationToken)
     {
-        var signature = new byte[5];
+        // Chuẩn PDF cho phép một số byte dẫn đầu trước chữ ký %PDF- trong 1024 byte đầu tiên.
+        var buffer = new byte[1024];
         await using var input = OpenSharedReadStream(
             path,
-            bufferSize: 5);
+            bufferSize: buffer.Length);
 
-        var read = await input.ReadAsync(
-            signature,
-            cancellationToken);
-        if (read != signature.Length ||
-            !signature.AsSpan(0, read).SequenceEqual("%PDF-"u8))
+        var totalRead = 0;
+        while (totalRead < buffer.Length)
+        {
+            var read = await input.ReadAsync(
+                buffer.AsMemory(totalRead),
+                cancellationToken);
+            if (read == 0)
+            {
+                break;
+            }
+
+            totalRead += read;
+        }
+
+        if (totalRead < 5 ||
+            buffer.AsSpan(0, totalRead).IndexOf("%PDF-"u8) < 0)
         {
             throw new UserFriendlyException(
                 "Nội dung file không phải PDF hợp lệ.",
