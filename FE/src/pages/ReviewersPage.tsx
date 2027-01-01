@@ -16,11 +16,13 @@ import {
 import type { DecisionTypeCode, ReviewAssignmentStatusCode } from '../api/papersApi'
 import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../components/ui/ToastProvider'
+import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { InputDialog } from '../components/ui/InputDialog'
 import { ErrorStateBlock } from '../components/ui/ErrorStateBlock'
 import { TableSkeleton } from '../components/ui/LoadingSkeleton'
 import { FieldError } from '../components/ui/FieldError'
 import { EmptyContentCard } from '../components/EmptyContentCard'
+import { getDeadlineDisplayStatus } from '../utils/deadlineHelper'
 import { getApiErrorMessage } from '../types/apiResponse'
 import {
   BE_LIMITS,
@@ -85,6 +87,7 @@ export const ReviewersPage: React.FC = () => {
   const [confidentialComments, setConfidentialComments] = useState('')
   const [reviewErrors, setReviewErrors] = useState<ReviewFormErrors>({})
   const [submittingReview, setSubmittingReview] = useState(false)
+  const [pendingSubmitReviewConfirm, setPendingSubmitReviewConfirm] = useState(false)
 
   const loadData = useCallback(async () => {
     const seq = ++requestSeqRef.current
@@ -237,6 +240,11 @@ export const ReviewersPage: React.FC = () => {
       return
     }
 
+    setPendingSubmitReviewConfirm(true)
+  }
+
+  const executeSubmitReview = async () => {
+    if (!reviewTarget) return
     setSubmittingReview(true)
     try {
       await reviewsApi.submitReview(reviewTarget.id, {
@@ -249,6 +257,7 @@ export const ReviewersPage: React.FC = () => {
         confidentialCommentsToChair: confidentialComments.trim() || undefined,
       })
       toast.success(`Đã nộp đánh giá phản biện cho bài ${reviewTarget.paperCode}.`)
+      setPendingSubmitReviewConfirm(false)
       setReviewTarget(null)
       setReviewErrors({})
       await loadData()
@@ -257,6 +266,7 @@ export const ReviewersPage: React.FC = () => {
       if (Object.keys(serverErrors).length > 0) {
         setReviewErrors((prev) => ({ ...prev, ...serverErrors }))
       }
+      setPendingSubmitReviewConfirm(false)
       toast.error(getApiErrorMessage(err))
     } finally {
       setSubmittingReview(false)
@@ -395,6 +405,8 @@ export const ReviewersPage: React.FC = () => {
               <tbody>
                 {assignments.map((a) => {
                   const isMine = a.reviewerId === user?.id
+                  const dueStatus = getDeadlineDisplayStatus(a.dueDate)
+                  const isDuePassed = Boolean(dueStatus?.isPassed)
                   return (
                     <tr key={a.id}>
                       <td>
@@ -406,14 +418,19 @@ export const ReviewersPage: React.FC = () => {
                       <td className="font-mono-code text-xs">{a.conferenceAcronym}</td>
                       {isManager && <td className="text-xs">{a.reviewerName}</td>}
                       <td className="table-col-numeric text-xs text-slate-600">
-                        {new Date(a.dueDate).toLocaleDateString('vi-VN')}
+                        <div>{new Date(a.dueDate).toLocaleDateString('vi-VN')}</div>
+                        {dueStatus && a.status !== 3 && a.status !== 4 && (
+                          <span className={`badge ${isDuePassed ? 'badge-red' : 'badge-gray'} mt-1`}>
+                            {isDuePassed ? 'Đã quá hạn' : dueStatus.summaryText.split(' (')[0]}
+                          </span>
+                        )}
                       </td>
                       <td>{getAssignmentStatusBadge(a.status)}</td>
                       <td className="table-col-numeric font-semibold">
                         {a.review ? `${a.review.score}/10` : '—'}
                       </td>
                       <td className="table-col-actions">
-                        <div className="flex items-center gap-2 flex-wrap">
+                        <div className="table-actions-row">
                           {isMine && a.status === 1 && (
                             <>
                               <button
@@ -446,9 +463,19 @@ export const ReviewersPage: React.FC = () => {
                             <button
                               type="button"
                               className="btn btn-primary btn-sm"
+                              disabled={isDuePassed}
+                              title={
+                                isDuePassed
+                                  ? `Đã quá hạn phản biện (${dueStatus?.formattedDate ?? ''})`
+                                  : undefined
+                              }
                               onClick={() => openReviewModal(a)}
                             >
-                              {a.review ? 'Sửa đánh giá' : 'Chấm bài'}
+                              {isDuePassed
+                                ? 'Quá hạn chấm'
+                                : a.review
+                                  ? 'Sửa đánh giá'
+                                  : 'Chấm bài'}
                             </button>
                           )}
                           <Link to={`/submissions/${a.paperId}`} className="btn btn-secondary btn-sm">
@@ -705,6 +732,17 @@ export const ReviewersPage: React.FC = () => {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        isOpen={pendingSubmitReviewConfirm && Boolean(reviewTarget)}
+        title="Xác nhận nộp phiếu phản biện chính thức"
+        message={`Gửi phiếu đánh giá với điểm ${score}/10 cho bài báo ${reviewTarget?.paperCode ?? ''}? Ban tổ chức sẽ sử dụng đánh giá này để xét quyết định học thuật.`}
+        confirmLabel="Xác nhận nộp đánh giá"
+        variant="warning"
+        loading={submittingReview}
+        onConfirm={() => void executeSubmitReview()}
+        onCancel={() => setPendingSubmitReviewConfirm(false)}
+      />
     </div>
   )
 }

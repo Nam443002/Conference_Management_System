@@ -1,8 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
+  AlertTriangle,
   Calendar,
   CheckCircle2,
+  Clock,
+  Edit3,
   MapPin,
   Plus,
   Save,
@@ -14,6 +17,7 @@ import {
 import {
   conferencesApi,
   type ConferenceDto,
+  type CreateConferencePayload,
   type DeadlineTypeValue,
 } from '../api/conferencesApi'
 import { documentsApi } from '../api/documentsApi'
@@ -21,11 +25,20 @@ import { papersApi } from '../api/papersApi'
 import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../components/ui/ToastProvider'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
+import { ConferenceFormModal } from '../components/ConferenceFormModal'
+import {
+  PaperAuthorsEditor,
+  hasAuthorRowErrors,
+  validateAuthorRows,
+  type PaperAuthorDraft,
+  type PaperAuthorRowError,
+} from '../components/PaperAuthorsEditor'
 import { ErrorStateBlock } from '../components/ui/ErrorStateBlock'
 import { DetailSkeleton } from '../components/ui/LoadingSkeleton'
 import { FieldError } from '../components/ui/FieldError'
 import { EmptyContentCard } from '../components/EmptyContentCard'
 import { getConferenceStatusMeta } from '../utils/statusMeta'
+import { getDeadlineDisplayStatus } from '../utils/deadlineHelper'
 import { getApiErrorMessage } from '../types/apiResponse'
 import {
   BE_LIMITS,
@@ -43,7 +56,7 @@ const DEADLINE_TYPE_LABELS: Record<DeadlineTypeValue, string> = {
   1: 'Nộp tóm tắt (Abstract)',
   2: 'Nộp toàn văn (Full Paper)',
   3: 'Hạn phản biện',
-  4: 'Bản in cuối (Camera-Ready)',
+  4: 'Bản in kỷ yếu (Camera-Ready)',
   5: 'Thông báo kết quả',
   6: 'Hạn đăng ký tham dự',
   7: 'Khác',
@@ -76,12 +89,30 @@ export const ConferenceDetailPage: React.FC = () => {
   const [savingCriteria, setSavingCriteria] = useState(false)
 
   const [showSubmitModal, setShowSubmitModal] = useState(false)
+  const [showEditConferenceModal, setShowEditConferenceModal] = useState(false)
   const [paperTitle, setPaperTitle] = useState('')
   const [paperAbstract, setPaperAbstract] = useState('')
   const [paperKeywords, setPaperKeywords] = useState('')
   const [paperTopicId, setPaperTopicId] = useState('')
   const [paperFile, setPaperFile] = useState<File | null>(null)
+  const [paperAuthors, setPaperAuthors] = useState<PaperAuthorDraft[]>([])
+  const [paperAuthorErrors, setPaperAuthorErrors] = useState<PaperAuthorRowError[]>([])
   const [submittingPaper, setSubmittingPaper] = useState(false)
+
+  const openPaperSubmitModal = () => {
+    setPaperAuthors([
+      {
+        fullName: user?.fullName ?? '',
+        email: user?.email ?? '',
+        organization: user?.organization ?? '',
+        country: user?.country ?? 'Vietnam',
+        isCorresponding: true,
+      },
+    ])
+    setPaperAuthorErrors([{}])
+    setPaperErrors({})
+    setShowSubmitModal(true)
+  }
 
   const [topicErrors, setTopicErrors] = useState<{ name?: string | null; description?: string | null }>({})
   const [deadlineErrors, setDeadlineErrors] = useState<{
@@ -100,6 +131,8 @@ export const ConferenceDetailPage: React.FC = () => {
   const [confirmState, setConfirmState] = useState<{
     title: string
     message: string
+    confirmLabel?: string
+    variant?: 'primary' | 'warning' | 'danger'
     action: () => Promise<void>
   } | null>(null)
   const [runningConfirm, setRunningConfirm] = useState(false)
@@ -164,6 +197,21 @@ export const ConferenceDetailPage: React.FC = () => {
 
   const statusMeta = getConferenceStatusMeta(conference.status)
 
+  const latestSubmissionDeadlineIso =
+    conference.deadlines
+      .filter((d) => d.type === 1 || d.type === 2)
+      .map((d) => d.dueDate)
+      .sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null
+  const submissionDeadlineStatus = getDeadlineDisplayStatus(latestSubmissionDeadlineIso)
+  const isSubmissionLockedByDeadline = Boolean(submissionDeadlineStatus?.isPassed)
+
+  const handleUpdateConference = async (payload: CreateConferencePayload) => {
+    const updated = await conferencesApi.update(conference.id, payload)
+    setConference(updated)
+    setCriteriaText(updated.reviewCriteria ?? '')
+    toast.success('Đã cập nhật thông tin hội thảo thành công.')
+  }
+
   const handleTransition = async (
     action:
       | 'publish'
@@ -180,6 +228,24 @@ export const ConferenceDetailPage: React.FC = () => {
     } catch (err) {
       toast.error(getApiErrorMessage(err))
     }
+  }
+
+  const requestConfirmedTransition = (
+    action: 'start-review' | 'complete' | 'archive',
+    titleText: string,
+    messageText: string,
+    confirmLabel: string,
+    variant: 'warning' | 'danger' = 'warning',
+  ) => {
+    setConfirmState({
+      title: titleText,
+      message: messageText,
+      confirmLabel,
+      variant,
+      action: async () => {
+        await handleTransition(action)
+      },
+    })
   }
 
   const validateTopicName = (val: string): string | null => {
@@ -347,8 +413,10 @@ export const ConferenceDetailPage: React.FC = () => {
       keywords: validatePaperField('keywords'),
       file: validatePaperField('file'),
     }
+    const nextAuthorErrors = validateAuthorRows(paperAuthors)
     setPaperErrors(nextErrors)
-    if (hasAnyError(nextErrors)) {
+    setPaperAuthorErrors(nextAuthorErrors)
+    if (hasAnyError(nextErrors) || hasAuthorRowErrors(nextAuthorErrors)) {
       focusFirstErrorField(nextErrors, [
         { field: 'title', id: 'cd-paper-title' },
         { field: 'abstract', id: 'cd-paper-abstract' },
@@ -370,6 +438,16 @@ export const ConferenceDetailPage: React.FC = () => {
         fileSize = stored.length
       }
 
+      const normalizedAuthors = paperAuthors
+        .filter((a) => a.fullName.trim() && a.email.trim())
+        .map((a) => ({
+          fullName: a.fullName.trim(),
+          email: a.email.trim(),
+          organization: a.organization.trim() || 'Chưa cập nhật',
+          country: a.country.trim() || 'Vietnam',
+          isCorresponding: a.isCorresponding,
+        }))
+
       const created = await papersApi.submit({
         conferenceId: conference.id,
         title: paperTitle.trim(),
@@ -379,6 +457,7 @@ export const ConferenceDetailPage: React.FC = () => {
         documentId,
         fileName,
         fileSize,
+        authors: normalizedAuthors.length > 0 ? normalizedAuthors : null,
       })
       toast.success(`Đã nộp bài báo ${created.code} thành công.`)
       setShowSubmitModal(false)
@@ -403,17 +482,43 @@ export const ConferenceDetailPage: React.FC = () => {
             <span className={`badge ${statusMeta.badgeClass}`}>{statusMeta.label}</span>
           </div>
           <p className="view-sub-text">{conference.description}</p>
+          {submissionDeadlineStatus && (
+            <div className="mt-2 flex items-center gap-2 flex-wrap">
+              <span
+                className={`badge ${submissionDeadlineStatus.isPassed ? 'badge-red' : 'badge-blue'} tabular-nums`}
+              >
+                <Clock size={12} aria-hidden="true" style={{ marginRight: '4px' }} />
+                Hạn nộp bài: {submissionDeadlineStatus.summaryText}
+              </span>
+            </div>
+          )}
         </div>
 
         <div className="view-header-actions">
+          {canManage && (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => setShowEditConferenceModal(true)}
+            >
+              <Edit3 size={15} aria-hidden="true" />
+              <span>Chỉnh sửa hội thảo</span>
+            </button>
+          )}
           {conference.status === 2 && (
             <button
               type="button"
               className="btn btn-primary"
-              onClick={() => setShowSubmitModal(true)}
+              disabled={isSubmissionLockedByDeadline}
+              title={
+                isSubmissionLockedByDeadline
+                  ? `Đã quá hạn nộp bài (${submissionDeadlineStatus?.formattedDate ?? ''})`
+                  : 'Nộp bài báo vào hội thảo'
+              }
+              onClick={openPaperSubmitModal}
             >
               <Send size={15} aria-hidden="true" />
-              <span>Nộp bài báo</span>
+              <span>{isSubmissionLockedByDeadline ? 'Đã quá hạn nộp bài' : 'Nộp bài báo'}</span>
             </button>
           )}
           {canManage && conference.status === 1 && (
@@ -447,7 +552,15 @@ export const ConferenceDetailPage: React.FC = () => {
               <button
                 type="button"
                 className="btn btn-primary"
-                onClick={() => handleTransition('start-review')}
+                onClick={() =>
+                  requestConfirmedTransition(
+                    'start-review',
+                    'Xác nhận bắt đầu phản biện',
+                    `Chuyển hội thảo ${conference.acronym} sang giai đoạn Đang phản biện? Khi bắt đầu phản biện, cổng nộp bài mới sẽ đóng để Ban tổ chức phân công và chấm bài.`,
+                    'Bắt đầu phản biện',
+                    'warning',
+                  )
+                }
               >
                 Bắt đầu phản biện
               </button>
@@ -457,7 +570,15 @@ export const ConferenceDetailPage: React.FC = () => {
             <button
               type="button"
               className="btn btn-primary"
-              onClick={() => handleTransition('complete')}
+              onClick={() =>
+                requestConfirmedTransition(
+                  'complete',
+                  'Xác nhận hoàn tất hội thảo',
+                  `Đánh dấu hội thảo ${conference.acronym} đã Hoàn tất? Sau khi hoàn tất, hệ thống sẽ khóa toàn bộ việc chỉnh sửa bài báo, nộp phiên bản mới, phân công và chấm điểm phản biện.`,
+                  'Hoàn tất hội thảo',
+                  'warning',
+                )
+              }
             >
               Hoàn tất hội thảo
             </button>
@@ -466,7 +587,15 @@ export const ConferenceDetailPage: React.FC = () => {
             <button
               type="button"
               className="btn btn-secondary"
-              onClick={() => handleTransition('archive')}
+              onClick={() =>
+                requestConfirmedTransition(
+                  'archive',
+                  'Xác nhận lưu trữ hội thảo',
+                  `Chuyển hội thảo ${conference.acronym} sang trạng thái Lưu trữ (chỉ đọc)? Hành động này đóng toàn bộ quy trình tác nghiệp của hội thảo.`,
+                  'Xác nhận lưu trữ',
+                  'danger',
+                )
+              }
             >
               Lưu trữ
             </button>
@@ -499,6 +628,14 @@ export const ConferenceDetailPage: React.FC = () => {
 
       {activeTab === 'overview' && (
         <div className="card space-y-4">
+          {conference.status === 2 && isSubmissionLockedByDeadline && (
+            <div className="ui-warning-banner" role="status">
+              <AlertTriangle size={18} aria-hidden="true" style={{ flexShrink: 0, marginTop: '1px' }} />
+              <span>
+                Cổng nộp bài của hội thảo đã qua mốc thời hạn ({submissionDeadlineStatus?.formattedDate}). Tác giả không thể nộp thêm bài mới trừ khi Ban tổ chức gia hạn mốc thời hạn.
+              </span>
+            </div>
+          )}
           <div className="settings-form-grid">
             <div>
               <span className="activity-row-meta">Thời gian diễn ra</span>
@@ -802,34 +939,35 @@ export const ConferenceDetailPage: React.FC = () => {
               </div>
               <div>
                 <label className="auth-form-label" htmlFor="dl-desc-input">Ghi chú</label>
-                <div className="flex gap-2 mt-1">
-                  <input
-                    id="dl-desc-input"
-                    type="text"
-                    maxLength={BE_LIMITS.DEADLINE_DESCRIPTION_MAX}
-                    aria-invalid={Boolean(deadlineErrors.description)}
-                    aria-describedby={deadlineErrors.description ? 'dl-desc-error' : undefined}
-                    className={`enterprise-input flex-1 p-2.5 ${deadlineErrors.description ? 'input-invalid' : ''}`.trim()}
-                    value={deadlineDesc}
-                    onChange={(e) => {
-                      const val = e.target.value
-                      setDeadlineDesc(val)
-                      if (deadlineErrors.description) {
-                        setDeadlineErrors((prev) => ({
-                          ...prev,
-                          description: validateLength(val, 'Ghi chú mốc thời hạn', {
-                            max: BE_LIMITS.DEADLINE_DESCRIPTION_MAX,
-                          }),
-                        }))
-                      }
-                    }}
-                  />
-                  <button type="submit" disabled={savingDeadline} className="btn btn-primary">
-                    <Plus size={15} aria-hidden="true" />
-                    <span>Thêm</span>
-                  </button>
-                </div>
+                <input
+                  id="dl-desc-input"
+                  type="text"
+                  maxLength={BE_LIMITS.DEADLINE_DESCRIPTION_MAX}
+                  aria-invalid={Boolean(deadlineErrors.description)}
+                  aria-describedby={deadlineErrors.description ? 'dl-desc-error' : undefined}
+                  className={`enterprise-input w-full p-2.5 mt-1 ${deadlineErrors.description ? 'input-invalid' : ''}`.trim()}
+                  value={deadlineDesc}
+                  onChange={(e) => {
+                    const val = e.target.value
+                    setDeadlineDesc(val)
+                    if (deadlineErrors.description) {
+                      setDeadlineErrors((prev) => ({
+                        ...prev,
+                        description: validateLength(val, 'Ghi chú mốc thời hạn', {
+                          max: BE_LIMITS.DEADLINE_DESCRIPTION_MAX,
+                        }),
+                      }))
+                    }
+                  }}
+                  placeholder="Ghi chú ngắn gọn cho mốc thời hạn (tùy chọn)"
+                />
                 <FieldError id="dl-desc-error" error={deadlineErrors.description} />
+              </div>
+              <div className="flex justify-end" style={{ gridColumn: '1 / -1' }}>
+                <button type="submit" disabled={savingDeadline} className="btn btn-primary">
+                  <Plus size={15} aria-hidden="true" />
+                  <span>{savingDeadline ? 'Đang thêm...' : 'Thêm mốc thời hạn'}</span>
+                </button>
               </div>
             </form>
           )}
@@ -1037,7 +1175,9 @@ export const ConferenceDetailPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="auth-form-label" htmlFor="cd-paper-keywords">Từ khóa</label>
+                <label className="auth-form-label" htmlFor="cd-paper-keywords">
+                  Từ khóa (Keywords – cách nhau bằng dấu phẩy)
+                </label>
                 <input
                   id="cd-paper-keywords"
                   type="text"
@@ -1066,6 +1206,14 @@ export const ConferenceDetailPage: React.FC = () => {
                 />
                 <FieldError id="cd-paper-keywords-error" error={paperErrors.keywords} />
               </div>
+
+              <PaperAuthorsEditor
+                idPrefix="cd"
+                authors={paperAuthors}
+                errors={paperAuthorErrors}
+                onChange={setPaperAuthors}
+                onErrorsChange={setPaperAuthorErrors}
+              />
 
               <div>
                 <label className="auth-form-label" htmlFor="cd-paper-file">Tệp bản thảo PDF (tùy chọn · tối đa 25MB)</label>
@@ -1111,11 +1259,20 @@ export const ConferenceDetailPage: React.FC = () => {
         </div>
       )}
 
+      <ConferenceFormModal
+        isOpen={showEditConferenceModal}
+        mode="edit"
+        initialConference={conference}
+        onClose={() => setShowEditConferenceModal(false)}
+        onSubmit={handleUpdateConference}
+      />
+
       <ConfirmDialog
         isOpen={!!confirmState}
         title={confirmState?.title ?? ''}
         message={confirmState?.message ?? ''}
-        variant="danger"
+        confirmLabel={confirmState?.confirmLabel}
+        variant={confirmState?.variant ?? 'danger'}
         loading={runningConfirm}
         onConfirm={async () => {
           if (!confirmState) return
