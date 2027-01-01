@@ -13,6 +13,8 @@ public sealed class ReviewerCandidateDto
     public int ActiveAssignmentsCount { get; init; }
     public int CompletedReviewsCount { get; init; }
     public double? AverageScoreGiven { get; init; }
+    public bool HasConflictOfInterest { get; init; }
+    public string? ConflictReason { get; init; }
 }
 
 public sealed class CriteriaScoreInputDto
@@ -74,6 +76,7 @@ public sealed class AssignReviewerDto
     public Guid ReviewerId { get; init; }
     public DateTime DueDate { get; init; }
     public string? InvitationNote { get; init; }
+    public bool ConfirmOrganizationConflict { get; init; }
 }
 
 public sealed class DeclineAssignmentDto
