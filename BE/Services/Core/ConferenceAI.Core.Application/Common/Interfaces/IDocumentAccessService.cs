@@ -8,6 +8,13 @@ public interface IDocumentAccessService
         Guid userId,
         CancellationToken cancellationToken = default);
 
+    Task<string> ResolveDownloadFileNameAsync(
+        string documentId,
+        string originalFileName,
+        Guid fileOwnerId,
+        Guid userId,
+        CancellationToken cancellationToken = default);
+
     Task<bool> CanDeleteDocumentAsync(
         Guid fileOwnerId,
         Guid userId,

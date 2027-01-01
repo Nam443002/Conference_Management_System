@@ -174,6 +174,13 @@ public sealed class DocumentsController : ApiControllerBase
                 StatusCodes.Status403Forbidden);
         }
 
+        var downloadFileName = await _documentAccess.ResolveDownloadFileNameAsync(
+            documentId,
+            metadata.OriginalFileName,
+            metadata.OwnerId,
+            currentUserId,
+            cancellationToken);
+
         var stream = await _fileStorage.OpenReadAsync(
             documentId,
             metadata.OwnerId,
@@ -182,7 +189,7 @@ public sealed class DocumentsController : ApiControllerBase
         return File(
             stream,
             metadata.ContentType,
-            metadata.OriginalFileName,
+            downloadFileName,
             enableRangeProcessing: true);
     }
 

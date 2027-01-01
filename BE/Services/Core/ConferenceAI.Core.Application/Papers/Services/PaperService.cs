@@ -300,11 +300,21 @@ public sealed class PaperService : IPaperService
         var paper = await _db.Papers
             .Include(p => p.Conference)
                 .ThenInclude(c => c.Topics)
+            .Include(p => p.Conference)
+                .ThenInclude(c => c.Deadlines)
             .FirstOrDefaultAsync(p => p.Id == id, ct)
             ?? throw new UserFriendlyException("Không tìm thấy bài báo.", statusCode: 404);
 
         if (!isAdmin && paper.SubmittedByUserId != currentUserId)
             throw new UserFriendlyException("Bạn không có quyền chỉnh sửa bài báo này.", "FORBIDDEN", 403);
+
+        if (paper.Conference.Status is ConferenceStatus.Completed or ConferenceStatus.Archived)
+        {
+            throw new UserFriendlyException(
+                "Hội thảo đã hoàn tất hoặc lưu trữ, không thể chỉnh sửa bài báo.",
+                "CONFERENCE_CLOSED",
+                400);
+        }
 
         if (!isAdmin && paper.Status is not (PaperStatus.Draft or PaperStatus.Submitted or PaperStatus.RevisionRequired))
         {
@@ -312,6 +322,21 @@ public sealed class PaperService : IPaperService
                 "Chỉ có thể chỉnh sửa bài báo khi ở trạng thái Nháp, Mới nộp hoặc Cần chỉnh sửa.",
                 "PAPER_LOCKED",
                 400);
+        }
+
+        if (!isAdmin && paper.Status == PaperStatus.Submitted)
+        {
+            var submissionDeadlines = paper.Conference.Deadlines
+                .Where(d => d.Type is DeadlineType.FullPaperSubmission or DeadlineType.AbstractSubmission)
+                .ToList();
+
+            if (submissionDeadlines.Count > 0 && submissionDeadlines.Max(d => d.DueDate) < DateTime.UtcNow)
+            {
+                throw new UserFriendlyException(
+                    "Đã quá hạn nộp bài, không thể chỉnh sửa nội dung bài báo.",
+                    "SUBMISSION_DEADLINE_PASSED",
+                    400);
+            }
         }
 
         if (string.IsNullOrWhiteSpace(dto.Title) || string.IsNullOrWhiteSpace(dto.Abstract))
@@ -343,6 +368,8 @@ public sealed class PaperService : IPaperService
         var isAdmin = _currentUserService.IsInRole(RoleNames.Administrator);
 
         var paper = await _db.Papers
+            .Include(p => p.Conference)
+                .ThenInclude(c => c.Deadlines)
             .Include(p => p.Versions)
             .FirstOrDefaultAsync(p => p.Id == id, ct)
             ?? throw new UserFriendlyException("Không tìm thấy bài báo.", statusCode: 404);
@@ -350,12 +377,66 @@ public sealed class PaperService : IPaperService
         if (!isAdmin && paper.SubmittedByUserId != currentUserId)
             throw new UserFriendlyException("Bạn không có quyền tải phiên bản cho bài báo này.", "FORBIDDEN", 403);
 
-        if (paper.Status is not (PaperStatus.Draft or PaperStatus.Submitted or PaperStatus.RevisionRequired))
+        if (paper.Conference.Status is ConferenceStatus.Completed or ConferenceStatus.Archived)
         {
             throw new UserFriendlyException(
-                "Chỉ có thể tải phiên bản mới khi bài báo ở trạng thái Nháp, Mới nộp hoặc Cần chỉnh sửa.",
+                "Hội thảo đã hoàn tất hoặc lưu trữ, không thể tải lên phiên bản mới.",
+                "CONFERENCE_CLOSED",
+                400);
+        }
+
+        if (paper.Status is PaperStatus.Rejected or PaperStatus.Withdrawn)
+        {
+            throw new UserFriendlyException(
+                "Không thể thêm phiên bản cho bài báo đã bị từ chối hoặc đã rút.",
+                "PAPER_LOCKED",
+                400);
+        }
+
+        if (paper.Status == PaperStatus.UnderReview)
+        {
+            throw new UserFriendlyException(
+                "Bài báo đang trong quá trình phản biện, không thể tải lên phiên bản mới.",
+                "PAPER_UNDER_REVIEW",
+                400);
+        }
+
+        if (paper.Status is not (PaperStatus.Draft or PaperStatus.Submitted or PaperStatus.RevisionRequired or PaperStatus.Accepted))
+        {
+            throw new UserFriendlyException(
+                "Chỉ có thể tải phiên bản mới khi bài báo ở trạng thái Nháp, Mới nộp, Cần chỉnh sửa hoặc Đã chấp nhận (Camera-Ready).",
                 "PAPER_VERSION_LOCKED",
                 400);
+        }
+
+        var nowUtc = DateTime.UtcNow;
+        if (paper.Status == PaperStatus.Submitted)
+        {
+            var submissionDeadlines = paper.Conference.Deadlines
+                .Where(d => d.Type is DeadlineType.FullPaperSubmission or DeadlineType.AbstractSubmission)
+                .ToList();
+
+            if (submissionDeadlines.Count > 0 && submissionDeadlines.Max(d => d.DueDate) < nowUtc)
+            {
+                throw new UserFriendlyException(
+                    "Đã quá hạn nộp bài cho hội thảo này.",
+                    "SUBMISSION_DEADLINE_PASSED",
+                    400);
+            }
+        }
+        else if (paper.Status == PaperStatus.Accepted)
+        {
+            var cameraReadyDeadlines = paper.Conference.Deadlines
+                .Where(d => d.Type == DeadlineType.CameraReady)
+                .ToList();
+
+            if (cameraReadyDeadlines.Count > 0 && cameraReadyDeadlines.Max(d => d.DueDate) < nowUtc)
+            {
+                throw new UserFriendlyException(
+                    "Đã quá hạn nộp bản hoàn chỉnh kỷ yếu (Camera-Ready).",
+                    "CAMERA_READY_DEADLINE_PASSED",
+                    400);
+            }
         }
 
         if (dto.DocumentId == Guid.Empty)
@@ -594,6 +675,7 @@ public sealed class PaperService : IPaperService
     private IQueryable<Paper> BuildPaperIncludeQuery() =>
         _db.Papers
             .Include(p => p.Conference)
+                .ThenInclude(c => c.Deadlines)
             .Include(p => p.PrimaryTopic)
             .Include(p => p.Authors)
             .Include(p => p.Versions)
@@ -708,12 +790,36 @@ public sealed class PaperService : IPaperService
                 .ToList()
             : new List<PaperDecisionDto>();
 
+        var submissionDeadline = paper.Conference.Deadlines
+            .Where(d => d.Type is DeadlineType.FullPaperSubmission or DeadlineType.AbstractSubmission)
+            .Select(d => (DateTime?)d.DueDate)
+            .OrderByDescending(d => d)
+            .FirstOrDefault();
+
+        var reviewDeadline = paper.Conference.Deadlines
+            .Where(d => d.Type == DeadlineType.ReviewDeadline)
+            .Select(d => (DateTime?)d.DueDate)
+            .OrderByDescending(d => d)
+            .FirstOrDefault();
+
+        var cameraReadyDeadline = paper.Conference.Deadlines
+            .Where(d => d.Type == DeadlineType.CameraReady)
+            .Select(d => (DateTime?)d.DueDate)
+            .OrderByDescending(d => d)
+            .FirstOrDefault();
+
         return new PaperDto
         {
             Id = paper.Id,
             ConferenceId = paper.ConferenceId,
+            ConferenceCreatedBy = paper.Conference.CreatedBy ?? Guid.Empty,
+            ConferenceStatus = paper.Conference.Status,
+            CanManagePaper = isManager,
             ConferenceAcronym = paper.Conference.Acronym,
             ConferenceTitle = paper.Conference.Title,
+            SubmissionDeadline = submissionDeadline,
+            ReviewDeadline = reviewDeadline,
+            CameraReadyDeadline = cameraReadyDeadline,
             Code = paper.Code,
             Title = paper.Title,
             Abstract = paper.Abstract,
@@ -737,7 +843,9 @@ public sealed class PaperService : IPaperService
                     Id = v.Id,
                     VersionNumber = v.VersionNumber,
                     DocumentId = v.DocumentId,
-                    FileName = v.FileName,
+                    FileName = (isManager || isSubmitter)
+                        ? v.FileName
+                        : $"{paper.Code}_v{v.VersionNumber}.pdf",
                     FileSize = v.FileSize,
                     SubmissionNotes = v.SubmissionNotes,
                     CreatedAt = v.CreatedAt

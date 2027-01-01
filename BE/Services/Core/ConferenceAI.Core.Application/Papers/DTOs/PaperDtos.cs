@@ -1,3 +1,4 @@
+using ConferenceAI.Constants.Conferences;
 using ConferenceAI.Constants.Papers;
 using ConferenceAI.Constants.Reviews;
 
@@ -65,8 +66,14 @@ public sealed class PaperDto
 {
     public Guid Id { get; init; }
     public Guid ConferenceId { get; init; }
+    public Guid ConferenceCreatedBy { get; init; }
+    public ConferenceStatus ConferenceStatus { get; init; }
+    public bool CanManagePaper { get; init; }
     public string ConferenceAcronym { get; init; } = string.Empty;
     public string ConferenceTitle { get; init; } = string.Empty;
+    public DateTime? SubmissionDeadline { get; init; }
+    public DateTime? ReviewDeadline { get; init; }
+    public DateTime? CameraReadyDeadline { get; init; }
     public string Code { get; init; } = string.Empty;
     public string Title { get; init; } = string.Empty;
     public string Abstract { get; init; } = string.Empty;
