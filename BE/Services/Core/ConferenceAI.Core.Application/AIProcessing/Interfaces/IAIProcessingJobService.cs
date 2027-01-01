@@ -22,4 +22,9 @@ public interface IAIProcessingJobService
         string documentId,
         Guid ownerId,
         CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyDictionary<string, AIProcessingJobDto>> GetLatestByDocumentsAsync(
+        IReadOnlyCollection<string> documentIds,
+        Guid ownerId,
+        CancellationToken cancellationToken = default);
 }

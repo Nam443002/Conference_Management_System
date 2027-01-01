@@ -117,6 +117,26 @@ export const aiApi = {
     }
   },
 
+  getLatestByDocuments: async (
+    documentIds: string[],
+    signal?: AbortSignal,
+  ): Promise<Record<string, AIProcessingJob>> => {
+    const cleanIds = documentIds
+      .map(normalizeDocumentId)
+      .filter((id) => id.length > 0)
+
+    if (cleanIds.length === 0) {
+      return {}
+    }
+
+    const response = await axiosClient.post<ApiResponse<Record<string, AIProcessingJob>>>(
+      '/ai/jobs/latest',
+      { documentIds: cleanIds },
+      { signal },
+    )
+    return response.data?.data ?? {}
+  },
+
   waitForJob: async (jobId: string, options?: AnalyzeDocumentOptions): Promise<AIProcessingJob> => {
     const pollIntervalMs = options?.pollIntervalMs ?? 1500
     const timeoutMs = options?.timeoutMs ?? 180_000

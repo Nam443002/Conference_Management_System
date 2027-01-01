@@ -21,6 +21,8 @@ public sealed class AIProcessingJobService :
 {
     private static readonly TimeSpan CompletedJobTtl = TimeSpan.FromMinutes(60);
     private const int MaxStoredJobs = 500;
+    private const int MaxExtractionCacheEntries = 32;
+    private const int WorkerCount = 2;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -34,11 +36,13 @@ public sealed class AIProcessingJobService :
 
     // shortcut: _enqueueLock only coordinates a single process; add a DB partial unique index + distributed queue if scaling beyond one instance.
     private readonly SemaphoreSlim _enqueueLock = new(1, 1);
+    private readonly ConcurrentDictionary<string, PdfExtractionResult> _extractionCache = new();
+    private readonly ConcurrentQueue<string> _extractionCacheOrder = new();
     private readonly Channel<QueuedJob> _queue = Channel.CreateBounded<QueuedJob>(
         new BoundedChannelOptions(100)
         {
             FullMode = BoundedChannelFullMode.Wait,
-            SingleReader = true,
+            SingleReader = false,
             SingleWriter = false
         });
     private readonly IFileStorageService _fileStorage;
@@ -284,6 +288,67 @@ public sealed class AIProcessingJobService :
         return null;
     }
 
+    public async Task<IReadOnlyDictionary<string, AIProcessingJobDto>> GetLatestByDocumentsAsync(
+        IReadOnlyCollection<string> documentIds,
+        Guid ownerId,
+        CancellationToken cancellationToken = default)
+    {
+        var ids = documentIds
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Select(id => id.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(100)
+            .ToList();
+
+        if (ids.Count == 0)
+        {
+            return new Dictionary<string, AIProcessingJobDto>();
+        }
+
+        if (_scopeFactory is null)
+        {
+            return _memoryJobs.Values
+                .Where(job => job.OwnerId == ownerId && ids.Contains(job.DocumentId, StringComparer.OrdinalIgnoreCase))
+                .GroupBy(job => job.DocumentId, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(
+                    group => group.Key,
+                    group => group.OrderByDescending(x => x.CreatedAtUtc).First(),
+                    StringComparer.OrdinalIgnoreCase);
+        }
+
+        using var scope = _scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ConferenceDbContext>();
+
+        var jobs = await db.AIProcessingJobs
+            .AsNoTracking()
+            .Where(x => ids.Contains(x.DocumentId))
+            .OrderByDescending(x => x.CreatedAtUtc)
+            .ToListAsync(cancellationToken);
+
+        var latestByDoc = jobs
+            .GroupBy(x => x.DocumentId, StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.First());
+
+        var documentAccess = scope.ServiceProvider.GetService<IDocumentAccessService>();
+        var results = new Dictionary<string, AIProcessingJobDto>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var job in latestByDoc)
+        {
+            if (job.OwnerId == ownerId ||
+                (documentAccess is not null &&
+                 await documentAccess.CanReadDocumentAsync(
+                     job.DocumentId,
+                     job.OwnerId,
+                     ownerId,
+                     cancellationToken)))
+            {
+                results[job.DocumentId] = ToDto(job);
+            }
+        }
+
+        return results;
+    }
+
     public override void Dispose()
     {
         _enqueueLock.Dispose();
@@ -305,16 +370,24 @@ public sealed class AIProcessingJobService :
                 }
             }
 
-            await foreach (var queued in _queue.Reader.ReadAllAsync(stoppingToken))
-            {
-                await ProcessAsync(
-                    queued,
-                    stoppingToken);
-            }
+            // Chạy 2 worker song song để 1 PDF scan đang OCR chậm không chặn mọi job khác.
+            var workers = Enumerable.Range(0, WorkerCount)
+                .Select(_ => ConsumeQueueAsync(stoppingToken));
+            await Task.WhenAll(workers);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
             // Dừng hàng đợi nền an toàn khi hệ thống tắt.
+        }
+    }
+
+    private async Task ConsumeQueueAsync(CancellationToken stoppingToken)
+    {
+        await foreach (var queued in _queue.Reader.ReadAllAsync(stoppingToken))
+        {
+            await ProcessAsync(
+                queued,
+                stoppingToken);
         }
     }
 
@@ -448,9 +521,15 @@ public sealed class AIProcessingJobService :
                 queued.DocumentId,
                 queued.FileOwnerId,
                 cancellationToken);
-            var extraction = await _pdfTextExtractor.ExtractAsync(
-                stream,
-                cancellationToken);
+
+            PdfExtractionResult extraction;
+            if (!_extractionCache.TryGetValue(queued.DocumentId, out extraction!))
+            {
+                extraction = await _pdfTextExtractor.ExtractAsync(
+                    stream,
+                    cancellationToken);
+                CacheExtraction(queued.DocumentId, extraction);
+            }
 
             var extractionMessage = extraction.HasSkippedEmptyPages
                 ? $"Đã đọc {extraction.ExtractedPageCount}/{extraction.PageCount} trang có văn bản (bỏ qua trang trống/scan); đang phân tích bằng Ollama"
@@ -500,6 +579,8 @@ public sealed class AIProcessingJobService :
         }
         catch (KeyNotFoundException)
         {
+            _extractionCache.TryRemove(queued.DocumentId, out _);
+
             await UpdateStateAsync(
                 queued.JobId,
                 AIProcessingJobStatus.Failed,
@@ -644,6 +725,25 @@ public sealed class AIProcessingJobService :
         foreach (var id in oldestTerminalJobIds)
         {
             _memoryJobs.TryRemove(id, out _);
+        }
+    }
+
+    private void CacheExtraction(
+        string documentId,
+        PdfExtractionResult extraction)
+    {
+        if (_extractionCache.TryAdd(documentId, extraction))
+        {
+            _extractionCacheOrder.Enqueue(documentId);
+            while (_extractionCache.Count > MaxExtractionCacheEntries &&
+                   _extractionCacheOrder.TryDequeue(out var oldestKey))
+            {
+                _extractionCache.TryRemove(oldestKey, out _);
+            }
+        }
+        else
+        {
+            _extractionCache[documentId] = extraction;
         }
     }
 

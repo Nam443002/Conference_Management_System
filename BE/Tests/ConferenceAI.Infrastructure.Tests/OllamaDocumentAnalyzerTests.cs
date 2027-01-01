@@ -193,6 +193,29 @@ public sealed class OllamaDocumentAnalyzerTests
         Assert.Equal(504, exception.StatusCode);
     }
 
+    [Fact]
+    public async Task AnalyzeAsync_Transient503_RetriesAndSucceeds()
+    {
+        var attempts = 0;
+        var handler = new FakeOllamaHandler(
+            rawResponseTextFactory: _ =>
+            {
+                attempts++;
+                return """{"documentType":"paper","language":"vi","summary":"OK sau retry","topics":[],"keyPoints":[],"decisions":[],"actionItems":[],"risks":[]}""";
+            },
+            statusCodeFactory: attempt => attempt == 1 ? HttpStatusCode.ServiceUnavailable : HttpStatusCode.OK);
+        var analyzer = new OllamaDocumentAnalyzer(
+            new HttpClient(handler) { BaseAddress = new Uri("http://127.0.0.1:11434") },
+            Options.Create(new OllamaOptions()),
+            NullLogger<OllamaDocumentAnalyzer>.Instance);
+
+        var result = await analyzer.AnalyzeAsync("Nội dung test retry tunnel.");
+
+        Assert.Equal("OK sau retry", result.Summary);
+        Assert.Equal(2, handler.RequestBodies.Count);
+        Assert.Equal(1, attempts);
+    }
+
     [Theory]
     [InlineData("http://127.0.0.1:11434", "http://127.0.0.1:11434/")]
     [InlineData("http://localhost:11434", "http://localhost:11434/")]
@@ -302,15 +325,19 @@ public sealed class OllamaDocumentAnalyzerTests
         private readonly Func<string, string>? _responseJsonFactory;
         private readonly Func<string, string>? _rawResponseTextFactory;
         private readonly Exception? _exceptionToThrow;
+        private readonly Func<int, HttpStatusCode>? _statusCodeFactory;
+        private int _attempt;
 
         public FakeOllamaHandler(
             Func<string, string>? responseJsonFactory = null,
             Func<string, string>? rawResponseTextFactory = null,
-            Exception? exceptionToThrow = null)
+            Exception? exceptionToThrow = null,
+            Func<int, HttpStatusCode>? statusCodeFactory = null)
         {
             _responseJsonFactory = responseJsonFactory;
             _rawResponseTextFactory = rawResponseTextFactory;
             _exceptionToThrow = exceptionToThrow;
+            _statusCodeFactory = statusCodeFactory;
         }
 
         public List<HttpRequestMessage> Requests { get; } = [];
@@ -329,6 +356,19 @@ public sealed class OllamaDocumentAnalyzerTests
             var body = await request.Content!.ReadAsStringAsync(
                 cancellationToken);
             RequestBodies.Add(body);
+            var attempt = ++_attempt;
+
+            if (_statusCodeFactory is not null)
+            {
+                var status = _statusCodeFactory(attempt);
+                if (status != HttpStatusCode.OK)
+                {
+                    return new HttpResponseMessage(status)
+                    {
+                        Content = new StringContent("tunnel hiccup", Encoding.UTF8, "text/plain")
+                    };
+                }
+            }
 
             const string defaultAnalysis = """
                 {"documentType":"minutes","language":"vi","summary":"Tóm tắt","topics":["AI"],"keyPoints":["Điểm chính"],"decisions":["Phê duyệt"],"actionItems":["Triển khai"],"risks":[]}

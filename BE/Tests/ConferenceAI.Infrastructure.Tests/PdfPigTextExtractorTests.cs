@@ -127,6 +127,31 @@ public sealed class PdfPigTextExtractorTests
     }
 
     [Fact]
+    public async Task ExtractAsync_ScannedPageWithImageAndShortPageNumber_UsesOcrFallback()
+    {
+        // Minimal valid 1x1 white PNG
+        var pngBytes = Convert.FromBase64String(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==");
+        var builder = new PdfDocumentBuilder();
+        var font = builder.AddStandard14Font(Standard14Font.Helvetica);
+        var page = builder.AddPage(PageSize.A4);
+        page.AddText("1", 10, new PdfPoint(300, 20), font);
+        page.AddPng(pngBytes, new PdfRectangle(50, 100, 500, 750));
+        await using var stream = new MemoryStream(builder.Build());
+
+        var ocr = new FakePdfOcrService(_ => [new PdfPageText(1, "Đây là nội dung đầy đủ được trích xuất bằng OCR từ ảnh scan.")]);
+        var extractor = new PdfPigTextExtractor(
+            PdfPigTextExtractor.DefaultMaxPages,
+            ocr,
+            Options.Create(new PdfOcrOptions { Enabled = true }));
+
+        var result = await extractor.ExtractAsync(stream);
+
+        Assert.Equal(new[] { 1 }, ocr.RequestedPages);
+        Assert.Contains("trích xuất bằng OCR", result.FullText);
+    }
+
+    [Fact]
     public async Task ExtractAsync_ScannedPdf_UsesOcrFallback()
     {
         var builder = new PdfDocumentBuilder();

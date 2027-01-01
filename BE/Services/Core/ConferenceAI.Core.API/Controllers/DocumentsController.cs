@@ -1,6 +1,8 @@
 using ConferenceAI.ApplicationBase.Exceptions;
 using ConferenceAI.Constants.Authorization;
+using ConferenceAI.Constants.Reviews;
 using ConferenceAI.Core.Application.Common.Interfaces;
+using ConferenceAI.Core.Domain.Documents;
 using ConferenceAI.Core.Infrastructure.FileStorage;
 using ConferenceAI.InfrastructureBase.FileStorage;
 using ConferenceAI.WebAPIBase.Controllers;
@@ -22,17 +24,27 @@ public sealed class DocumentsController : ApiControllerBase
     private readonly ICurrentUserService _currentUser;
     private readonly IDocumentAccessService _documentAccess;
     private readonly IConferenceDbContext _db;
+    private readonly string _storageRoot;
 
     public DocumentsController(
         IFileStorageService fileStorage,
         ICurrentUserService currentUser,
         IDocumentAccessService documentAccess,
-        IConferenceDbContext db)
+        IConferenceDbContext db,
+        IOptions<FileStorageOptions> storageOptions,
+        IHostEnvironment hostEnvironment)
     {
         _fileStorage = fileStorage;
         _currentUser = currentUser;
         _documentAccess = documentAccess;
         _db = db;
+
+        var configuredRoot = string.IsNullOrWhiteSpace(storageOptions.Value.RootPath)
+            ? "storage/uploads"
+            : storageOptions.Value.RootPath;
+        _storageRoot = Path.IsPathRooted(configuredRoot)
+            ? configuredRoot
+            : Path.Combine(hostEnvironment.ContentRootPath, configuredRoot);
     }
 
     [HttpGet]
@@ -40,48 +52,63 @@ public sealed class DocumentsController : ApiControllerBase
     {
         var currentUserId = RequireOwnerId();
         var isAdmin = _currentUser.IsInRole(RoleNames.Administrator);
-        var isOrganizerOrReviewer =
-            _currentUser.IsInRole(RoleNames.Organizer) ||
-            _currentUser.IsInRole(RoleNames.Reviewer);
+        var isOrganizer = _currentUser.IsInRole(RoleNames.Organizer);
+        var isReviewer = _currentUser.IsInRole(RoleNames.Reviewer);
 
-        var query = _db.StoredDocuments.AsNoTracking();
-        if (!isAdmin && !isOrganizerOrReviewer)
+        IQueryable<StoredDocument> query = _db.StoredDocuments.AsNoTracking();
+        if (!isAdmin)
         {
-            query = query.Where(x => x.OwnerId == currentUserId);
+            if (isOrganizer || isReviewer)
+            {
+                // Truy vấn tập hợp 1 lần thay vì gọi CanReadDocumentAsync lặp N+1.
+                var matchingPapers = _db.Papers
+                    .AsNoTracking()
+                    .Where(paper =>
+                        (isOrganizer && paper.Conference.CreatedBy == currentUserId) ||
+                        (isReviewer && paper.ReviewAssignments.Any(a =>
+                            a.ReviewerId == currentUserId &&
+                            a.Status != ReviewAssignmentStatus.Declined)));
+
+                var directIds = await matchingPapers
+                    .Where(paper => paper.DocumentId.HasValue)
+                    .Select(paper => paper.DocumentId!.Value)
+                    .ToListAsync(cancellationToken);
+
+                var versionIds = await matchingPapers
+                    .SelectMany(paper => paper.Versions.Select(v => v.DocumentId))
+                    .ToListAsync(cancellationToken);
+
+                var accessibleFileIds = directIds
+                    .Concat(versionIds)
+                    .Select(id => id.ToString("N"))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+
+                query = accessibleFileIds.Count > 0
+                    ? query.Where(x => x.OwnerId == currentUserId || accessibleFileIds.Contains(x.FileId))
+                    : query.Where(x => x.OwnerId == currentUserId);
+            }
+            else
+            {
+                query = query.Where(x => x.OwnerId == currentUserId);
+            }
         }
 
-        var candidates = await query
+        var documents = await query
             .OrderByDescending(x => x.CreatedAtUtc)
             .Take(100)
             .ToListAsync(cancellationToken);
 
-        var results = new List<StoredFileDto>(candidates.Count);
-        foreach (var document in candidates)
-        {
-            var canRead = isAdmin ||
-                document.OwnerId == currentUserId ||
-                await _documentAccess.CanReadDocumentAsync(
-                    document.FileId,
-                    document.OwnerId,
-                    currentUserId,
-                    cancellationToken);
-
-            if (!canRead)
-            {
-                continue;
-            }
-
-            if (await _fileStorage.GetByIdAsync(document.FileId, cancellationToken) is not null)
-            {
-                results.Add(new StoredFileDto(
-                    document.FileId,
-                    document.OriginalFileName,
-                    document.ContentType,
-                    document.FileSize,
-                    document.OwnerId,
-                    document.CreatedAtUtc));
-            }
-        }
+        var results = documents
+            .Where(doc => System.IO.File.Exists(Path.Combine(_storageRoot, doc.FileId + ".pdf")))
+            .Select(doc => new StoredFileDto(
+                doc.FileId,
+                doc.OriginalFileName,
+                doc.ContentType,
+                doc.FileSize,
+                doc.OwnerId,
+                doc.CreatedAtUtc))
+            .ToList();
 
         return Success(results);
     }

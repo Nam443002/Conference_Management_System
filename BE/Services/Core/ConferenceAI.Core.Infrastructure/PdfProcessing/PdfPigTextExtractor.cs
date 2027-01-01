@@ -17,6 +17,7 @@ public sealed class PdfPigTextExtractor : IPdfTextExtractor
 {
     public const int DefaultMaxPages = 100;
     private const int MaxWordsForLayoutAnalysis = 10_000;
+    private const int MinTextCharsForImagePageBeforeOcr = 40;
 
     private readonly int _maxPages;
     private readonly IPdfOcrService? _ocrService;
@@ -73,7 +74,7 @@ public sealed class PdfPigTextExtractor : IPdfTextExtractor
 
             int totalPages;
             var pagesByNumber = new Dictionary<int, string>();
-            var emptyPages = new List<int>();
+            var ocrCandidatePages = new List<int>();
 
             using (var document = PdfDocument.Open(workStream))
             {
@@ -96,28 +97,31 @@ public sealed class PdfPigTextExtractor : IPdfTextExtractor
                     {
                         pagesByNumber[page.Number] = text;
                     }
-                    else
+
+                    // Trang scan thường kèm số trang/watermark ngắn dạng text nên cần kiểm tra thêm ảnh nhúng.
+                    if (string.IsNullOrWhiteSpace(text) ||
+                        (text.Length < MinTextCharsForImagePageBeforeOcr && HasEmbeddedImages(page)))
                     {
-                        emptyPages.Add(page.Number);
+                        ocrCandidatePages.Add(page.Number);
                     }
                 }
             }
 
-            if (emptyPages.Count > 0 && _ocrService is not null && _ocrOptions.Enabled)
+            if (ocrCandidatePages.Count > 0 && _ocrService is not null && _ocrOptions.Enabled)
             {
-                if (emptyPages.Count > _ocrOptions.MaxPages)
+                if (ocrCandidatePages.Count > _ocrOptions.MaxPages)
                 {
                     if (pagesByNumber.Count == 0)
                     {
                         throw new UserFriendlyException(
-                            $"PDF scan có {emptyPages.Count} trang cần OCR, vượt giới hạn tối đa {_ocrOptions.MaxPages} trang.",
+                            $"PDF scan có {ocrCandidatePages.Count} trang cần OCR, vượt giới hạn tối đa {_ocrOptions.MaxPages} trang.",
                             "PDF_OCR_TOO_MANY_PAGES",
                             422);
                     }
 
                     _logger.LogWarning(
-                        "Skipping OCR for {EmptyPageCount} empty pages because it exceeds PdfOcr:MaxPages ({MaxPages}).",
-                        emptyPages.Count,
+                        "Skipping OCR for {EmptyPageCount} candidate pages because it exceeds PdfOcr:MaxPages ({MaxPages}).",
+                        ocrCandidatePages.Count,
                         _ocrOptions.MaxPages);
                 }
                 else
@@ -127,14 +131,17 @@ public sealed class PdfPigTextExtractor : IPdfTextExtractor
                         workStream.Position = 0;
                         var ocrPages = await _ocrService.ExtractPagesAsync(
                             workStream,
-                            emptyPages,
+                            ocrCandidatePages,
                             cancellationToken);
 
                         foreach (var ocrPage in ocrPages)
                         {
-                            if (!string.IsNullOrWhiteSpace(ocrPage.Text))
+                            var ocrText = ocrPage.Text?.Trim();
+                            if (!string.IsNullOrWhiteSpace(ocrText) &&
+                                (!pagesByNumber.TryGetValue(ocrPage.PageNumber, out var existingText) ||
+                                 ocrText.Length > existingText.Length))
                             {
-                                pagesByNumber[ocrPage.PageNumber] = ocrPage.Text.Trim();
+                                pagesByNumber[ocrPage.PageNumber] = ocrText;
                             }
                         }
                     }
@@ -194,6 +201,18 @@ public sealed class PdfPigTextExtractor : IPdfTextExtractor
             {
                 await bufferedStream.DisposeAsync();
             }
+        }
+    }
+
+    private static bool HasEmbeddedImages(Page page)
+    {
+        try
+        {
+            return page.GetImages().Any();
+        }
+        catch
+        {
+            return false;
         }
     }
 
