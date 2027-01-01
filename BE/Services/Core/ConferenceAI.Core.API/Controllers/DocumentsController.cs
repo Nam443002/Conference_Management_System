@@ -1,4 +1,5 @@
 using ConferenceAI.ApplicationBase.Exceptions;
+using ConferenceAI.Constants.Authorization;
 using ConferenceAI.Core.Application.Common.Interfaces;
 using ConferenceAI.Core.Infrastructure.FileStorage;
 using ConferenceAI.InfrastructureBase.FileStorage;
@@ -8,6 +9,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
 namespace ConferenceAI.Core.API.Controllers;
@@ -19,15 +21,69 @@ public sealed class DocumentsController : ApiControllerBase
     private readonly IFileStorageService _fileStorage;
     private readonly ICurrentUserService _currentUser;
     private readonly IDocumentAccessService _documentAccess;
+    private readonly IConferenceDbContext _db;
 
     public DocumentsController(
         IFileStorageService fileStorage,
         ICurrentUserService currentUser,
-        IDocumentAccessService documentAccess)
+        IDocumentAccessService documentAccess,
+        IConferenceDbContext db)
     {
         _fileStorage = fileStorage;
         _currentUser = currentUser;
         _documentAccess = documentAccess;
+        _db = db;
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> List(CancellationToken cancellationToken)
+    {
+        var currentUserId = RequireOwnerId();
+        var isAdmin = _currentUser.IsInRole(RoleNames.Administrator);
+        var isOrganizerOrReviewer =
+            _currentUser.IsInRole(RoleNames.Organizer) ||
+            _currentUser.IsInRole(RoleNames.Reviewer);
+
+        var query = _db.StoredDocuments.AsNoTracking();
+        if (!isAdmin && !isOrganizerOrReviewer)
+        {
+            query = query.Where(x => x.OwnerId == currentUserId);
+        }
+
+        var candidates = await query
+            .OrderByDescending(x => x.CreatedAtUtc)
+            .Take(100)
+            .ToListAsync(cancellationToken);
+
+        var results = new List<StoredFileDto>(candidates.Count);
+        foreach (var document in candidates)
+        {
+            var canRead = isAdmin ||
+                document.OwnerId == currentUserId ||
+                await _documentAccess.CanReadDocumentAsync(
+                    document.FileId,
+                    document.OwnerId,
+                    currentUserId,
+                    cancellationToken);
+
+            if (!canRead)
+            {
+                continue;
+            }
+
+            if (await _fileStorage.GetByIdAsync(document.FileId, cancellationToken) is not null)
+            {
+                results.Add(new StoredFileDto(
+                    document.FileId,
+                    document.OriginalFileName,
+                    document.ContentType,
+                    document.FileSize,
+                    document.OwnerId,
+                    document.CreatedAtUtc));
+            }
+        }
+
+        return Success(results);
     }
 
     [HttpPost]

@@ -21,12 +21,18 @@ RUN dotnet restore Services/Core/ConferenceAI.Core.API/ConferenceAI.Core.API.csp
 COPY . .
 RUN dotnet publish Services/Core/ConferenceAI.Core.API/ConferenceAI.Core.API.csproj \
     --configuration Release \
-    --output /app/publish \
-    --no-restore
+    --output /app/publish
 
 # --- Runtime stage ---
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    poppler-utils \
+    tesseract-ocr \
+    tesseract-ocr-vie \
+    tesseract-ocr-eng \
+    && rm -rf /var/lib/apt/lists/*
 
 RUN mkdir -p /app/storage/uploads
 

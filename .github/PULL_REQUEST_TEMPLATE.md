@@ -1,39 +1,23 @@
-## Issue liên quan
+## Mô tả thay đổi
 
-Closes #
+<!-- Tóm tắt ngắn gọn thay đổi trong PR này -->
 
-## Nội dung thay đổi
+## Loại thay đổi
 
--
+- [ ] Tính năng mới (`feat`)
+- [ ] Sửa lỗi (`fix`)
+- [ ] Kiểm thử / DevOps (`test` / `chore`)
+- [ ] Tài liệu (`docs`)
 
-## API thay đổi
+## Checklist
 
-- [ ] Không
-- [ ] Có, đã cập nhật API contract/OpenAPI
+- [ ] Đã chạy `dotnet test` ở cả hai chế độ DB (`USE_IN_MEMORY_DB=true` và `USE_IN_MEMORY_DB=false`)
+- [ ] Đã chạy `npm run lint` và `npm run build` trong `FE/` (nếu có sửa FE)
+- [ ] Đã cập nhật `README.md` nếu có thay đổi lệnh chạy hoặc cấu hình
+- [ ] Đã cập nhật `.env.example` / `FE/.env.example` nếu có thêm biến môi trường mới
+- [ ] Không commit secret, mật khẩu thật hoặc file `.env` thật
+- [ ] Cả **Backend CI** và **Frontend CI** đều xanh
 
-## Database thay đổi
+## Ảnh chụp màn hình (nếu có thay đổi UI)
 
-- [ ] Không
-- [ ] Có thay đổi Entity hoặc Configuration
-- [ ] Có Migration
-
-## Kiểm thử
-
-- [ ] Backend build thành công
-- [ ] Unit test thành công
-- [ ] Integration test thành công
-- [ ] Code coverage được duy trì/không bị suy giảm
-- [ ] Frontend lint thành công
-- [ ] Frontend build thành công
-- [ ] Docker build & chạy container thành công (nếu có thay đổi hạ tầng)
-- [ ] Đã kiểm thử thủ công
-
-## Cách chạy thử
-
-1.
-2.
-3.
-
-## Minh chứng
-
-Ảnh giao diện, OpenAPI, log hoặc kết quả test.
+<!-- Dán ảnh chụp màn hình tại đây -->

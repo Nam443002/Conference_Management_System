@@ -1,4 +1,5 @@
 using ConferenceAI.Core.Application.AIProcessing.Interfaces;
+using ConferenceAI.Core.Application.Common.Interfaces;
 using ConferenceAI.InfrastructureBase.FileStorage;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -20,6 +21,8 @@ public sealed class DocumentAIDependencyTests : IClassFixture<CustomWebApplicati
         var provider = scope.ServiceProvider;
 
         Assert.NotNull(provider.GetRequiredService<IFileStorageService>());
+        Assert.NotNull(provider.GetRequiredService<IDocumentAccessService>());
+        Assert.NotNull(provider.GetRequiredService<IPdfOcrService>());
         Assert.NotNull(provider.GetRequiredService<IPdfTextExtractor>());
         Assert.NotNull(provider.GetRequiredService<IDocumentAIAnalyzer>());
         Assert.NotNull(provider.GetRequiredService<IAIProcessingJobService>());

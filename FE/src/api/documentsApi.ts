@@ -11,6 +11,14 @@ export interface StoredDocument {
 }
 
 export const documentsApi = {
+  list: async (signal?: AbortSignal): Promise<StoredDocument[]> => {
+    const response = await axiosClient.get<ApiResponse<StoredDocument[]>>('/documents', {
+      signal,
+    })
+
+    return response.data?.data ?? []
+  },
+
   uploadPdf: async (file: File, signal?: AbortSignal): Promise<StoredDocument> => {
     const formData = new FormData()
     formData.append('file', file)

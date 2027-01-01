@@ -53,6 +53,10 @@ services:
       Ollama__Model: ${Ollama__Model:-qwen2.5:3b}
       Ollama__TimeoutSeconds: ${Ollama__TimeoutSeconds:-180}
       Ollama__MaxChunkCharacters: ${Ollama__MaxChunkCharacters:-6000}
+      Ollama__AllowRemote: ${Ollama__AllowRemote:-false}
+      Ollama__ApiKey: ${Ollama__ApiKey:-}
+      PdfOcr__Enabled: ${PdfOcr__Enabled:-true}
+      PdfOcr__Languages: ${PdfOcr__Languages:-vie+eng}
 
     volumes:
       - backend_uploads:/app/storage/uploads

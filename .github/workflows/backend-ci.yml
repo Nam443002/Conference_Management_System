@@ -30,6 +30,8 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.x"
+          cache: true
+          cache-dependency-path: BE/**/*.csproj
 
       - name: Restore dependencies
         run: dotnet restore HuceConference.sln
@@ -40,25 +42,109 @@ jobs:
           --configuration Release
           --no-restore
 
-      - name: Test & Collect Coverage
+      - name: Test & Collect Coverage (InMemory)
         env:
           USE_IN_MEMORY_DB: "true"
           Jwt__Issuer: ConferenceAI.Tests
           Jwt__Audience: ConferenceAI.Tests.Web
-          Jwt__SecretKey: test_secret_key_that_has_more_than_32_characters
+          Jwt__SecretKey: ${{ secrets.CI_JWT_SECRET_KEY || 'test_secret_key_that_has_more_than_32_characters' }}
           Jwt__ExpirationMinutes: "60"
         run: >
           dotnet test HuceConference.sln
           --configuration Release
           --no-build
           --logger "console;verbosity=normal"
+          --logger "trx;LogFileName=inmemory-test-results.trx"
           --collect:"XPlat Code Coverage"
-          --results-directory ./TestResults
+          --results-directory ./TestResults/inmemory
 
-      - name: Upload Test Results and Coverage
+      - name: Upload Test Results and Coverage (InMemory)
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: backend-coverage-report
-          path: BE/TestResults/**
+          name: backend-inmemory-test-and-coverage
+          path: BE/TestResults/inmemory/**
+          retention-days: 14
+
+  test-postgres:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: conference_ai
+          POSTGRES_USER: conference_user
+          POSTGRES_PASSWORD: ${{ secrets.CI_POSTGRES_PASSWORD || 'ci_postgres_password' }}
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+
+    defaults:
+      run:
+        working-directory: BE
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+          cache: true
+          cache-dependency-path: BE/**/*.csproj
+
+      - name: Restore dependencies
+        run: dotnet restore HuceConference.sln
+
+      - name: Build
+        run: >
+          dotnet build HuceConference.sln
+          --configuration Release
+          --no-restore
+
+      - name: Test & Collect Coverage (PostgreSQL)
+        env:
+          USE_IN_MEMORY_DB: "false"
+          ConnectionStrings__DefaultConnection: Host=127.0.0.1;Port=5432;Database=conference_ai;Username=conference_user;Password=${{ secrets.CI_POSTGRES_PASSWORD || 'ci_postgres_password' }};SSL Mode=Disable
+          Jwt__Issuer: ConferenceAI.Tests
+          Jwt__Audience: ConferenceAI.Tests.Web
+          Jwt__SecretKey: ${{ secrets.CI_JWT_SECRET_KEY || 'test_secret_key_that_has_more_than_32_characters' }}
+          Jwt__ExpirationMinutes: "60"
+        run: >
+          dotnet test HuceConference.sln
+          --configuration Release
+          --no-build
+          --logger "console;verbosity=normal"
+          --logger "trx;LogFileName=postgres-test-results.trx"
+          --collect:"XPlat Code Coverage"
+          --results-directory ./TestResults/postgres
+
+      - name: Generate Coverage Report (PostgreSQL)
+        if: always()
+        run: |
+          dotnet tool restore
+          dotnet tool run reportgenerator \
+            "-reports:./TestResults/postgres/**/coverage.cobertura.xml" \
+            "-targetdir:../coverage-report" \
+            "-reporttypes:Html;TextSummary;Cobertura" \
+            "-classfilters:-*.Migrations.*;-*.DatabaseSeeder;-Program;-*.DTOs.*"
+          echo "## Backend PostgreSQL Coverage Summary" >> "$GITHUB_STEP_SUMMARY"
+          echo '```text' >> "$GITHUB_STEP_SUMMARY"
+          head -n 30 ../coverage-report/Summary.txt >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Test Results and Coverage (PostgreSQL)
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: backend-postgres-test-and-coverage
+          path: |
+            BE/TestResults/postgres/**
+            coverage-report/**
           retention-days: 14
