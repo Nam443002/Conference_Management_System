@@ -262,6 +262,9 @@ export const DocumentsPage: React.FC = () => {
             <UploadCloud size={18} className="icon-primary" aria-hidden="true" />
             <span>Tải lên tài liệu PDF</span>
           </h2>
+          <span className="activity-row-meta">
+            Danh sách tài liệu đồng bộ từ máy chủ và khôi phục tiến trình AI tự động
+          </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
@@ -292,7 +295,6 @@ export const DocumentsPage: React.FC = () => {
         <FieldError id="doc-pdf-error" error={fileError} />
       </form>
 
-      {items.length === 0 ? (
       {items.length === 0 ? (
         <EmptyContentCard
           title="Chưa có tài liệu PDF nào"

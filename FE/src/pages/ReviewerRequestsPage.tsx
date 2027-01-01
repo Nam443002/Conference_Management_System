@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { AlertTriangle, CheckCircle2, FileText, Send, XCircle } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, FileText, Info, Send, XCircle } from 'lucide-react'
 import { authApi } from '../api/authApi'
 import {
   reviewerRequestsApi,
@@ -191,7 +191,9 @@ export const ReviewerRequestsPage: React.FC = () => {
     setProcessingAction(true)
     try {
       await reviewerRequestsApi.approve(approveTarget.id)
-      toast.success(`Đã phê duyệt yêu cầu của ${approveTarget.fullName}.`)
+      toast.success(
+        `Đã phê duyệt yêu cầu của ${approveTarget.fullName}. Người dùng cần đăng xuất và đăng nhập lại để cập nhật phiên quyền Reviewer.`,
+      )
       setApproveTarget(null)
       await loadData()
     } catch (err) {
@@ -237,6 +239,8 @@ export const ReviewerRequestsPage: React.FC = () => {
   }
 
   const hasPendingRequest = !myError && myRequests.some((req) => req.status === 1)
+  const hasApprovedRequestPendingRelogin =
+    !isAlreadyReviewer && !myError && myRequests.some((req) => req.status === 2)
 
   return (
     <div className="page-container">
@@ -248,6 +252,17 @@ export const ReviewerRequestsPage: React.FC = () => {
           </p>
         </div>
       </div>
+
+      {hasApprovedRequestPendingRelogin && (
+        <div className="auth-info-banner" role="status">
+          <Info size={18} className="icon-primary" aria-hidden="true" style={{ flexShrink: 0, marginTop: '2px' }} />
+          <span>
+            Yêu cầu trở thành <strong>Người phản biện</strong> của bạn đã được phê duyệt. Vui lòng{' '}
+            <strong>Đăng xuất và Đăng nhập lại</strong> để làm mới phiên quyền (JWT) và hiển thị mục{' '}
+            <strong>Bài được phân công</strong> trên thanh điều hướng.
+          </span>
+        </div>
+      )}
 
       {!isAlreadyReviewer && (
         <form onSubmit={handleSubmitRequest} noValidate className="card space-y-4">

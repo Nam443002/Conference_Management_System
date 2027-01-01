@@ -522,7 +522,7 @@ export const ProfilePage: React.FC = () => {
   }
 
   const displayedAvatarSrc = avatarPreviewUrl || user?.avatarUrl
-  const isVerified = user?.status === 1 || Boolean(user?.emailVerifiedAt)
+  const isVerified = user?.status === 2 || Boolean(user?.emailVerifiedAt)
   const summarySubtitle = [academicTitle.trim(), organization.trim()].filter(Boolean).join(' · ')
   const isProofPdf = (user?.academicProofFileName ?? '').toLowerCase().endsWith('.pdf')
 

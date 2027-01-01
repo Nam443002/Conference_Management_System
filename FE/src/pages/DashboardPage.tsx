@@ -126,6 +126,12 @@ export const DashboardPage: React.FC = () => {
   const acceptedCount = papers.filter((p) => p.status === 4).length
   const rejectedCount = papers.filter((p) => p.status === 5).length
 
+  const mySubmittedPapers = papers.filter((p) => p.submittedByUserId === user?.id)
+  const assignedToMePapers = papers.filter((p) => p.submittedByUserId !== user?.id)
+  const myUnderReviewCount = mySubmittedPapers.filter((p) => p.status === 2).length
+  const myAcceptedCount = mySubmittedPapers.filter((p) => p.status === 4).length
+  const assignedInProgressCount = assignedToMePapers.filter((p) => p.status === 2).length
+
   const statusSegments =
     totalPapers === 0
       ? []
@@ -242,26 +248,56 @@ export const DashboardPage: React.FC = () => {
             </div>
             <div className="stat-card">
               <div className="stat-card-info">
-                <span className="stat-card-label">Tổng số bài báo liên quan</span>
-                <span className="stat-card-value tabular-nums">{papersError ? '—' : totalPapers}</span>
+                <span className="stat-card-label">Bài báo tôi đã nộp</span>
+                <span className="stat-card-value tabular-nums">
+                  {papersError ? '—' : mySubmittedPapers.length}
+                </span>
+                <span className="stat-card-sub tabular-nums">
+                  {papersError
+                    ? 'Lỗi tải bài nộp'
+                    : `Đang phản biện: ${myUnderReviewCount}`}
+                </span>
               </div>
               <div className="stat-card-icon purple" aria-hidden="true">
                 <FileText size={24} />
               </div>
             </div>
+            {isReviewer || assignedToMePapers.length > 0 ? (
+              <div className="stat-card">
+                <div className="stat-card-info">
+                  <span className="stat-card-label">Được phân công phản biện</span>
+                  <span className="stat-card-value tabular-nums">
+                    {papersError ? '—' : assignedToMePapers.length}
+                  </span>
+                  <span className="stat-card-sub tabular-nums">
+                    {papersError
+                      ? 'Lỗi tải dữ liệu'
+                      : `Đang chấm: ${assignedInProgressCount}`}
+                  </span>
+                </div>
+                <div className="stat-card-icon amber" aria-hidden="true">
+                  <Clock size={24} />
+                </div>
+              </div>
+            ) : (
+              <div className="stat-card">
+                <div className="stat-card-info">
+                  <span className="stat-card-label">Bài của tôi đang phản biện</span>
+                  <span className="stat-card-value tabular-nums">
+                    {papersError ? '—' : myUnderReviewCount}
+                  </span>
+                </div>
+                <div className="stat-card-icon amber" aria-hidden="true">
+                  <Clock size={24} />
+                </div>
+              </div>
+            )}
             <div className="stat-card">
               <div className="stat-card-info">
-                <span className="stat-card-label">Đang phản biện</span>
-                <span className="stat-card-value tabular-nums">{papersError ? '—' : underReviewCount}</span>
-              </div>
-              <div className="stat-card-icon amber" aria-hidden="true">
-                <Clock size={24} />
-              </div>
-            </div>
-            <div className="stat-card">
-              <div className="stat-card-info">
-                <span className="stat-card-label">Đã được chấp nhận</span>
-                <span className="stat-card-value tabular-nums">{papersError ? '—' : acceptedCount}</span>
+                <span className="stat-card-label">Bài của tôi được chấp nhận</span>
+                <span className="stat-card-value tabular-nums">
+                  {papersError ? '—' : myAcceptedCount}
+                </span>
               </div>
               <div className="stat-card-icon green" aria-hidden="true">
                 <CheckCircle2 size={24} />
@@ -388,37 +424,49 @@ export const DashboardPage: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {papers.slice(0, 6).map((paper) => (
-                    <tr key={paper.id}>
-                      <td>
-                        <Link to={`/submissions/${paper.id}`} className="table-code-link">
-                          {paper.code}
-                        </Link>
-                      </td>
-                      <td style={{ maxWidth: '340px' }}>
-                        <Link to={`/submissions/${paper.id}`} className="table-title-link">
-                          {paper.title}
-                        </Link>
-                      </td>
-                      <td className="font-mono-code text-xs">{paper.conferenceAcronym}</td>
-                      <td>
-                        <span className="badge badge-blue">
-                          {paper.primaryTopicName || 'Chưa phân chủ đề'}
-                        </span>
-                      </td>
-                      <td>
-                        <PaperStatusBadge status={paper.status} />
-                      </td>
-                      <td className="table-col-numeric activity-row-meta">
-                        {new Date(paper.createdAt).toLocaleDateString('vi-VN')}
-                      </td>
-                      <td className="table-col-actions">
-                        <Link to={`/submissions/${paper.id}`} className="link-btn">
-                          Xem chi tiết
-                        </Link>
-                      </td>
-                    </tr>
-                  ))}
+                  {papers.slice(0, 6).map((paper) => {
+                    const isMineSubmitted = paper.submittedByUserId === user?.id
+                    return (
+                      <tr key={paper.id}>
+                        <td>
+                          <Link to={`/submissions/${paper.id}`} className="table-code-link">
+                            {paper.code}
+                          </Link>
+                        </td>
+                        <td style={{ maxWidth: '340px' }}>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <Link to={`/submissions/${paper.id}`} className="table-title-link">
+                              {paper.title}
+                            </Link>
+                            {!isManager && (
+                              <span
+                                className={`badge ${isMineSubmitted ? 'badge-blue' : 'badge-purple'}`}
+                              >
+                                {isMineSubmitted ? 'Bài tôi nộp' : 'Phân công chấm'}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="font-mono-code text-xs">{paper.conferenceAcronym}</td>
+                        <td>
+                          <span className="badge badge-blue">
+                            {paper.primaryTopicName || 'Chưa phân chủ đề'}
+                          </span>
+                        </td>
+                        <td>
+                          <PaperStatusBadge status={paper.status} />
+                        </td>
+                        <td className="table-col-numeric activity-row-meta">
+                          {new Date(paper.createdAt).toLocaleDateString('vi-VN')}
+                        </td>
+                        <td className="table-col-actions">
+                          <Link to={`/submissions/${paper.id}`} className="link-btn">
+                            Xem chi tiết
+                          </Link>
+                        </td>
+                      </tr>
+                    )
+                  })}
                 </tbody>
               </table>
             </div>
