@@ -8,6 +8,32 @@ import { TableSkeleton } from '../components/ui/LoadingSkeleton'
 import { EmptyContentCard } from '../components/EmptyContentCard'
 import { getApiErrorMessage } from '../types/apiResponse'
 
+const ENTITY_LABELS: Record<string, string> = {
+  Conference: 'Hội thảo (Conference)',
+  Topic: 'Chủ đề (Topic)',
+  Deadline: 'Mốc thời hạn (Deadline)',
+  Paper: 'Bài báo (Paper)',
+  PaperVersion: 'Phiên bản bài báo',
+  ReviewAssignment: 'Phân công phản biện',
+  Review: 'Phiếu phản biện',
+  Decision: 'Quyết định học thuật',
+  ReviewerRequest: 'Yêu cầu Reviewer',
+  User: 'Tài khoản người dùng',
+}
+
+const ACTION_LABELS: Record<string, string> = {
+  Create: 'Tạo mới',
+  Update: 'Cập nhật',
+  Delete: 'Xóa',
+  StatusChange: 'Đổi trạng thái',
+  Approve: 'Phê duyệt',
+  Reject: 'Từ chối',
+  Login: 'Đăng nhập',
+  UpdateUserRoles: 'Phân quyền người dùng',
+  ChangePassword: 'Đổi mật khẩu',
+  ResetPassword: 'Đặt lại mật khẩu',
+}
+
 export const AuditLogsPage: React.FC = () => {
   const { user } = useAuth()
   const toast = useToast()
@@ -129,14 +155,14 @@ export const AuditLogsPage: React.FC = () => {
                   onChange={(e) => setEntityFilter(e.target.value)}
                 >
                   <option value="">Đối tượng: Tất cả</option>
-                  <option value="Conference">Conference</option>
-                  <option value="Topic">Topic</option>
-                  <option value="Deadline">Deadline</option>
-                  <option value="Paper">Paper</option>
-                  <option value="ReviewAssignment">ReviewAssignment</option>
-                  <option value="Review">Review</option>
-                  <option value="Decision">Decision</option>
-                  <option value="User">User</option>
+                  <option value="Conference">Hội thảo (Conference)</option>
+                  <option value="Topic">Chủ đề (Topic)</option>
+                  <option value="Deadline">Mốc thời hạn (Deadline)</option>
+                  <option value="Paper">Bài báo (Paper)</option>
+                  <option value="ReviewAssignment">Phân công phản biện</option>
+                  <option value="Review">Phiếu phản biện</option>
+                  <option value="Decision">Quyết định học thuật</option>
+                  <option value="User">Tài khoản người dùng</option>
                 </select>
                 <select
                   className="filter-select-craft"
@@ -145,16 +171,16 @@ export const AuditLogsPage: React.FC = () => {
                   onChange={(e) => setActionFilter(e.target.value)}
                 >
                   <option value="">Hành động: Tất cả</option>
-                  <option value="Create">Create</option>
-                  <option value="Update">Update</option>
-                  <option value="Delete">Delete</option>
-                  <option value="StatusChange">StatusChange</option>
-                  <option value="Approve">Approve</option>
-                  <option value="Reject">Reject</option>
-                  <option value="Login">Login</option>
-                  <option value="UpdateUserRoles">UpdateUserRoles</option>
-                  <option value="ChangePassword">ChangePassword</option>
-                  <option value="ResetPassword">ResetPassword</option>
+                  <option value="Create">Tạo mới</option>
+                  <option value="Update">Cập nhật</option>
+                  <option value="Delete">Xóa</option>
+                  <option value="StatusChange">Đổi trạng thái</option>
+                  <option value="Approve">Phê duyệt</option>
+                  <option value="Reject">Từ chối</option>
+                  <option value="Login">Đăng nhập</option>
+                  <option value="UpdateUserRoles">Phân quyền người dùng</option>
+                  <option value="ChangePassword">Đổi mật khẩu</option>
+                  <option value="ResetPassword">Đặt lại mật khẩu</option>
                 </select>
               </>
             )}
@@ -195,9 +221,13 @@ export const AuditLogsPage: React.FC = () => {
                     </td>
                     <td className="font-mono-code text-xs">{log.actorEmail || 'Hệ thống'}</td>
                     <td>
-                      <span className="badge badge-blue">{log.action}</span>
+                      <span className="badge badge-blue">
+                        {ACTION_LABELS[log.action] ?? log.action}
+                      </span>
                     </td>
-                    <td className="text-xs font-semibold text-slate-700">{log.entityName}</td>
+                    <td className="text-xs font-semibold text-slate-700">
+                      {ENTITY_LABELS[log.entityName] ?? log.entityName}
+                    </td>
                     <td className="text-slate-700">{log.details || '—'}</td>
                   </tr>
                 ))}

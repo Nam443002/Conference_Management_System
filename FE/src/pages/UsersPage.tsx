@@ -12,6 +12,13 @@ import { getApiErrorMessage } from '../types/apiResponse'
 
 const ALL_SYSTEM_ROLES = ['Administrator', 'Organizer', 'Reviewer', 'Author'] as const
 
+const ROLE_LABELS: Record<string, string> = {
+  Administrator: 'Quản trị viên',
+  Organizer: 'Ban tổ chức',
+  Reviewer: 'Phản biện viên',
+  Author: 'Tác giả',
+}
+
 function getUserStatusBadge(status: number) {
   switch (status) {
     case 1:
@@ -184,7 +191,7 @@ export const UsersPage: React.FC = () => {
               <option value="all">Vai trò: Tất cả</option>
               {ALL_SYSTEM_ROLES.map((r) => (
                 <option key={r} value={r}>
-                  {r}
+                  {ROLE_LABELS[r] ?? r}
                 </option>
               ))}
             </select>
@@ -233,14 +240,14 @@ export const UsersPage: React.FC = () => {
                         <div className="flex flex-wrap gap-1">
                           {u.roles.map((r) => (
                             <span key={r} className="badge badge-blue">
-                              {r}
+                              {ROLE_LABELS[r] ?? r}
                             </span>
                           ))}
                         </div>
                       </td>
                       <td>{getUserStatusBadge(u.status)}</td>
                       <td className="table-col-actions">
-                        <div className="flex items-center gap-2 flex-wrap">
+                        <div className="table-actions-row">
                           <button
                             type="button"
                             className="btn btn-secondary btn-sm"
@@ -372,7 +379,9 @@ export const UsersPage: React.FC = () => {
                         }
                       }}
                     />
-                    <span className="font-semibold text-sm text-slate-800">{role}</span>
+                    <span className="font-semibold text-sm text-slate-800">
+                      {ROLE_LABELS[role] ?? role}
+                    </span>
                   </label>
                 )
               })}
