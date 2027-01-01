@@ -27,7 +27,6 @@ export const DonutChart: React.FC<DonutChartProps> = ({
   const radius = (size - strokeWidth) / 2
   const circumference = 2 * Math.PI * radius
 
-  // Pure calculation of cumulative offsets
   const calculatedSegments = segments.map((seg, idx) => {
     const offset = segments.slice(0, idx).reduce((sum, s) => sum + s.percentage, 0)
     return {
@@ -37,20 +36,18 @@ export const DonutChart: React.FC<DonutChartProps> = ({
   })
 
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: '32px', flexWrap: 'wrap' }}>
-      <div style={{ position: 'relative', width: size, height: size, flexShrink: 0 }}>
-        <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
-          {/* Background circle */}
+    <div className="chart-donut-root">
+      <div className="chart-donut-ring" style={{ width: size, height: size }}>
+        <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-label={centerLabel}>
           <circle
             cx={size / 2}
             cy={size / 2}
             r={radius}
             fill="none"
-            stroke="#f1f5f9"
+            className="chart-donut-track"
             strokeWidth={strokeWidth}
           />
 
-          {/* Slices */}
           {calculatedSegments.map((segment, idx) => {
             const strokeDasharray = `${(segment.percentage / 100) * circumference} ${circumference}`
             const strokeDashoffset = -((segment.offset / 100) * circumference)
@@ -67,73 +64,37 @@ export const DonutChart: React.FC<DonutChartProps> = ({
                 strokeDasharray={strokeDasharray}
                 strokeDashoffset={strokeDashoffset}
                 strokeLinecap="butt"
-                style={{
-                  transform: 'rotate(-90deg)',
-                  transformOrigin: '50% 50%',
-                  transition: 'stroke-dasharray 0.5s ease',
-                }}
+                className="chart-donut-slice"
               />
             )
           })}
         </svg>
 
-        {/* Center label */}
-        <div
-          style={{
-            position: 'absolute',
-            inset: 0,
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'center',
-            pointerEvents: 'none',
-          }}
-        >
-          <span style={{ fontSize: '26px', fontWeight: '700', color: '#0f172a', lineHeight: 1 }}>
-            {centerNumber}
-          </span>
-          <span
-            style={{
-              fontSize: '11px',
-              fontWeight: '600',
-              color: '#64748b',
-              letterSpacing: '0.5px',
-              marginTop: '4px',
-              textTransform: 'uppercase',
-            }}
-          >
-            {centerLabel}
-          </span>
+        <div className="chart-donut-center">
+          <span className="chart-donut-number tabular-nums">{centerNumber}</span>
+          <span className="chart-donut-label">{centerLabel}</span>
         </div>
       </div>
 
       {showLegend && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', flex: 1, minWidth: '180px' }}>
-          {segments.map((seg, i) => (
-            <div
-              key={i}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                fontSize: '13px',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <span
-                  style={{
-                    width: '10px',
-                    height: '10px',
-                    borderRadius: '2px',
-                    backgroundColor: seg.color,
-                    flexShrink: 0,
-                  }}
-                />
-                <span style={{ color: '#475569' }}>{seg.name}</span>
+        <div className="chart-donut-legend">
+          {segments.length === 0 ? (
+            <div className="chart-empty-inline">Chưa có phân bổ dữ liệu</div>
+          ) : (
+            segments.map((seg, i) => (
+              <div key={i} className="chart-donut-legend-row">
+                <div className="chart-donut-legend-label">
+                  <span
+                    className="chart-donut-swatch"
+                    style={{ backgroundColor: seg.color }}
+                    aria-hidden="true"
+                  />
+                  <span>{seg.name}</span>
+                </div>
+                <span className="chart-donut-percent tabular-nums">{seg.percentage}%</span>
               </div>
-              <span style={{ fontWeight: '600', color: '#0f172a' }}>{seg.percentage}%</span>
-            </div>
-          ))}
+            ))
+          )}
         </div>
       )}
     </div>

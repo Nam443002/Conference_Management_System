@@ -12,6 +12,8 @@ export interface ReviewerCandidateDto {
   activeAssignmentsCount: number
   completedReviewsCount: number
   averageScoreGiven?: number | null
+  hasConflictOfInterest?: boolean
+  conflictReason?: string | null
 }
 
 export interface ReviewDetailDto {
@@ -46,9 +48,10 @@ export interface ReviewAssignmentDto {
 }
 
 export const reviewsApi = {
-  getReviewerCandidates: async (): Promise<ReviewerCandidateDto[]> => {
+  getReviewerCandidates: async (paperId?: string): Promise<ReviewerCandidateDto[]> => {
     const response = await axiosClient.get<ApiResponse<ReviewerCandidateDto[]>>(
       '/reviews/reviewers',
+      { params: paperId ? { paperId } : undefined },
     )
     return unwrapApiResponse(response.data)
   },
@@ -69,6 +72,7 @@ export const reviewsApi = {
     reviewerId: string
     dueDate: string
     invitationNote?: string
+    confirmOrganizationConflict?: boolean
   }): Promise<ReviewAssignmentDto> => {
     const response = await axiosClient.post<ApiResponse<ReviewAssignmentDto>>(
       '/reviews/assignments',

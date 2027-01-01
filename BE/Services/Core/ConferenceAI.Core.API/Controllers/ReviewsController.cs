@@ -20,9 +20,11 @@ public class ReviewsController : ApiControllerBase
 
     [Authorize(Roles = $"{RoleNames.Administrator},{RoleNames.Organizer}")]
     [HttpGet("reviewers")]
-    public async Task<IActionResult> GetReviewerCandidates(CancellationToken cancellationToken)
+    public async Task<IActionResult> GetReviewerCandidates(
+        [FromQuery] Guid? paperId = null,
+        CancellationToken cancellationToken = default)
     {
-        var result = await _reviewService.GetReviewerCandidatesAsync(cancellationToken);
+        var result = await _reviewService.GetReviewerCandidatesAsync(paperId, cancellationToken);
         return Success(result);
     }
 

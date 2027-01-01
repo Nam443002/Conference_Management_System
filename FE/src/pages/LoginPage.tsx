@@ -1,42 +1,82 @@
 import React, { useRef, useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import {
+  AlertCircle,
   Lock,
   Mail,
   ArrowRight,
   ShieldCheck,
   UserCheck,
   GraduationCap,
+  Info,
   Sparkles,
   CheckCircle2,
 } from 'lucide-react'
 import { BrandLogo } from '../components/BrandLogo'
+import { PasswordInput } from '../components/ui/PasswordInput'
+import { FieldError } from '../components/ui/FieldError'
 import { authApi } from '../api/authApi'
 import { useAuth } from '../contexts/AuthContext'
 import { getApiErrorMessage } from '../types/apiResponse'
+import {
+  focusFirstErrorField,
+  hasAnyError,
+  mapServerValidationErrors,
+  validateEmail,
+  validateRequired,
+} from '../utils/validation'
 import type { UserRole } from '../types/auth'
+
+type LoginFieldErrors = {
+  email?: string | null
+  password?: string | null
+}
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate()
   const { login } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [fieldErrors, setFieldErrors] = useState<LoginFieldErrors>({})
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [needsVerification, setNeedsVerification] = useState(false)
   const [devNotice, setDevNotice] = useState<string | null>(null)
   const passwordInputRef = useRef<HTMLInputElement>(null)
 
+  const validateLoginField = (field: keyof LoginFieldErrors, value: string): string | null => {
+    if (field === 'email') return validateEmail(value)
+    return validateRequired(value, 'mật khẩu')
+  }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    setLoading(true)
     setError(null)
     setNeedsVerification(false)
+
+    const nextErrors: LoginFieldErrors = {
+      email: validateLoginField('email', email),
+      password: validateLoginField('password', password),
+    }
+    setFieldErrors(nextErrors)
+    if (hasAnyError(nextErrors)) {
+      focusFirstErrorField(nextErrors, [
+        { field: 'email', id: 'email-input' },
+        { field: 'password', id: 'password-input' },
+      ])
+      return
+    }
+
+    setLoading(true)
     try {
-      const response = await authApi.login({ email, password })
+      const response = await authApi.login({ email: email.trim(), password })
       login(response.user, response.accessToken)
       navigate('/')
     } catch (err) {
+      const serverFieldErrors = mapServerValidationErrors(err)
+      if (Object.keys(serverFieldErrors).length > 0) {
+        setFieldErrors((prev) => ({ ...prev, ...serverFieldErrors }))
+      }
       const message = getApiErrorMessage(err)
       setError(message)
       if (message.toLowerCase().includes('chưa xác minh email')) {
@@ -49,6 +89,7 @@ export const LoginPage: React.FC = () => {
 
   const handleQuickLogin = (selectedRole: UserRole) => {
     setError(null)
+    setFieldErrors((prev) => ({ ...prev, email: null }))
     setNeedsVerification(false)
     const defaultEmail =
       selectedRole === 'Administrator'
@@ -82,7 +123,7 @@ export const LoginPage: React.FC = () => {
         <section className="auth-brand-panel" aria-label="Giới thiệu ConferenceAI">
           <div className="auth-panel-top">
             <div className="auth-panel-pill">
-              <Sparkles size={14} />
+              <Sparkles size={14} aria-hidden="true" />
               <span>Academic Conference Platform</span>
             </div>
             <h2 className="auth-panel-title">
@@ -94,19 +135,19 @@ export const LoginPage: React.FC = () => {
 
             <div className="auth-highlights-list">
               <div className="auth-highlight-item">
-                <div className="auth-highlight-icon">
+                <div className="auth-highlight-icon" aria-hidden="true">
                   <CheckCircle2 size={14} />
                 </div>
                 <span>Quy trình phản biện khoa học Double-blind minh bạch và bảo mật.</span>
               </div>
               <div className="auth-highlight-item">
-                <div className="auth-highlight-icon">
+                <div className="auth-highlight-icon" aria-hidden="true">
                   <CheckCircle2 size={14} />
                 </div>
                 <span>Trợ lý AI Ollama local hỗ trợ tóm tắt và trích xuất nội dung PDF.</span>
               </div>
               <div className="auth-highlight-item">
-                <div className="auth-highlight-icon">
+                <div className="auth-highlight-icon" aria-hidden="true">
                   <CheckCircle2 size={14} />
                 </div>
                 <span>Không gian làm việc chuyên biệt cho Quản trị viên, Ban tổ chức, Phản biện viên và Tác giả.</span>
@@ -140,34 +181,31 @@ export const LoginPage: React.FC = () => {
 
             {error && (
               <div className="auth-alert-error" role="alert">
-                <div>{error}</div>
-                {needsVerification && email && (
-                  <div style={{ marginTop: '6px' }}>
-                    <Link
-                      to={`/verify-email?email=${encodeURIComponent(email)}`}
-                      className="auth-link-bold"
-                    >
-                      Xác minh email ngay →
-                    </Link>
-                  </div>
-                )}
+                <AlertCircle size={16} aria-hidden="true" style={{ flexShrink: 0, marginTop: '2px' }} />
+                <div>
+                  <div>{error}</div>
+                  {needsVerification && email && (
+                    <div className="mt-1">
+                      <Link
+                        to={`/verify-email?email=${encodeURIComponent(email)}`}
+                        className="auth-link-bold"
+                      >
+                        Xác minh email ngay →
+                      </Link>
+                    </div>
+                  )}
+                </div>
               </div>
             )}
 
             {devNotice && (
-              <div
-                className="rounded-lg border px-3 py-2 text-xs mb-3"
-                style={{
-                  backgroundColor: '#EFF6FF',
-                  borderColor: '#BFDBFE',
-                  color: '#1E40AF',
-                }}
-              >
-                {devNotice}
+              <div className="auth-info-banner" role="status">
+                <Info size={16} className="icon-primary" aria-hidden="true" style={{ marginTop: '1px' }} />
+                <span>{devNotice}</span>
               </div>
             )}
 
-            <form onSubmit={handleSubmit} className="auth-form-body">
+            <form onSubmit={handleSubmit} noValidate className="auth-form-body">
               {/* Email */}
               <div className="auth-form-group">
                 <label className="auth-form-label" htmlFor="email-input">
@@ -179,12 +217,31 @@ export const LoginPage: React.FC = () => {
                     id="email-input"
                     type="email"
                     required
+                    autoComplete="email"
+                    aria-invalid={Boolean(fieldErrors.email)}
+                    aria-describedby={fieldErrors.email ? 'login-email-error' : undefined}
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value
+                      setEmail(val)
+                      if (fieldErrors.email) {
+                        setFieldErrors((prev) => ({
+                          ...prev,
+                          email: validateLoginField('email', val),
+                        }))
+                      }
+                    }}
+                    onBlur={() =>
+                      setFieldErrors((prev) => ({
+                        ...prev,
+                        email: validateLoginField('email', email),
+                      }))
+                    }
                     placeholder="name@conference.ai"
-                    className="auth-text-input"
+                    className={`auth-text-input ${fieldErrors.email ? 'input-invalid' : ''}`.trim()}
                   />
                 </div>
+                <FieldError id="login-email-error" error={fieldErrors.email} />
               </div>
 
               {/* Password */}
@@ -197,25 +254,40 @@ export const LoginPage: React.FC = () => {
                     Quên mật khẩu?
                   </Link>
                 </div>
-                <div className="auth-input-wrapper">
-                  <Lock size={16} className="auth-field-icon" aria-hidden="true" />
-                  <input
-                    ref={passwordInputRef}
-                    id="password-input"
-                    type="password"
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
-                    className="auth-text-input"
-                  />
-                </div>
+                <PasswordInput
+                  ref={passwordInputRef}
+                  id="password-input"
+                  required
+                  autoComplete="current-password"
+                  aria-invalid={Boolean(fieldErrors.password)}
+                  aria-describedby={fieldErrors.password ? 'login-password-error' : undefined}
+                  value={password}
+                  onChange={(e) => {
+                    const val = e.target.value
+                    setPassword(val)
+                    if (fieldErrors.password) {
+                      setFieldErrors((prev) => ({
+                        ...prev,
+                        password: validateLoginField('password', val),
+                      }))
+                    }
+                  }}
+                  onBlur={() =>
+                    setFieldErrors((prev) => ({
+                      ...prev,
+                      password: validateLoginField('password', password),
+                    }))
+                  }
+                  className={`auth-text-input ${fieldErrors.password ? 'input-invalid' : ''}`.trim()}
+                  leftIcon={<Lock size={16} className="auth-field-icon" aria-hidden="true" />}
+                />
+                <FieldError id="login-password-error" error={fieldErrors.password} />
               </div>
 
               {/* Submit button */}
               <button type="submit" disabled={loading} className="auth-btn-primary">
                 <span>{loading ? 'Đang xác thực...' : 'Đăng nhập vào hệ thống'}</span>
-                <ArrowRight size={16} />
+                <ArrowRight size={16} aria-hidden="true" />
               </button>
             </form>
 
@@ -231,7 +303,7 @@ export const LoginPage: React.FC = () => {
                     disabled={loading}
                     title="Điền email Quản trị hệ thống (admin@conference.ai)"
                   >
-                    <ShieldCheck size={14} />
+                    <ShieldCheck size={14} aria-hidden="true" />
                     <span>Admin</span>
                   </button>
                   <button
@@ -241,7 +313,7 @@ export const LoginPage: React.FC = () => {
                     disabled={loading}
                     title="Điền email Ban tổ chức (organizer@conference.ai)"
                   >
-                    <UserCheck size={14} />
+                    <UserCheck size={14} aria-hidden="true" />
                     <span>BTC</span>
                   </button>
                   <button
@@ -251,7 +323,7 @@ export const LoginPage: React.FC = () => {
                     disabled={loading}
                     title="Điền email Người dùng (author@conference.ai)"
                   >
-                    <GraduationCap size={14} />
+                    <GraduationCap size={14} aria-hidden="true" />
                     <span>Người dùng</span>
                   </button>
                 </div>

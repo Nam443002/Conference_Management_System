@@ -4,7 +4,9 @@ namespace ConferenceAI.Core.Application.Reviews.Services;
 
 public interface IReviewService
 {
-    Task<IReadOnlyList<ReviewerCandidateDto>> GetReviewerCandidatesAsync(CancellationToken ct = default);
+    Task<IReadOnlyList<ReviewerCandidateDto>> GetReviewerCandidatesAsync(
+        Guid? paperId = null,
+        CancellationToken ct = default);
 
     Task<IReadOnlyList<ReviewAssignmentDto>> GetAssignmentsAsync(
         Guid? paperId = null,

@@ -84,7 +84,7 @@ export const SettingsPage: React.FC = () => {
           <div className="card space-y-3">
             <div className="card-header">
               <h2 className="card-title">
-                <Activity size={18} color="#2563EB" />
+                <Activity size={18} className="icon-primary" aria-hidden="true" />
                 <span>Trạng thái Backend API</span>
               </h2>
             </div>
@@ -94,7 +94,7 @@ export const SettingsPage: React.FC = () => {
           <div className="card space-y-3">
             <div className="card-header">
               <h2 className="card-title">
-                <Database size={18} color="#2563EB" />
+                <Database size={18} className="icon-primary" aria-hidden="true" />
                 <span>Trạng thái Cơ sở dữ liệu</span>
               </h2>
             </div>
@@ -105,7 +105,7 @@ export const SettingsPage: React.FC = () => {
         <div className="card space-y-3">
           <div className="card-header">
             <h2 className="card-title">
-              <Settings size={18} color="#2563EB" />
+              <Settings size={18} className="icon-primary" aria-hidden="true" />
               <span>Quản trị cấu hình nghiệp vụ</span>
             </h2>
           </div>
@@ -128,7 +128,7 @@ export const SettingsPage: React.FC = () => {
         <div className="card space-y-2">
           <div className="card-header">
             <h2 className="card-title">
-              <Shield size={18} color="#2563EB" />
+              <Shield size={18} className="icon-primary" aria-hidden="true" />
               <span>Chính sách Bảo mật &amp; Phản biện</span>
             </h2>
           </div>

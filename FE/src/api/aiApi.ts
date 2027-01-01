@@ -190,15 +190,12 @@ export const aiApi = {
     return { summary: result.summary }
   },
 
-  classifyTopics: async (documentId: string): Promise<{ topic: string; confidence: number }[]> => {
+  classifyTopics: async (documentId: string): Promise<{ topic: string }[]> => {
     const cleanId = normalizeDocumentId(documentId)
     if (!DOCUMENT_ID_PATTERN.test(cleanId)) {
       throw new Error('Bài báo chưa có tệp PDF hợp lệ để phân loại bằng Ollama AI.')
     }
     const result = await aiApi.analyzeDocument(cleanId)
-    return result.topics.map((topic, index) => ({
-      topic,
-      confidence: Math.max(20, 90 - index * 15),
-    }))
+    return result.topics.map((topic) => ({ topic }))
   },
 }

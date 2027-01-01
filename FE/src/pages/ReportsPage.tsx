@@ -9,6 +9,8 @@ import { LineChart } from '../components/charts/LineChart'
 import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../components/ui/ToastProvider'
 import { ErrorStateBlock } from '../components/ui/ErrorStateBlock'
+import { DashboardSkeleton } from '../components/ui/LoadingSkeleton'
+import { EmptyContentCard } from '../components/EmptyContentCard'
 import { getApiErrorMessage } from '../types/apiResponse'
 
 export const ReportsPage: React.FC = () => {
@@ -68,16 +70,21 @@ export const ReportsPage: React.FC = () => {
     }
   }, [loadReport])
 
-  if (loading || loadError || !report) {
+  if (loading) {
+    return <DashboardSkeleton />
+  }
+
+  if (loadError || !report) {
     return (
       <div className="page-container">
-        <div className="card" style={{ padding: '48px', textAlign: 'center' }}>
-          {loading ? (
-            <p style={{ color: '#64748b' }}>Đang tổng hợp báo cáo từ dữ liệu thực tế...</p>
-          ) : loadError ? (
+        <div className="card">
+          {loadError ? (
             <ErrorStateBlock message={loadError} onRetry={handleRetry} />
           ) : (
-            <p style={{ color: '#64748b' }}>Chưa có dữ liệu.</p>
+            <EmptyContentCard
+              title="Chưa có dữ liệu báo cáo"
+              subtitle="Không tìm thấy số liệu tổng hợp cho phạm vi hội thảo đã chọn."
+            />
           )}
         </div>
       </div>
@@ -134,6 +141,7 @@ export const ReportsPage: React.FC = () => {
           value={selectedConferenceId}
           onChange={(e) => setSelectedConferenceId(e.target.value)}
           className="filter-select-craft"
+          aria-label="Lọc báo cáo theo hội thảo"
         >
           <option value="">Toàn bộ hội thảo trong phạm vi</option>
           {conferences.map((c) => (
@@ -148,36 +156,36 @@ export const ReportsPage: React.FC = () => {
         <div className="stat-card">
           <div className="stat-card-info">
             <span className="stat-card-label">Số hội thảo</span>
-            <span className="stat-card-value">{report.totalConferences}</span>
+            <span className="stat-card-value tabular-nums">{report.totalConferences}</span>
           </div>
-          <div className="stat-card-icon blue">
+          <div className="stat-card-icon blue" aria-hidden="true">
             <Calendar size={22} />
           </div>
         </div>
         <div className="stat-card">
           <div className="stat-card-info">
             <span className="stat-card-label">Tổng số bài nộp</span>
-            <span className="stat-card-value">{report.totalSubmissions}</span>
+            <span className="stat-card-value tabular-nums">{report.totalSubmissions}</span>
           </div>
-          <div className="stat-card-icon green">
+          <div className="stat-card-icon green" aria-hidden="true">
             <FileText size={22} />
           </div>
         </div>
         <div className="stat-card">
           <div className="stat-card-info">
             <span className="stat-card-label">Tổng số Reviewer</span>
-            <span className="stat-card-value">{report.totalReviewers}</span>
+            <span className="stat-card-value tabular-nums">{report.totalReviewers}</span>
           </div>
-          <div className="stat-card-icon purple">
+          <div className="stat-card-icon purple" aria-hidden="true">
             <Users size={22} />
           </div>
         </div>
         <div className="stat-card">
           <div className="stat-card-info">
             <span className="stat-card-label">Tỷ lệ chấp nhận</span>
-            <span className="stat-card-value">{report.acceptanceStats.acceptedPercent}%</span>
+            <span className="stat-card-value tabular-nums">{report.acceptanceStats.acceptedPercent}%</span>
           </div>
-          <div className="stat-card-icon amber">
+          <div className="stat-card-icon amber" aria-hidden="true">
             <Award size={22} />
           </div>
         </div>
@@ -188,11 +196,7 @@ export const ReportsPage: React.FC = () => {
           <div className="card-header">
             <h2 className="card-title">Số bài nộp theo chủ đề</h2>
           </div>
-          {topicBars.length === 0 ? (
-            <p className="text-sm text-slate-500">Chưa có dữ liệu bài nộp theo chủ đề.</p>
-          ) : (
-            <BarChart data={topicBars} height={190} badgeOnTop={true} unit="" />
-          )}
+          <BarChart data={topicBars} height={190} badgeOnTop={true} unit="" />
         </div>
 
         <div className="card">
@@ -200,9 +204,9 @@ export const ReportsPage: React.FC = () => {
             <h2 className="card-title">Tiến độ nộp bài &amp; phản biện theo tháng</h2>
           </div>
           {timelinePoints.length < 2 ? (
-            <p className="text-sm text-slate-500">
+            <div className="chart-empty-state" style={{ minHeight: '210px' }}>
               Cần ít nhất 2 mốc thời gian nộp bài để vẽ biểu đồ xu hướng (hiện có {timelinePoints.length} mốc).
-            </p>
+            </div>
           ) : (
             <LineChart data={timelinePoints} height={210} />
           )}
@@ -212,70 +216,61 @@ export const ReportsPage: React.FC = () => {
           <div className="card-header">
             <h2 className="card-title">Tỷ lệ chấp nhận / từ chối</h2>
           </div>
-          {acceptanceSegments.length === 0 ? (
-            <p className="text-sm text-slate-500">Chưa có bài báo nào để thống kê.</p>
-          ) : (
-            <DonutChart
-              segments={acceptanceSegments}
-              centerNumber={report.acceptanceStats.total}
-              centerLabel="Bài nộp"
-              size={200}
-            />
-          )}
+          <DonutChart
+            segments={acceptanceSegments}
+            centerNumber={report.acceptanceStats.total}
+            centerLabel="Bài nộp"
+            size={200}
+          />
         </div>
 
         <div className="card">
           <div className="card-header">
             <h2 className="card-title">Top chủ đề nhiều bài nộp</h2>
           </div>
-          {topTopicBars.length === 0 ? (
-            <p className="text-sm text-slate-500">Chưa có dữ liệu.</p>
-          ) : (
-            <HorizontalBarChart data={topTopicBars} />
-          )}
+          <HorizontalBarChart data={topTopicBars} />
         </div>
       </div>
 
       <div className="card">
         <div className="card-header">
           <h2 className="card-title">
-            <Award size={18} color="#2563EB" />
+            <Award size={18} className="icon-primary" aria-hidden="true" />
             <span>Thống kê Phản biện viên tích cực</span>
           </h2>
         </div>
 
-        <div className="table-container">
-          <table className="custom-table">
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>PHẢN BIỆN VIÊN</th>
-                <th>EMAIL</th>
-                <th>SỐ BÀI ĐÃ HOÀN TẤT</th>
-                <th>ĐIỂM ĐÁNH GIÁ TB</th>
-              </tr>
-            </thead>
-            <tbody>
-              {report.topReviewers.length === 0 ? (
+        {report.topReviewers.length === 0 ? (
+          <EmptyContentCard
+            title="Chưa có dữ liệu phản biện hoàn tất"
+            subtitle="Bảng xếp hạng phản biện viên sẽ xuất hiện khi có phiếu chấm điểm được gửi."
+          />
+        ) : (
+          <div className="table-container">
+            <table className="custom-table">
+              <thead>
                 <tr>
-                  <td colSpan={5} style={{ textAlign: 'center', color: '#64748b' }}>
-                    Chưa có bài phản biện nào hoàn tất.
-                  </td>
+                  <th className="table-col-numeric">#</th>
+                  <th>PHẢN BIỆN VIÊN</th>
+                  <th>EMAIL</th>
+                  <th className="table-col-numeric">SỐ BÀI ĐÃ HOÀN TẤT</th>
+                  <th className="table-col-numeric">ĐIỂM ĐÁNH GIÁ TB</th>
                 </tr>
-              ) : (
-                report.topReviewers.map((rev) => (
+              </thead>
+              <tbody>
+                {report.topReviewers.map((rev) => (
                   <tr key={rev.rank}>
-                    <td className="tabular-nums font-semibold">{rev.rank}</td>
-                    <td style={{ fontWeight: 600 }}>{rev.name}</td>
-                    <td className="font-mono-code text-xs text-slate-600">{rev.email}</td>
-                    <td className="tabular-nums">{rev.reviewedCount} bài</td>
-                    <td className="tabular-nums font-semibold">{rev.averageScore}/10</td>
+                    <td className="table-col-numeric font-semibold">{rev.rank}</td>
+                    <td className="activity-row-title">{rev.name}</td>
+                    <td className="font-mono-code activity-row-meta">{rev.email}</td>
+                    <td className="table-col-numeric">{rev.reviewedCount} bài</td>
+                    <td className="table-col-numeric font-semibold">{rev.averageScore}/10</td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </div>
   )

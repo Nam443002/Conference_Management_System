@@ -5,6 +5,20 @@ import { TopHeader } from './TopHeader'
 import { useAuth } from '../contexts/AuthContext'
 import type { UserRole } from '../types/auth'
 
+function getRouteBreadcrumb(
+  pathname: string,
+  categoryTitle: string,
+  activeItem: MenuItem,
+): string[] {
+  if (pathname.startsWith('/conferences/')) {
+    return [categoryTitle, 'Hội thảo', 'Chi tiết hội thảo']
+  }
+  if (pathname === '/profile') {
+    return [categoryTitle, 'Hồ sơ cá nhân']
+  }
+  return [categoryTitle, activeItem.label]
+}
+
 export const MainLayout: React.FC = () => {
   const { user } = useAuth()
   const location = useLocation()
@@ -41,6 +55,8 @@ export const MainLayout: React.FC = () => {
     pathname.startsWith('/submissions/') ||
     pathname === '/settings'
 
+  const breadcrumb = getRouteBreadcrumb(pathname, currentRoleConfig.categoryTitle, activeItem)
+
   return (
     <div className="app-shell-layout">
       {mobileSidebarOpen && (
@@ -59,7 +75,7 @@ export const MainLayout: React.FC = () => {
       />
 
       <div className="app-workspace">
-        {!hasOwnHeader && <TopHeader />}
+        {!hasOwnHeader && <TopHeader breadcrumb={breadcrumb} />}
 
         <main className="app-page-canvas is-legacy">
           <Outlet />

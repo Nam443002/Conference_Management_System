@@ -50,8 +50,14 @@ export interface BackendPaperReviewSummaryDto {
 export interface BackendPaperDto {
   id: string
   conferenceId: string
+  conferenceCreatedBy?: string
+  conferenceStatus?: number
+  canManagePaper?: boolean
   conferenceAcronym: string
   conferenceTitle: string
+  submissionDeadline?: string | null
+  reviewDeadline?: string | null
+  cameraReadyDeadline?: string | null
   code: string
   title: string
   abstract: string
