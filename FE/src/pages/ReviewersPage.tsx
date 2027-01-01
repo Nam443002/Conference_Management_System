@@ -267,7 +267,7 @@ export const ReviewersPage: React.FC = () => {
       <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
         <div className="card-header" style={{ padding: '18px 22px', marginBottom: 0 }}>
           <h2 className="card-title">
-            <ClipboardCheck size={17} color="#2563EB" />
+            <ClipboardCheck size={17} color="var(--primary)" />
             <span>
               Danh sách Phân công Phản biện ({assignmentsError ? 'Lỗi' : assignments.length})
             </span>
@@ -309,8 +309,8 @@ export const ReviewersPage: React.FC = () => {
                   const isMine = a.reviewerId === user?.id
                   return (
                     <tr key={a.id}>
-                      <td className="font-mono-code font-semibold">
-                        <Link to={`/submissions/${a.paperId}`} style={{ color: '#2563EB', textDecoration: 'none' }}>
+                      <td className="font-mono-code font-semibold" style={{ whiteSpace: 'nowrap' }}>
+                        <Link to={`/submissions/${a.paperId}`} style={{ color: 'var(--primary)', textDecoration: 'none' }}>
                           {a.paperCode}
                         </Link>
                       </td>

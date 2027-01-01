@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Plus, Search, UploadCloud, X } from 'lucide-react'
-import { TopHeader } from '../layouts/TopHeader'
 import { useToast } from '../components/ui/ToastProvider'
 import { ErrorStateBlock } from '../components/ui/ErrorStateBlock'
 import { conferencesApi, type ConferenceDto } from '../api/conferencesApi'
@@ -16,6 +15,7 @@ import { getApiErrorMessage } from '../types/apiResponse'
 
 export const SubmissionsPage: React.FC = () => {
   const toast = useToast()
+  const [searchParams, setSearchParams] = useSearchParams()
 
   const [papers, setPapers] = useState<BackendPaperDto[]>([])
   const [conferences, setConferences] = useState<ConferenceDto[]>([])
@@ -25,7 +25,15 @@ export const SubmissionsPage: React.FC = () => {
 
   const [search, setSearch] = useState('')
   const [conferenceFilter, setConferenceFilter] = useState('')
-  const [statusFilter, setStatusFilter] = useState('')
+  const [statusFilter, setStatusFilter] = useState(() => searchParams.get('status') ?? '')
+
+  const handleStatusTab = (val: string) => {
+    setStatusFilter(val)
+    const next = new URLSearchParams(searchParams)
+    if (val) next.set('status', val)
+    else next.delete('status')
+    setSearchParams(next, { replace: true })
+  }
 
   const [showAddModal, setShowAddModal] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -144,158 +152,176 @@ export const SubmissionsPage: React.FC = () => {
     }
   }
 
-  return (
-    <>
-      <TopHeader showSearch={false} />
+  const statusTabs = [
+    { val: '', label: 'Tất cả' },
+    { val: '1', label: 'Mới nộp' },
+    { val: '2', label: 'Đang phản biện' },
+    { val: '3', label: 'Cần chỉnh sửa' },
+    { val: '4', label: 'Chấp nhận' },
+    { val: '5', label: 'Từ chối' },
+    { val: '6', label: 'Đã rút' },
+  ]
 
-      <div className="page-container">
-        <div className="view-header-bar">
-          <div>
-            <h1 className="view-title-main">Danh sách Bài nộp Khoa học</h1>
-            <p className="view-sub-text">
-              Quản lý bản thảo, theo dõi phản biện kín và trạng thái xét duyệt từ cơ sở dữ liệu
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setShowAddModal(true)}
-            className="btn btn-primary"
-            disabled={openConferences.length === 0}
-            title={
-              openConferences.length === 0
-                ? 'Chưa có hội thảo nào ở trạng thái Đang mở nhận bài'
-                : 'Nộp bài báo mới'
-            }
-          >
-            <Plus size={16} />
-            <span>Nộp bài báo mới</span>
-          </button>
+  return (
+    <div className="page-container swiss-page">
+      <section className="swiss-page-masthead">
+        <div>
+          <div className="swiss-kicker">DANH MỤC LƯU TRỮ · BẢN THẢO KHOA HỌC</div>
+          <h1 className="swiss-h1">Danh sách Bài nộp Khoa học</h1>
+          <p className="view-sub-text">
+            Tra cứu mã bản thảo, lọc theo hội thảo và theo dõi tiến độ phản biện kín hai chiều.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowAddModal(true)}
+          className="btn btn-primary"
+          disabled={openConferences.length === 0}
+          title={
+            openConferences.length === 0
+              ? 'Chưa có hội thảo nào ở trạng thái Đang mở nhận bài'
+              : 'Nộp bài báo mới'
+          }
+        >
+          <Plus size={15} />
+          <span>Nộp bài báo mới</span>
+        </button>
+      </section>
+
+      <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+        <div className="swiss-status-tabs" role="tablist" aria-label="Lọc theo trạng thái bài nộp">
+          {statusTabs.map((tab) => (
+            <button
+              key={tab.val || 'all'}
+              type="button"
+              role="tab"
+              aria-selected={statusFilter === tab.val}
+              className={`swiss-status-tab ${statusFilter === tab.val ? 'active' : ''}`}
+              onClick={() => handleStatusTab(tab.val)}
+            >
+              {tab.label}
+            </button>
+          ))}
         </div>
 
-        <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-          <div className="filter-bar-single-row">
-            <div className="filter-inputs-group">
-              <div className="filter-search-box">
-                <Search size={14} className="filter-search-icon" />
-                <input
-                  type="text"
-                  placeholder="Tìm theo mã bài, tiêu đề, từ khóa..."
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  className="filter-search-input"
-                />
-              </div>
-
-              <select
-                value={conferenceFilter}
-                onChange={(e) => setConferenceFilter(e.target.value)}
-                className="filter-select-craft"
-              >
-                <option value="">Hội thảo: Tất cả</option>
-                {conferences.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.acronym}
-                  </option>
-                ))}
-              </select>
-
-              <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                className="filter-select-craft"
-              >
-                <option value="">Trạng thái: Tất cả</option>
-                <option value="1">Mới nộp</option>
-                <option value="2">Đang phản biện</option>
-                <option value="3">Cần chỉnh sửa</option>
-                <option value="4">Chấp nhận</option>
-                <option value="5">Từ chối</option>
-                <option value="6">Đã rút</option>
-              </select>
+        <div className="filter-bar-single-row">
+          <div className="filter-inputs-group">
+            <div className="filter-search-box">
+              <Search size={14} className="filter-search-icon" />
+              <input
+                type="text"
+                placeholder="Tìm theo mã bài, tiêu đề, từ khóa..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="filter-search-input"
+              />
             </div>
-            <span className="filter-results-count tabular-nums">
-              {papersError ? 'Lỗi tải dữ liệu' : `${papers.length} bài báo`}
-            </span>
-          </div>
 
-          {papersError ? (
-            <ErrorStateBlock message={papersError} onRetry={handleRetry} />
-          ) : (
-            <div className="table-container">
-              <table className="custom-table">
-                <thead>
+            <select
+              value={conferenceFilter}
+              onChange={(e) => setConferenceFilter(e.target.value)}
+              className="filter-select-craft"
+            >
+              <option value="">Hội thảo: Tất cả</option>
+              {conferences.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.acronym}
+                </option>
+              ))}
+            </select>
+          </div>
+          <span className="filter-results-count font-mono-code">
+            {papersError ? 'Lỗi tải dữ liệu' : `Hiển thị ${papers.length} bản thảo`}
+          </span>
+        </div>
+
+        {papersError ? (
+          <ErrorStateBlock message={papersError} onRetry={handleRetry} />
+        ) : (
+          <div className="table-container">
+            <table className="custom-table">
+              <thead>
+                <tr>
+                  <th>MÃ BÀI</th>
+                  <th>TIÊU ĐỀ BẢN THẢO</th>
+                  <th>HỘI THẢO</th>
+                  <th>TÁC GIẢ</th>
+                  <th>TRẠNG THÁI</th>
+                  <th>PHẢN BIỆN</th>
+                  <th>NGÀY NỘP</th>
+                </tr>
+              </thead>
+              <tbody>
+                {loading ? (
                   <tr>
-                    <th>MÃ BÀI</th>
-                    <th>TIÊU ĐỀ BÀI BÁO</th>
-                    <th>HỘI THẢO</th>
-                    <th>TÁC GIẢ</th>
-                    <th>CHỦ ĐỀ</th>
-                    <th>TRẠNG THÁI</th>
-                    <th>PHẢN BIỆN</th>
-                    <th>NGÀY NỘP</th>
+                    <td colSpan={7} style={{ textAlign: 'center', padding: '40px', color: 'var(--text-muted)' }}>
+                      Đang tải danh sách bài báo...
+                    </td>
                   </tr>
-                </thead>
-                <tbody>
-                  {loading ? (
-                    <tr>
-                      <td colSpan={8} style={{ textAlign: 'center', padding: '40px', color: '#64748b' }}>
-                        Đang tải danh sách bài báo...
-                      </td>
-                    </tr>
-                  ) : papers.length === 0 ? (
-                    <tr>
-                      <td colSpan={8} style={{ textAlign: 'center', padding: '40px', color: '#64748b' }}>
-                        Chưa có dữ liệu.
-                      </td>
-                    </tr>
-                  ) : (
-                    papers.map((paper) => (
+                ) : papers.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} style={{ textAlign: 'center', padding: '40px', color: 'var(--text-muted)' }}>
+                      Chưa có dữ liệu.
+                    </td>
+                  </tr>
+                ) : (
+                  papers.map((paper) => {
+                    const revCount = paper.reviews.length
+                    return (
                       <tr key={paper.id}>
-                        <td className="font-mono-code font-semibold">
+                        <td className="font-mono-code">
                           <Link
                             to={`/submissions/${paper.id}`}
-                            style={{ color: '#2563eb', textDecoration: 'none' }}
+                            className="table-code-link"
                           >
                             {paper.code}
                           </Link>
                         </td>
-                        <td style={{ maxWidth: '300px', fontWeight: 600 }}>
+                        <td style={{ maxWidth: '320px' }}>
                           <Link
                             to={`/submissions/${paper.id}`}
-                            className="hover-underline"
-                            style={{ color: '#0f172a', textDecoration: 'none' }}
+                            className="hover-underline table-serif-title"
                           >
                             {paper.title}
                           </Link>
                         </td>
-                        <td className="font-mono-code text-xs">{paper.conferenceAcronym}</td>
+                        <td>
+                          <span className="conf-pill">{paper.conferenceAcronym}</span>
+                        </td>
                         <td className="text-xs text-slate-600">
                           {paper.authors.length > 0
                             ? paper.authors.map((a) => a.fullName).join(', ')
                             : 'Ẩn danh (Double-blind)'}
                         </td>
                         <td>
-                          <span className="badge badge-blue">
-                            {paper.primaryTopicName || 'Chưa phân chủ đề'}
-                          </span>
-                        </td>
-                        <td>
                           <PaperStatusBadge status={paper.status} />
                         </td>
-                        <td className="tabular-nums text-xs text-slate-600">
-                          {paper.reviews.length} phân công
+                        <td>
+                          <span className="review-pips">
+                            {[0, 1, 2].map((i) => (
+                              <span
+                                key={i}
+                                className={`review-pip ${i < Math.min(3, revCount) ? 'filled' : ''}`}
+                                aria-hidden="true"
+                              />
+                            ))}
+                            <span className="font-mono-code text-xs text-slate-600">
+                              {revCount}/3
+                            </span>
+                          </span>
                         </td>
-                        <td className="tabular-nums text-xs text-slate-500">
+                        <td className="font-mono-code text-xs text-slate-500">
                           {new Date(paper.createdAt).toLocaleDateString('vi-VN')}
                         </td>
                       </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
+                    )
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
 
         {showAddModal && (
           <div className="ui-dialog-overlay" onClick={() => !submitting && setShowAddModal(false)}>
@@ -418,6 +444,5 @@ export const SubmissionsPage: React.FC = () => {
           </div>
         )}
       </div>
-    </>
   )
 }

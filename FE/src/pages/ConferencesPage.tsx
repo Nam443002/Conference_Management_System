@@ -229,14 +229,14 @@ export const ConferencesPage: React.FC = () => {
                   const statusMeta = getConferenceStatusMeta(conf.status)
                   return (
                     <tr key={conf.id}>
-                      <td className="font-mono-code" style={{ fontWeight: 700, color: '#1E40AF' }}>
+                      <td className="font-mono-code" style={{ fontWeight: 700, color: 'var(--primary)', whiteSpace: 'nowrap' }}>
                         {conf.acronym}
                       </td>
                       <td style={{ maxWidth: '320px' }}>
                         <Link
                           to={`/conferences/${conf.id}`}
                           className="hover-underline"
-                          style={{ fontWeight: 600, color: '#0F172A', textDecoration: 'none' }}
+                          style={{ fontWeight: 600, color: 'var(--text-main)', textDecoration: 'none' }}
                         >
                           {conf.title}
                         </Link>

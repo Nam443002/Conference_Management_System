@@ -456,7 +456,7 @@ export const ProfilePage: React.FC = () => {
             <section className="card">
               <div className="card-header">
                 <h2 className="card-title">
-                  <Camera size={17} color="#2563EB" />
+                  <Camera size={17} color="var(--primary)" />
                   <span>Ảnh đại diện</span>
                 </h2>
               </div>
@@ -510,7 +510,7 @@ export const ProfilePage: React.FC = () => {
                       width: '32px',
                       height: '32px',
                       borderRadius: '9999px',
-                      backgroundColor: '#2563EB',
+                      backgroundColor: 'var(--primary)',
                       color: '#ffffff',
                       border: '2px solid var(--bg-surface)',
                       boxShadow: '0 2px 6px rgba(15, 23, 42, 0.25)',
@@ -651,7 +651,7 @@ export const ProfilePage: React.FC = () => {
             <section className="card">
               <div className="card-header" style={{ marginBottom: '10px' }}>
                 <h2 className="card-title">
-                  <Palette size={17} color="#2563EB" />
+                  <Palette size={17} color="var(--primary)" />
                   <span>Giao diện hiển thị</span>
                 </h2>
               </div>
@@ -678,10 +678,10 @@ export const ProfilePage: React.FC = () => {
                     flexDirection: 'column',
                     gap: '10px',
                     padding: '10px',
-                    borderRadius: '11px',
+                    borderRadius: '3px',
                     border:
                       theme === 'light'
-                        ? '2px solid #2563EB'
+                        ? '2px solid var(--primary)'
                         : '1px solid var(--border-light)',
                     backgroundColor:
                       theme === 'light' ? 'var(--primary-light)' : 'var(--bg-app)',
@@ -694,9 +694,9 @@ export const ProfilePage: React.FC = () => {
                   <div
                     style={{
                       height: '58px',
-                      borderRadius: '7px',
-                      backgroundColor: '#F8FAFC',
-                      border: '1px solid #E2E8F0',
+                      borderRadius: '2px',
+                      backgroundColor: '#FAF8F5',
+                      border: '1px solid #E4E0D8',
                       padding: '6px',
                       display: 'flex',
                       flexDirection: 'column',
@@ -709,25 +709,25 @@ export const ProfilePage: React.FC = () => {
                         style={{
                           width: '12px',
                           height: '4px',
-                          borderRadius: '99px',
-                          backgroundColor: '#2563EB',
+                          borderRadius: '1px',
+                          backgroundColor: '#1B4332',
                         }}
                       />
                       <span
                         style={{
                           flex: 1,
                           height: '4px',
-                          borderRadius: '99px',
-                          backgroundColor: '#CBD5E1',
+                          borderRadius: '1px',
+                          backgroundColor: '#D6D1C6',
                         }}
                       />
                     </div>
                     <div
                       style={{
                         flex: 1,
-                        borderRadius: '5px',
+                        borderRadius: '2px',
                         backgroundColor: '#FFFFFF',
-                        border: '1px solid #E2E8F0',
+                        border: '1px solid #E4E0D8',
                         padding: '5px',
                         display: 'flex',
                         flexDirection: 'column',
@@ -739,16 +739,16 @@ export const ProfilePage: React.FC = () => {
                         style={{
                           width: '72%',
                           height: '4px',
-                          borderRadius: '99px',
-                          backgroundColor: '#334155',
+                          borderRadius: '1px',
+                          backgroundColor: '#161816',
                         }}
                       />
                       <span
                         style={{
                           width: '48%',
                           height: '3.5px',
-                          borderRadius: '99px',
-                          backgroundColor: '#94A3B8',
+                          borderRadius: '1px',
+                          backgroundColor: '#767B75',
                         }}
                       />
                     </div>
@@ -805,10 +805,10 @@ export const ProfilePage: React.FC = () => {
                     flexDirection: 'column',
                     gap: '10px',
                     padding: '10px',
-                    borderRadius: '11px',
+                    borderRadius: '3px',
                     border:
                       theme === 'dark'
-                        ? '2px solid #2563EB'
+                        ? '2px solid var(--primary)'
                         : '1px solid var(--border-light)',
                     backgroundColor:
                       theme === 'dark' ? 'var(--primary-light)' : 'var(--bg-app)',
@@ -821,9 +821,9 @@ export const ProfilePage: React.FC = () => {
                   <div
                     style={{
                       height: '58px',
-                      borderRadius: '7px',
-                      backgroundColor: '#0F172A',
-                      border: '1px solid #334155',
+                      borderRadius: '2px',
+                      backgroundColor: '#161816',
+                      border: '1px solid #2D312D',
                       padding: '6px',
                       display: 'flex',
                       flexDirection: 'column',
@@ -836,25 +836,25 @@ export const ProfilePage: React.FC = () => {
                         style={{
                           width: '12px',
                           height: '4px',
-                          borderRadius: '99px',
-                          backgroundColor: '#3B82F6',
+                          borderRadius: '1px',
+                          backgroundColor: '#5CC494',
                         }}
                       />
                       <span
                         style={{
                           flex: 1,
                           height: '4px',
-                          borderRadius: '99px',
-                          backgroundColor: '#334155',
+                          borderRadius: '1px',
+                          backgroundColor: '#343934',
                         }}
                       />
                     </div>
                     <div
                       style={{
                         flex: 1,
-                        borderRadius: '5px',
-                        backgroundColor: '#1E293B',
-                        border: '1px solid #334155',
+                        borderRadius: '2px',
+                        backgroundColor: '#1D201D',
+                        border: '1px solid #2D312D',
                         padding: '5px',
                         display: 'flex',
                         flexDirection: 'column',
@@ -866,16 +866,16 @@ export const ProfilePage: React.FC = () => {
                         style={{
                           width: '72%',
                           height: '4px',
-                          borderRadius: '99px',
-                          backgroundColor: '#E2E8F0',
+                          borderRadius: '1px',
+                          backgroundColor: '#EFECE6',
                         }}
                       />
                       <span
                         style={{
                           width: '48%',
                           height: '3.5px',
-                          borderRadius: '99px',
-                          backgroundColor: '#64748B',
+                          borderRadius: '1px',
+                          backgroundColor: '#7E827C',
                         }}
                       />
                     </div>
@@ -896,7 +896,7 @@ export const ProfilePage: React.FC = () => {
                         gap: '6px',
                         fontSize: '13px',
                         fontWeight: 600,
-                        color: theme === 'dark' ? '#93C5FD' : 'var(--text-main)',
+                        color: theme === 'dark' ? 'var(--primary)' : 'var(--text-main)',
                       }}
                     >
                       <Moon size={14} />
@@ -927,7 +927,7 @@ export const ProfilePage: React.FC = () => {
             <form onSubmit={handleChangePassword} className="card space-y-4">
               <div className="card-header">
                 <h2 className="card-title">
-                  <ShieldCheck size={17} color="#2563EB" />
+                  <ShieldCheck size={17} color="var(--primary)" />
                   <span>Bảo mật &amp; Đổi mật khẩu</span>
                 </h2>
               </div>
@@ -1079,7 +1079,7 @@ export const ProfilePage: React.FC = () => {
             <section className="card space-y-4">
               <div className="card-header">
                 <h2 className="card-title">
-                  <UserIcon size={17} color="#2563EB" />
+                  <UserIcon size={17} color="var(--primary)" />
                   <span>Thông tin tài khoản &amp; Liên hệ</span>
                 </h2>
               </div>
@@ -1189,7 +1189,7 @@ export const ProfilePage: React.FC = () => {
             <section className="card space-y-4">
               <div className="card-header">
                 <h2 className="card-title">
-                  <BookOpen size={17} color="#2563EB" />
+                  <BookOpen size={17} color="var(--primary)" />
                   <span>Thông tin học thuật &amp; Nghiên cứu</span>
                 </h2>
               </div>

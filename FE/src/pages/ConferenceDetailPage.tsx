@@ -432,7 +432,7 @@ export const ConferenceDetailPage: React.FC = () => {
             <div>
               <span className="text-xs text-slate-500">Thời gian diễn ra</span>
               <div className="font-semibold text-sm text-slate-900 mt-1 flex items-center gap-1.5">
-                <Calendar size={14} color="#2563EB" />
+                <Calendar size={14} color="var(--primary)" />
                 <span>
                   {new Date(conference.startDate).toLocaleString('vi-VN')} –{' '}
                   {new Date(conference.endDate).toLocaleString('vi-VN')}
@@ -442,7 +442,7 @@ export const ConferenceDetailPage: React.FC = () => {
             <div>
               <span className="text-xs text-slate-500">Địa điểm</span>
               <div className="font-semibold text-sm text-slate-900 mt-1 flex items-center gap-1.5">
-                <MapPin size={14} color="#2563EB" />
+                <MapPin size={14} color="var(--primary)" />
                 <span>{conference.location || 'Chưa cập nhật'}</span>
               </div>
             </div>

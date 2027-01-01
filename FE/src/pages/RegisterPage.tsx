@@ -6,22 +6,24 @@ import {
   ArrowRight,
   User,
   Building2,
-  Sparkles,
-  CheckCircle2,
   Eye,
   EyeOff,
+  Moon,
+  Sun,
 } from 'lucide-react'
 import { BrandLogo } from '../components/BrandLogo'
 import { PasswordStrengthIndicator } from '../components/PasswordStrengthIndicator'
 import { CountrySelect } from '../components/CountrySelect'
 import { isStrongPassword } from '../utils/passwordStrength'
 import { authApi } from '../api/authApi'
+import { useTheme } from '../context/ThemeContext'
 import { useToast } from '../components/ui/ToastProvider'
 import { getApiErrorMessage } from '../types/apiResponse'
 
 export const RegisterPage: React.FC = () => {
   const navigate = useNavigate()
   const toast = useToast()
+  const { theme, toggleTheme } = useTheme()
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
   const [organization, setOrganization] = useState('')
@@ -88,45 +90,21 @@ export const RegisterPage: React.FC = () => {
   return (
     <div className="auth-wrapper">
       <div className="auth-split-shell auth-split-shell--register">
-        {/* Left Branding Panel */}
+        {/* Left Swiss Graph-Grid Editorial Panel */}
         <section className="auth-brand-panel" aria-label="Giới thiệu ConferenceAI">
           <div className="auth-panel-top">
-            <div className="auth-panel-pill">
-              <Sparkles size={14} />
-              <span>Cổng Tác giả &amp; Nghiên cứu</span>
-            </div>
+            <div className="swiss-login-edition">CONFERENCEAI · CỔNG TÁC GIẢ &amp; NGHIÊN CỨU</div>
             <h2 className="auth-panel-title">
               Tham gia cộng đồng nghiên cứu khoa học ConferenceAI
             </h2>
             <p className="auth-panel-desc">
               Tạo tài khoản để nộp bản thảo khoa học, theo dõi tiến độ thẩm định và nhận phản hồi chi tiết từ hội đồng chuyên môn.
             </p>
-
-            <div className="auth-highlights-list">
-              <div className="auth-highlight-item">
-                <div className="auth-highlight-icon">
-                  <CheckCircle2 size={14} />
-                </div>
-                <span>Nộp bài trực tiếp vào các hội thảo đang mở nhận bản thảo.</span>
-              </div>
-              <div className="auth-highlight-item">
-                <div className="auth-highlight-icon">
-                  <CheckCircle2 size={14} />
-                </div>
-                <span>Xác minh tài khoản an toàn qua mã OTP 6 chữ số gửi về email.</span>
-              </div>
-              <div className="auth-highlight-item">
-                <div className="auth-highlight-icon">
-                  <CheckCircle2 size={14} />
-                </div>
-                <span>Gửi yêu cầu tham gia hội đồng phản biện khoa học ngay trong hệ thống.</span>
-              </div>
-            </div>
           </div>
 
           <div className="auth-panel-footer">
-            <span>ConferenceAI · Academic SaaS</span>
-            <span>Đăng ký tài khoản Tác giả</span>
+            <span>ISBN-SYS · V1.0 ENTERPRISE</span>
+            <span>HÀ NỘI · 2026</span>
           </div>
         </section>
 
@@ -134,16 +112,27 @@ export const RegisterPage: React.FC = () => {
         <div className="auth-form-panel">
           <div className="auth-card">
             {/* Brand Header */}
-            <div className="auth-brand-header">
-              <div className="auth-logo-row">
-                <div className="auth-logo-badge" aria-hidden="true">
-                  <BrandLogo size={22} />
+            <div className="auth-brand-header" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '12px' }}>
+              <div>
+                <div className="auth-logo-row">
+                  <div className="auth-logo-badge" aria-hidden="true">
+                    <BrandLogo size={22} />
+                  </div>
+                  <h1 className="auth-app-name">Đăng ký tài khoản</h1>
                 </div>
-                <h1 className="auth-app-name">Đăng ký tài khoản</h1>
+                <p className="auth-app-tagline">
+                  Đăng ký tham gia nền tảng nghiên cứu và hội thảo ConferenceAI
+                </p>
               </div>
-              <p className="auth-app-tagline">
-                Đăng ký tham gia nền tảng nghiên cứu và hội thảo ConferenceAI
-              </p>
+              <button
+                type="button"
+                className="header-theme-btn"
+                onClick={toggleTheme}
+                title={theme === 'dark' ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'}
+                aria-label={theme === 'dark' ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'}
+              >
+                {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+              </button>
             </div>
 
             {error && <div className="auth-alert-error" role="alert">{error}</div>}
@@ -152,7 +141,7 @@ export const RegisterPage: React.FC = () => {
               <div className="auth-form-grid-2">
                 {/* Full Name */}
                 <div className="auth-form-group">
-                  <label className="auth-form-label" htmlFor="fullname-input">
+                  <label className="auth-form-label swiss-field-label" htmlFor="fullname-input">
                     Họ và tên *
                   </label>
                   <div className="auth-input-wrapper">
@@ -172,7 +161,7 @@ export const RegisterPage: React.FC = () => {
 
                 {/* Email */}
                 <div className="auth-form-group">
-                  <label className="auth-form-label" htmlFor="reg-email-input">
+                  <label className="auth-form-label swiss-field-label" htmlFor="reg-email-input">
                     Email học thuật *
                   </label>
                   <div className="auth-input-wrapper">
@@ -194,7 +183,7 @@ export const RegisterPage: React.FC = () => {
               <div className="auth-form-grid-2">
                 {/* Organization */}
                 <div className="auth-form-group">
-                  <label className="auth-form-label" htmlFor="reg-institution-input">
+                  <label className="auth-form-label swiss-field-label" htmlFor="reg-institution-input">
                     Đơn vị / Cơ quan công tác *
                   </label>
                   <div className="auth-input-wrapper">
@@ -214,7 +203,7 @@ export const RegisterPage: React.FC = () => {
 
                 {/* Country */}
                 <div className="auth-form-group">
-                  <label className="auth-form-label" htmlFor="reg-country-input">
+                  <label className="auth-form-label swiss-field-label" htmlFor="reg-country-input">
                     Quốc gia / Khu vực *
                   </label>
                   <CountrySelect
@@ -230,7 +219,7 @@ export const RegisterPage: React.FC = () => {
               <div className="auth-form-grid-2">
                 {/* Password */}
                 <div className="auth-form-group">
-                  <label className="auth-form-label" htmlFor="reg-pw-input">
+                  <label className="auth-form-label swiss-field-label" htmlFor="reg-pw-input">
                     Mật khẩu *
                   </label>
                   <div className="auth-input-wrapper">
@@ -272,7 +261,7 @@ export const RegisterPage: React.FC = () => {
 
                 {/* Confirm Password */}
                 <div className="auth-form-group">
-                  <label className="auth-form-label" htmlFor="reg-confirm-pw-input">
+                  <label className="auth-form-label swiss-field-label" htmlFor="reg-confirm-pw-input">
                     Xác nhận mật khẩu *
                   </label>
                   <div className="auth-input-wrapper">
@@ -322,7 +311,7 @@ export const RegisterPage: React.FC = () => {
                   alignItems: 'center',
                   gap: '8px',
                   fontSize: '12.5px',
-                  color: '#475569',
+                  color: 'var(--text-secondary)',
                   cursor: 'pointer',
                 }}
               >
@@ -330,7 +319,7 @@ export const RegisterPage: React.FC = () => {
                   type="checkbox"
                   checked={acceptTerms}
                   onChange={(e) => setAcceptTerms(e.target.checked)}
-                  style={{ width: '16px', height: '16px', accentColor: '#2563EB' }}
+                  style={{ width: '16px', height: '16px', accentColor: 'var(--primary)' }}
                 />
                 <span>Tôi đồng ý với điều khoản sử dụng và quy chuẩn học thuật ConferenceAI</span>
               </label>

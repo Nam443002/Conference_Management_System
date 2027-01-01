@@ -377,7 +377,7 @@ export const ReviewerRequestsPage: React.FC = () => {
                         <td>{req.expertise}</td>
                         <td>{getRequestStatusBadge(req.status)}</td>
                         <td>
-                          <div className="flex items-center gap-2 flex-wrap">
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'nowrap', whiteSpace: 'nowrap' }}>
                             {req.hasAcademicProof && (
                               <button
                                 type="button"

@@ -1,15 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
-import {
-  Calendar,
-  CheckCircle2,
-  Clock,
-  FileText,
-  Filter,
-  Users,
-} from 'lucide-react'
-import { TopHeader } from '../layouts/TopHeader'
-import { DonutChart } from '../components/charts/DonutChart'
+import { Link, useNavigate } from 'react-router-dom'
+import { Plus } from 'lucide-react'
 import {
   conferencesApi,
   type ConferenceDto,
@@ -22,9 +13,18 @@ import { PaperStatusBadge } from '../components/ui/PaperStatusBadge'
 import { ErrorStateBlock } from '../components/ui/ErrorStateBlock'
 import { getApiErrorMessage } from '../types/apiResponse'
 
+const PIPELINE_STAGES = [
+  { code: 1, index: '01', label: 'Mới nộp', color: '#2C5282' },
+  { code: 2, index: '02', label: 'Đang phản biện', color: '#9A6312' },
+  { code: 3, index: '03', label: 'Cần chỉnh sửa', color: '#B8532A' },
+  { code: 4, index: '04', label: 'Chấp nhận', color: '#144E38' },
+  { code: 5, index: '05', label: 'Từ chối', color: '#9B2435' },
+] as const
+
 export const DashboardPage: React.FC = () => {
   const { user } = useAuth()
   const toast = useToast()
+  const navigate = useNavigate()
 
   const userRoles = user?.roles ?? []
   const isManager =
@@ -45,7 +45,9 @@ export const DashboardPage: React.FC = () => {
     const [confRes, paperRes, summaryRes] = await Promise.allSettled([
       conferencesApi.getAll(),
       papersApi.getAll(),
-      isManager ? conferencesApi.getDashboardSummary() : Promise.resolve<DashboardSummaryDto | null>(null),
+      isManager
+        ? conferencesApi.getDashboardSummary()
+        : Promise.resolve<DashboardSummaryDto | null>(null),
     ])
 
     if (seq !== requestSeqRef.current) return
@@ -80,10 +82,7 @@ export const DashboardPage: React.FC = () => {
     }
 
     setLoading(false)
-
-    if (firstError) {
-      toast.error(firstError)
-    }
+    if (firstError) toast.error(firstError)
   }, [isManager, toast])
 
   useEffect(() => {
@@ -104,261 +103,198 @@ export const DashboardPage: React.FC = () => {
     void loadDashboard()
   }
 
+  const todayLabel = new Date()
+    .toLocaleDateString('vi-VN', {
+      weekday: 'long',
+      day: '2-digit',
+      month: 'long',
+      year: 'numeric',
+    })
+    .toUpperCase()
+
+  const rolePrefix = isManager
+    ? userRoles.includes('Administrator')
+      ? 'QUẢN TRỊ HỆ THỐNG'
+      : 'BAN TỔ CHỨC HỘI THẢO'
+    : isReviewer
+      ? 'TÁC GIẢ & PHẢN BIỆN'
+      : 'CỔNG NGHIÊN CỨU'
+
   if (loading) {
     return (
-      <>
-        <TopHeader
-          title="Bảng điều khiển ConferenceAI"
-          subtitle="Đang tải số liệu thực tế từ hệ thống..."
-        />
-        <div className="page-container" style={{ textAlign: 'center', padding: '60px' }}>
-          <p style={{ color: '#64748b' }}>Đang nạp dữ liệu bảng điều khiển...</p>
-        </div>
-      </>
+      <div className="page-container" style={{ textAlign: 'center', padding: '72px 24px' }}>
+        <p style={{ color: 'var(--text-muted)', fontSize: '13.5px' }}>
+          Đang nạp dữ liệu bảng điều khiển...
+        </p>
+      </div>
     )
   }
 
   const totalPapers = papers.length
-  const submittedCount = papers.filter((p) => p.status === 1).length
   const underReviewCount = papers.filter((p) => p.status === 2).length
-  const revisionCount = papers.filter((p) => p.status === 3).length
   const acceptedCount = papers.filter((p) => p.status === 4).length
-  const rejectedCount = papers.filter((p) => p.status === 5).length
 
-  const statusSegments =
-    totalPapers === 0
-      ? []
+  const kpiCells =
+    isManager && summary
+      ? [
+          {
+            label: 'TỔNG SỐ HỘI THẢO',
+            value: String(summary.totalConferences),
+            sub: `Đang mở: ${summary.openConferences} · Phản biện: ${summary.underReviewConferences}`,
+          },
+          {
+            label: 'TỔNG SỐ BÀI NỘP',
+            value: papersError ? '—' : String(totalPapers),
+            sub: papersError
+              ? 'Lỗi tải bài nộp'
+              : `Đang phản biện: ${underReviewCount} · Chấp nhận: ${acceptedCount}`,
+          },
+          {
+            label: 'NGƯỜI DÙNG & REVIEWER',
+            value: String(summary.totalUsers),
+            sub: `Tác giả: ${summary.totalAuthors} · Reviewer: ${summary.totalReviewers}`,
+          },
+          {
+            label: 'YÊU CẦU REVIEWER CHỜ DUYỆT',
+            value: String(summary.pendingReviewerRequests),
+            sub: `Chủ đề chuyên môn: ${summary.totalTopics}`,
+          },
+        ]
       : [
           {
-            name: `Mới nộp (${submittedCount})`,
-            percentage: Math.round((submittedCount / totalPapers) * 100),
-            color: '#2563EB',
+            label: 'HỘI THẢO ĐANG MỞ NỘP',
+            value: conferencesError
+              ? '—'
+              : String(conferences.filter((c) => c.status === 2).length),
+            sub: 'Sẵn sàng tiếp nhận bản thảo mới',
           },
           {
-            name: `Đang phản biện (${underReviewCount})`,
-            percentage: Math.round((underReviewCount / totalPapers) * 100),
-            color: '#F59E0B',
+            label: 'TỔNG SỐ BÀI BÁO LIÊN QUAN',
+            value: papersError ? '—' : String(totalPapers),
+            sub: 'Bản thảo của bạn & phân công',
           },
           {
-            name: `Cần chỉnh sửa (${revisionCount})`,
-            percentage: Math.round((revisionCount / totalPapers) * 100),
-            color: '#8B5CF6',
+            label: 'ĐANG PHẢN BIỆN',
+            value: papersError ? '—' : String(underReviewCount),
+            sub: 'Trong quy trình phản biện kín',
           },
           {
-            name: `Chấp nhận (${acceptedCount})`,
-            percentage: Math.round((acceptedCount / totalPapers) * 100),
-            color: '#16A34A',
+            label: 'ĐÃ ĐƯỢC CHẤP NHẬN',
+            value: papersError ? '—' : String(acceptedCount),
+            sub: 'Sẵn sàng hoàn thiện kỷ yếu',
           },
-          {
-            name: `Từ chối (${rejectedCount})`,
-            percentage: Math.round((rejectedCount / totalPapers) * 100),
-            color: '#DC2626',
-          },
-        ].filter((s) => s.percentage > 0)
+        ]
 
   return (
-    <>
-      <TopHeader
-        title="Tổng quan Hệ thống ConferenceAI"
-        subtitle={
-          isManager
-            ? 'Thống kê thực tế hội thảo, tài khoản, bài nộp và tiến độ phản biện'
-            : isReviewer
-              ? 'Theo dõi hội thảo đang mở, bài nộp của bạn và các bài được phân công phản biện'
-              : 'Theo dõi hội thảo đang mở và danh sách bài báo của bạn'
-        }
-      />
-
-      <div className="page-container">
-        {isManager && summary ? (
-          <div className="stat-grid-4">
-            <div className="stat-card">
-              <div className="stat-card-info">
-                <span className="stat-card-label">Tổng số hội thảo</span>
-                <span className="stat-card-value">{summary.totalConferences}</span>
-                <span className="stat-card-sub">
-                  Đang mở: {summary.openConferences} · Phản biện: {summary.underReviewConferences}
-                </span>
-              </div>
-              <div className="stat-card-icon blue">
-                <Calendar size={24} />
-              </div>
-            </div>
-
-            <div className="stat-card">
-              <div className="stat-card-info">
-                <span className="stat-card-label">Tổng số bài nộp</span>
-                <span className="stat-card-value">{papersError ? '—' : totalPapers}</span>
-                <span className="stat-card-sub">
-                  {papersError
-                    ? 'Lỗi tải bài nộp'
-                    : `Đang phản biện: ${underReviewCount} · Chấp nhận: ${acceptedCount}`}
-                </span>
-              </div>
-              <div className="stat-card-icon green">
-                <FileText size={24} />
-              </div>
-            </div>
-
-            <div className="stat-card">
-              <div className="stat-card-info">
-                <span className="stat-card-label">Người dùng &amp; Reviewer</span>
-                <span className="stat-card-value">{summary.totalUsers}</span>
-                <span className="stat-card-sub">
-                  Tác giả: {summary.totalAuthors} · Reviewer: {summary.totalReviewers}
-                </span>
-              </div>
-              <div className="stat-card-icon purple">
-                <Users size={24} />
-              </div>
-            </div>
-
-            <div className="stat-card">
-              <div className="stat-card-info">
-                <span className="stat-card-label">Yêu cầu Reviewer chờ duyệt</span>
-                <span className="stat-card-value">{summary.pendingReviewerRequests}</span>
-                <span className="stat-card-sub">
-                  Chủ đề chuyên môn: {summary.totalTopics}
-                </span>
-              </div>
-              <div className="stat-card-icon amber">
-                <Clock size={24} />
-              </div>
-            </div>
+    <div className="page-container swiss-page">
+      {/* Editorial Page Masthead */}
+      <section className="swiss-page-masthead">
+        <div>
+          <div className="swiss-kicker">
+            {rolePrefix} · {todayLabel}
           </div>
-        ) : (
-          <div className="stat-grid-4">
-            <div className="stat-card">
-              <div className="stat-card-info">
-                <span className="stat-card-label">Hội thảo đang mở nộp bài</span>
-                <span className="stat-card-value">
-                  {conferencesError ? '—' : conferences.filter((c) => c.status === 2).length}
-                </span>
-              </div>
-              <div className="stat-card-icon blue">
-                <Calendar size={24} />
-              </div>
-            </div>
-            <div className="stat-card">
-              <div className="stat-card-info">
-                <span className="stat-card-label">Tổng số bài báo liên quan</span>
-                <span className="stat-card-value">{papersError ? '—' : totalPapers}</span>
-              </div>
-              <div className="stat-card-icon purple">
-                <FileText size={24} />
-              </div>
-            </div>
-            <div className="stat-card">
-              <div className="stat-card-info">
-                <span className="stat-card-label">Đang phản biện</span>
-                <span className="stat-card-value">{papersError ? '—' : underReviewCount}</span>
-              </div>
-              <div className="stat-card-icon amber">
-                <Clock size={24} />
-              </div>
-            </div>
-            <div className="stat-card">
-              <div className="stat-card-info">
-                <span className="stat-card-label">Đã được chấp nhận</span>
-                <span className="stat-card-value">{papersError ? '—' : acceptedCount}</span>
-              </div>
-              <div className="stat-card-icon green">
-                <CheckCircle2 size={24} />
-              </div>
-            </div>
-          </div>
-        )}
-
-        <div className="charts-grid-2">
-          <div className="card">
-            <div className="card-header">
-              <h2 className="card-title">Phân bố trạng thái bài báo</h2>
-            </div>
-            {papersError ? (
-              <ErrorStateBlock compact message={papersError} onRetry={handleRetry} />
-            ) : statusSegments.length === 0 ? (
-              <p className="text-sm text-slate-500" style={{ padding: '24px 0' }}>
-                Chưa có dữ liệu.
-              </p>
-            ) : (
-              <DonutChart
-                segments={statusSegments}
-                centerNumber={totalPapers}
-                centerLabel="BÀI BÁO"
-                size={210}
-              />
-            )}
-          </div>
-
-          <div className="card">
-            <div className="card-header">
-              <h2 className="card-title">
-                {isManager ? 'Hoạt động gần đây (Audit Log)' : 'Hội thảo hiện có'}
-              </h2>
-              <Link
-                to={isManager ? '/audit-logs' : '/conferences'}
-                className="btn btn-secondary btn-sm"
-              >
-                Xem tất cả
-              </Link>
-            </div>
-
-            {isManager ? (
-              summaryError ? (
-                <ErrorStateBlock compact message={summaryError} onRetry={handleRetry} />
-              ) : !summary || summary.recentAuditLogs.length === 0 ? (
-                <p className="text-sm text-slate-500">Chưa có dữ liệu.</p>
-              ) : (
-                <div className="space-y-2.5">
-                  {summary.recentAuditLogs.slice(0, 6).map((log) => (
-                    <div
-                      key={log.id}
-                      className="p-2.5 rounded-lg bg-slate-50 border border-slate-100 flex items-center justify-between gap-3 text-xs"
-                    >
-                      <div style={{ minWidth: 0 }}>
-                        <span className="badge badge-blue" style={{ marginRight: '8px' }}>
-                          {log.action}
-                        </span>
-                        <span className="font-semibold text-slate-800">{log.details || log.entityName}</span>
-                      </div>
-                      <span className="text-slate-500 tabular-nums whitespace-nowrap">
-                        {new Date(log.createdAt).toLocaleDateString('vi-VN')}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )
-            ) : conferencesError ? (
-              <ErrorStateBlock compact message={conferencesError} onRetry={handleRetry} />
-            ) : conferences.length === 0 ? (
-              <p className="text-sm text-slate-500">Chưa có dữ liệu.</p>
-            ) : (
-              <div className="space-y-2.5">
-                {conferences.slice(0, 5).map((conf) => (
-                  <Link
-                    key={conf.id}
-                    to={`/conferences/${conf.id}`}
-                    className="p-3 rounded-lg bg-slate-50 border border-slate-100 flex items-center justify-between gap-3"
-                    style={{ textDecoration: 'none' }}
-                  >
-                    <div>
-                      <div className="font-semibold text-sm text-slate-900">{conf.title}</div>
-                      <div className="text-xs text-slate-500 font-mono-code">{conf.acronym}</div>
-                    </div>
-                    <span className="link-btn">Chi tiết →</span>
-                  </Link>
-                ))}
-              </div>
-            )}
-          </div>
+          <h1 className="swiss-h1">Xin chào, {user?.fullName || 'bạn'}</h1>
+          <p className="view-sub-text">
+            {isManager && summary
+              ? `${summary.totalConferences} hội thảo đang vận hành, ${papersError ? '—' : totalPapers} bản thảo đã tiếp nhận và ${summary.pendingReviewerRequests} hồ sơ Reviewer đang chờ phê duyệt.`
+              : isReviewer
+                ? 'Theo dõi hội thảo đang mở, bản thảo của bạn và các bài được phân công phản biện.'
+                : 'Theo dõi hội thảo đang mở và danh mục bản thảo khoa học của bạn.'}
+          </p>
         </div>
 
-        <div className="card">
-          <div className="card-header">
-            <h2 className="card-title">Bài nộp gần đây</h2>
-            <Link to="/submissions" className="btn btn-secondary btn-sm">
-              <Filter size={14} />
-              <span>Quản lý bài nộp</span>
+        <div className="view-header-actions">
+          <Link to="/submissions" className="btn btn-secondary">
+            Danh mục bài nộp
+          </Link>
+          <Link to="/submissions" className="btn btn-primary">
+            <Plus size={15} />
+            <span>Nộp bài báo mới</span>
+          </Link>
+        </div>
+      </section>
+
+      {/* Unified 4-Column KPI Band */}
+      <section className="swiss-kpi-band" aria-label="Chỉ số tổng quan">
+        {kpiCells.map((cell) => (
+          <div key={cell.label} className="swiss-kpi-cell">
+            <div className="swiss-kpi-label">{cell.label}</div>
+            <div className="swiss-kpi-value">{cell.value}</div>
+            <div className="swiss-kpi-sub">{cell.sub}</div>
+          </div>
+        ))}
+      </section>
+
+      {/* 5-Stage Manuscript Pipeline Strip */}
+      <section className="swiss-pipeline-section" aria-label="Tiến trình xét duyệt bản thảo">
+        <div className="swiss-pipeline-header">
+          <span className="swiss-section-label">
+            TIẾN TRÌNH XÉT DUYỆT BẢN THẢO · 5 GIAI ĐOẠN
+          </span>
+          <span className="text-xs text-slate-500">
+            Chọn giai đoạn để lọc danh mục bài nộp
+          </span>
+        </div>
+
+        <div className="swiss-pipeline-panel">
+          <div className="swiss-pipeline-bar" aria-hidden="true">
+            {PIPELINE_STAGES.map((st) => {
+              const count = papers.filter((p) => p.status === st.code).length
+              const widthPct = totalPapers > 0 ? (count / totalPapers) * 100 : 20
+              return (
+                <div
+                  key={st.code}
+                  style={{
+                    width: `${widthPct}%`,
+                    backgroundColor: st.color,
+                    height: '100%',
+                  }}
+                />
+              )
+            })}
+          </div>
+
+          <div className="swiss-pipeline-grid">
+            {PIPELINE_STAGES.map((st) => {
+              const count = papers.filter((p) => p.status === st.code).length
+              const pct = totalPapers > 0 ? Math.round((count / totalPapers) * 100) : 0
+              return (
+                <button
+                  key={st.code}
+                  type="button"
+                  className="swiss-stage-cell"
+                  onClick={() => navigate(`/submissions?status=${st.code}`)}
+                >
+                  <div className="swiss-stage-top">
+                    <span>{st.index}</span>
+                    <span>{pct}%</span>
+                  </div>
+                  <div className="swiss-stage-name">
+                    <span
+                      className="badge-dot"
+                      style={{ backgroundColor: st.color }}
+                      aria-hidden="true"
+                    />
+                    <span>{st.label}</span>
+                  </div>
+                  <div className="swiss-stage-count-row">
+                    <span className="swiss-stage-count">{papersError ? '—' : count}</span>
+                    <span className="swiss-stage-unit">bản thảo</span>
+                  </div>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* 2-Column Split: Recent Manuscripts + Audit Log / Open Conferences */}
+      <div className="swiss-dash-split">
+        <section className="card" style={{ padding: 0, overflow: 'hidden' }}>
+          <div className="swiss-card-bar">
+            <span className="swiss-section-label">BẢN THẢO GẦN ĐÂY</span>
+            <Link to="/submissions" className="swiss-text-link">
+              Xem toàn bộ →
             </Link>
           </div>
 
@@ -370,52 +306,43 @@ export const DashboardPage: React.FC = () => {
                 <thead>
                   <tr>
                     <th>MÃ BÀI</th>
-                    <th>TÊN BÀI BÁO</th>
+                    <th>TIÊU ĐỀ BẢN THẢO</th>
                     <th>HỘI THẢO</th>
-                    <th>CHỦ ĐỀ</th>
                     <th>TRẠNG THÁI</th>
                     <th>NGÀY NỘP</th>
-                    <th>HÀNH ĐỘNG</th>
                   </tr>
                 </thead>
                 <tbody>
                   {papers.length === 0 ? (
                     <tr>
-                      <td colSpan={7} style={{ textAlign: 'center', padding: '32px', color: '#64748b' }}>
+                      <td colSpan={5} style={{ textAlign: 'center', padding: '32px', color: 'var(--text-muted)' }}>
                         Chưa có dữ liệu.
                       </td>
                     </tr>
                   ) : (
-                    papers.slice(0, 6).map((paper) => (
+                    papers.slice(0, 5).map((paper) => (
                       <tr key={paper.id}>
-                        <td className="font-mono-code font-semibold text-blue-600">
-                          {paper.code}
+                        <td className="font-mono-code" style={{ whiteSpace: 'nowrap' }}>
+                          <Link to={`/submissions/${paper.id}`} className="table-code-link">
+                            {paper.code}
+                          </Link>
                         </td>
-                        <td style={{ fontWeight: 600, maxWidth: '320px' }}>
+                        <td style={{ maxWidth: '320px' }}>
                           <Link
                             to={`/submissions/${paper.id}`}
-                            className="hover-underline"
-                            style={{ color: '#0f172a', textDecoration: 'none' }}
+                            className="hover-underline table-serif-title"
                           >
                             {paper.title}
                           </Link>
                         </td>
-                        <td className="font-mono-code text-xs">{paper.conferenceAcronym}</td>
                         <td>
-                          <span className="badge badge-blue">
-                            {paper.primaryTopicName || 'Chưa phân chủ đề'}
-                          </span>
+                          <span className="conf-pill">{paper.conferenceAcronym}</span>
                         </td>
                         <td>
                           <PaperStatusBadge status={paper.status} />
                         </td>
-                        <td className="tabular-nums text-xs text-slate-500">
+                        <td className="font-mono-code text-xs text-slate-500">
                           {new Date(paper.createdAt).toLocaleDateString('vi-VN')}
-                        </td>
-                        <td>
-                          <Link to={`/submissions/${paper.id}`} className="link-btn">
-                            Xem chi tiết
-                          </Link>
                         </td>
                       </tr>
                     ))
@@ -424,8 +351,71 @@ export const DashboardPage: React.FC = () => {
               </table>
             </div>
           )}
-        </div>
+        </section>
+
+        <section className="card" style={{ padding: 0, overflow: 'hidden' }}>
+          <div className="swiss-card-bar">
+            <span className="swiss-section-label">
+              {isManager ? 'NHẬT KÝ KIỂM TOÁN (AUDIT LOG)' : 'HỘI THẢO ĐANG MỞ'}
+            </span>
+            <Link to={isManager ? '/audit-logs' : '/conferences'} className="swiss-text-link">
+              {isManager
+                ? `${summary?.recentAuditLogs.length ?? 0} mục mới`
+                : `${conferences.length} hội thảo`}
+            </Link>
+          </div>
+
+          {isManager ? (
+            summaryError ? (
+              <ErrorStateBlock compact message={summaryError} onRetry={handleRetry} />
+            ) : !summary || summary.recentAuditLogs.length === 0 ? (
+              <p className="text-xs text-slate-500" style={{ padding: '20px' }}>
+                Chưa có dữ liệu.
+              </p>
+            ) : (
+              <div className="activity-list">
+                {summary.recentAuditLogs.slice(0, 6).map((log) => (
+                  <div key={log.id} className="activity-row activity-row--stack">
+                    <div className="flex items-center justify-between gap-2 w-full">
+                      <span className="conf-pill">{log.action}</span>
+                      <span className="font-mono-code text-xs text-slate-500">
+                        {new Date(log.createdAt).toLocaleDateString('vi-VN')}
+                      </span>
+                    </div>
+                    <span className="text-xs text-slate-700 leading-relaxed">
+                      {log.details || log.entityName}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )
+          ) : conferencesError ? (
+            <ErrorStateBlock compact message={conferencesError} onRetry={handleRetry} />
+          ) : conferences.length === 0 ? (
+            <p className="text-xs text-slate-500" style={{ padding: '20px' }}>
+              Chưa có dữ liệu.
+            </p>
+          ) : (
+            <div className="activity-list">
+              {conferences.slice(0, 5).map((conf) => (
+                <Link
+                  key={conf.id}
+                  to={`/conferences/${conf.id}`}
+                  className="activity-row activity-row--link activity-row--stack"
+                >
+                  <div className="flex items-center justify-between gap-2 w-full">
+                    <span className="conf-pill">{conf.acronym}</span>
+                    <span className="text-xs font-semibold" style={{ color: 'var(--primary)' }}>
+                      Chi tiết →
+                    </span>
+                  </div>
+                  <div className="font-semibold text-xs text-slate-900">{conf.title}</div>
+                </Link>
+              ))}
+            </div>
+          )}
+        </section>
       </div>
-    </>
+    </div>
   )
 }

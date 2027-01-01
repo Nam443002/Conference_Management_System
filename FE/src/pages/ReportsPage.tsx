@@ -91,12 +91,12 @@ export const ReportsPage: React.FC = () => {
           {
             name: `Chấp nhận (${report.acceptanceStats.accepted})`,
             percentage: report.acceptanceStats.acceptedPercent,
-            color: '#16A34A',
+            color: '#10B981',
           },
           {
             name: `Từ chối (${report.acceptanceStats.rejected})`,
             percentage: report.acceptanceStats.rejectedPercent,
-            color: '#DC2626',
+            color: '#E11D48',
           },
           {
             name: `Đang xét / Khác (${report.acceptanceStats.pending})`,
@@ -239,7 +239,7 @@ export const ReportsPage: React.FC = () => {
       <div className="card">
         <div className="card-header">
           <h2 className="card-title">
-            <Award size={18} color="#2563EB" />
+            <Award size={18} color="var(--primary)" />
             <span>Thống kê Phản biện viên tích cực</span>
           </h2>
         </div>

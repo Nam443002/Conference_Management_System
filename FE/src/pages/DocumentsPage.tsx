@@ -216,9 +216,9 @@ const DocumentsWorkspace: React.FC<{ storageKey: string }> = ({ storageKey }) =>
     <div className="page-container">
       <div className="view-header-bar">
         <div>
-          <h1 className="view-title-main">Tài liệu PDF &amp; Phân tích AI Local</h1>
+          <h1 className="view-title-main">Tài liệu PDF &amp; Trợ lý AI</h1>
           <p className="view-sub-text">
-            Tải lên tài liệu PDF cá nhân, trích xuất văn bản bằng PdfPig và phân tích cục bộ với Ollama AI
+            Tải lên tài liệu PDF cá nhân, trích xuất văn bản và phân tích nhanh bằng Trợ lý AI
           </p>
         </div>
       </div>
@@ -226,7 +226,7 @@ const DocumentsWorkspace: React.FC<{ storageKey: string }> = ({ storageKey }) =>
       <form onSubmit={handleUpload} className="card space-y-4">
         <div className="card-header">
           <h2 className="card-title">
-            <UploadCloud size={18} color="#2563EB" />
+            <UploadCloud size={18} style={{ color: 'var(--primary)' }} />
             <span>Tải lên tài liệu PDF</span>
           </h2>
         </div>

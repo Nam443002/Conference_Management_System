@@ -18,14 +18,14 @@ interface BarChartProps {
 export const BarChart: React.FC<BarChartProps> = ({
   data,
   height = 200,
-  barColor = '#2563eb',
+  barColor = 'var(--primary)',
   badgeOnTop = true,
   unit = 'bài',
 }) => {
   const maxValue = Math.max(...data.map((d) => d.value), 10)
 
   return (
-    <div style={{ width: '100%', height: `${height + 50}px`, display: 'flex', flexDirection: 'column' }}>
+    <div style={{ width: '100%', height: `${height + 68}px`, display: 'flex', flexDirection: 'column' }}>
       <div
         style={{
           flex: 1,
@@ -34,7 +34,7 @@ export const BarChart: React.FC<BarChartProps> = ({
           justifyContent: 'space-between',
           gap: '12px',
           paddingBottom: '8px',
-          borderBottom: '1px solid #f1f5f9',
+          borderBottom: '1px solid var(--border-light)',
         }}
       >
         {data.map((item, idx) => {
@@ -55,15 +55,15 @@ export const BarChart: React.FC<BarChartProps> = ({
               {badgeOnTop && (
                 <div
                   style={{
-                    backgroundColor: '#1e293b',
-                    color: '#ffffff',
+                    backgroundColor: 'var(--text-main)',
+                    color: 'var(--bg-surface)',
                     fontSize: '11px',
+                    fontFamily: 'var(--font-mono)',
                     fontWeight: '600',
                     padding: '2px 6px',
-                    borderRadius: '4px',
+                    borderRadius: '2px',
                     marginBottom: '8px',
                     whiteSpace: 'nowrap',
-                    boxShadow: '0 1px 2px rgba(0,0,0,0.1)',
                   }}
                 >
                   {item.displayValue || `${item.value} ${unit}`}
@@ -78,7 +78,7 @@ export const BarChart: React.FC<BarChartProps> = ({
                   minWidth: '20px',
                   height: `${heightPercent}%`,
                   backgroundColor: item.color || barColor,
-                  borderRadius: '4px 4px 2px 2px',
+                  borderRadius: '2px 2px 0 0',
                   transition: 'height 0.4s ease, background-color 0.2s',
                   cursor: 'pointer',
                 }}
@@ -94,21 +94,27 @@ export const BarChart: React.FC<BarChartProps> = ({
         style={{
           display: 'flex',
           justifyContent: 'space-between',
-          gap: '12px',
+          gap: '10px',
           paddingTop: '8px',
+          minHeight: '38px',
         }}
       >
         {data.map((item, idx) => (
           <div
             key={idx}
+            title={item.label}
             style={{
               flex: 1,
               textAlign: 'center',
-              fontSize: '12px',
-              color: '#64748b',
+              fontSize: '11.5px',
+              lineHeight: 1.25,
+              color: 'var(--text-secondary)',
+              whiteSpace: 'normal',
+              wordBreak: 'break-word',
+              display: '-webkit-box',
+              WebkitLineClamp: 2,
+              WebkitBoxOrient: 'vertical',
               overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
             }}
           >
             {item.label}

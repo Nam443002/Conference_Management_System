@@ -6,7 +6,6 @@ import {
   Download,
   FileText,
   Gavel,
-  Menu,
   Sparkles,
   UploadCloud,
   UserPlus,
@@ -149,11 +148,11 @@ export const PaperDetailPage: React.FC = () => {
 
   const handleRunAiAnalysis = async () => {
     if (!paper.documentId) {
-      toast.warning('Bài báo chưa đính kèm tệp PDF để phân tích bằng Ollama AI.')
+      toast.warning('Bài báo chưa đính kèm tệp PDF để phân tích bằng Trợ lý AI.')
       return
     }
     setIsAnalyzing(true)
-    setAiProgress('Đang khởi tạo AI job...')
+    setAiProgress('Đang khởi tạo tiến trình phân tích...')
     try {
       const result = await aiApi.analyzeDocument(paper.documentId, {
         onProgress: (job) => setAiProgress(`${job.progress}% – ${job.message}`),
@@ -163,7 +162,7 @@ export const PaperDetailPage: React.FC = () => {
         aiConfidence: 90,
       })
       setPaper(updated)
-      toast.success('Đã hoàn tất phân tích tài liệu bằng Ollama AI và lưu kết quả.')
+      toast.success('Đã hoàn tất phân tích tài liệu bằng Trợ lý AI và lưu kết quả.')
     } catch (err) {
       toast.error(getApiErrorMessage(err))
     } finally {
@@ -256,32 +255,16 @@ export const PaperDetailPage: React.FC = () => {
   }
 
   return (
-    <div style={{ backgroundColor: '#f8fafc', minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
-      <div
-        style={{
-          backgroundColor: '#ffffff',
-          borderBottom: '1px solid #e2e8f0',
-          padding: '14px 24px',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: '12px',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '13px' }}>
-          <button
-            type="button"
-            className="mobile-menu-btn"
-            onClick={() => window.dispatchEvent(new CustomEvent('conferenceai:toggle-mobile-sidebar'))}
-            aria-label="Mở menu điều hướng"
-          >
-            <Menu size={18} />
-          </button>
+    <div className="page-container swiss-page">
+      {/* Utility Bar */}
+      <div className="swiss-reader-utility">
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
           <Link to="/submissions" className="btn btn-secondary btn-sm">
-            ← Quay lại Bài nộp
+            ← Danh mục Bài nộp
           </Link>
-          <span className="font-mono-code font-bold text-slate-700">{paper.code}</span>
+          <span className="font-mono-code font-semibold" style={{ color: 'var(--primary)' }}>
+            {paper.code}
+          </span>
           <PaperStatusBadge status={paper.status} />
         </div>
 
@@ -293,7 +276,7 @@ export const PaperDetailPage: React.FC = () => {
               className="btn btn-secondary btn-sm"
             >
               <Download size={14} />
-              <span>Tải PDF</span>
+              <span>Tải bản thảo PDF</span>
             </button>
           )}
           {isOwner && paper.status !== 5 && paper.status !== 6 && (
@@ -310,7 +293,7 @@ export const PaperDetailPage: React.FC = () => {
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
-                  style={{ color: '#DC2626' }}
+                  style={{ color: 'var(--danger)' }}
                   onClick={() => setShowWithdrawConfirm(true)}
                 >
                   Rút bài
@@ -321,102 +304,96 @@ export const PaperDetailPage: React.FC = () => {
         </div>
       </div>
 
-      <div className="page-container" style={{ flex: 1 }}>
-        <div>
-          <h1 style={{ fontSize: '24px', fontWeight: 700, color: '#0f172a', lineHeight: 1.35 }}>
-            {paper.title}
-          </h1>
-          <p className="text-xs text-slate-500 mt-1">
-            Hội thảo: <strong>{paper.conferenceAcronym}</strong> – {paper.conferenceTitle}
-            {paper.primaryTopicName ? ` · Chủ đề: ${paper.primaryTopicName}` : ''}
+      {/* Unified 2-Pane Architectural Sheet: Manuscript Reader + Terracotta Trợ lý AI Marginalia */}
+      <section className="swiss-sheet-grid">
+        <article className="swiss-manuscript-pane">
+          <div className="swiss-kicker">
+            {paper.conferenceAcronym} · {(paper.primaryTopicName || 'BẢN THẢO KHOA HỌC').toUpperCase()} · NỘP NGÀY{' '}
+            {new Date(paper.createdAt).toLocaleDateString('vi-VN')}
+          </div>
+          <h1 className="paper-detail-title">{paper.title}</h1>
+          <p className="paper-authors-italic">
+            {paper.authors.length > 0
+              ? paper.authors.map((a) => `${a.fullName}${a.isCorresponding ? ' *' : ''}`).join(', ')
+              : 'Thông tin tác giả được ẩn theo quy trình phản biện kín hai chiều (Double-blind).'}
           </p>
-        </div>
 
-        <div className="paper-detail-grid">
-          <div className="space-y-5">
-            <div className="card">
-              <h3 className="card-title" style={{ marginBottom: '12px' }}>
-                Thông tin tác giả &amp; Metadata
-              </h3>
-              {paper.authors.length > 0 ? (
-                <div className="space-y-1.5 text-sm text-slate-700">
-                  {paper.authors.map((a) => (
-                    <div key={a.id}>
-                      • <strong>{a.fullName}</strong> ({a.email}) – {a.organization}, {a.country}
-                      {a.isCorresponding ? ' [Liên hệ chính]' : ''}
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-sm text-slate-500">
-                  Thông tin tác giả được ẩn theo quy trình phản biện kín hai chiều (Double-blind).
-                </p>
-              )}
-              <div className="text-xs text-slate-500 mt-3 tabular-nums">
-                Ngày nộp: <strong className="text-slate-900">{new Date(paper.createdAt).toLocaleString('vi-VN')}</strong>
-              </div>
-              {paper.keywords && (
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {paper.keywords.split(',').map((kw, idx) => (
-                    <span key={idx} className="badge badge-gray">
-                      {kw.trim()}
+          <div className="paper-detail-tabs">
+            {(
+              [
+                ['abstract', 'Tóm tắt (Abstract)'],
+                ['versions', `Phiên bản bản thảo (${paper.versions.length})`],
+                ['reviews', `Phiếu phản biện kín (${paper.reviews.length})`],
+                ['decisions', `Quyết định (${paper.decisions.length})`],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setActiveTab(key)}
+                className={`paper-detail-tab ${activeTab === key ? 'active' : ''}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="swiss-reader-body">
+            {activeTab === 'abstract' && (
+              <>
+                <p className="paper-abstract-serif">{paper.abstract}</p>
+                <div className="paper-meta-table">
+                  <div className="paper-meta-row">
+                    <span className="paper-meta-key">MÃ BẢN THẢO</span>
+                    <span className="font-mono-code font-semibold" style={{ color: 'var(--primary)' }}>
+                      {paper.code}
                     </span>
-                  ))}
+                  </div>
+                  <div className="paper-meta-row">
+                    <span className="paper-meta-key">HỘI THẢO</span>
+                    <span>
+                      <span className="conf-pill">{paper.conferenceAcronym}</span>{' '}
+                      <span className="text-xs text-slate-600">{paper.conferenceTitle}</span>
+                    </span>
+                  </div>
+                  <div className="paper-meta-row">
+                    <span className="paper-meta-key">CHỦ ĐỀ</span>
+                    <span className="text-xs">{paper.primaryTopicName || 'Chưa phân chủ đề'}</span>
+                  </div>
+                  <div className="paper-meta-row">
+                    <span className="paper-meta-key">NGÀY TIẾP NHẬN</span>
+                    <span className="font-mono-code text-xs">
+                      {new Date(paper.createdAt).toLocaleString('vi-VN')}
+                    </span>
+                  </div>
+                  {paper.keywords && (
+                    <div className="paper-meta-row">
+                      <span className="paper-meta-key">TỪ KHÓA</span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {paper.keywords.split(',').map((kw, idx) => (
+                          <span key={idx} className="conf-pill">
+                            {kw.trim()}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
-
-            <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-              <div className="flex border-b border-slate-200 bg-slate-50" style={{ overflowX: 'auto' }}>
-                {(
-                  [
-                    ['abstract', 'Tóm tắt (Abstract)'],
-                    ['versions', `Phiên bản (${paper.versions.length})`],
-                    ['reviews', `Phản biện (${paper.reviews.length})`],
-                    ['decisions', `Quyết định (${paper.decisions.length})`],
-                  ] as const
-                ).map(([key, label]) => (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => setActiveTab(key)}
-                    style={{
-                      padding: '12px 18px',
-                      border: 'none',
-                      background: 'none',
-                      cursor: 'pointer',
-                      fontWeight: 600,
-                      fontSize: '13px',
-                      whiteSpace: 'nowrap',
-                      color: activeTab === key ? '#2563EB' : '#64748B',
-                      borderBottom: activeTab === key ? '2px solid #2563EB' : '2px solid transparent',
-                    }}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-
-              <div style={{ padding: '22px' }}>
-                {activeTab === 'abstract' && (
-                  <p className="text-sm text-slate-700 leading-relaxed">{paper.abstract}</p>
-                )}
+              </>
+            )}
 
                 {activeTab === 'versions' && (
-                  <div className="space-y-3">
+                  <div className="activity-list">
                     {paper.versions.length === 0 ? (
                       <p className="text-sm text-slate-500">Chưa có tệp PDF phiên bản nào được đính kèm.</p>
                     ) : (
                       paper.versions.map((v) => (
-                        <div
-                          key={v.id}
-                          className="p-3 rounded-lg border border-slate-200 flex items-center justify-between gap-3"
-                        >
-                          <div>
+                        <div key={v.id} className="activity-row">
+                          <div style={{ minWidth: 0 }}>
                             <div className="font-semibold text-sm text-slate-900">
                               Phiên bản v{v.versionNumber} – {v.fileName}
                             </div>
-                            <div className="text-xs text-slate-500">
+                            <div className="text-xs text-slate-500 tabular-nums">
                               {(v.fileSize / 1024).toFixed(1)} KB · {new Date(v.createdAt).toLocaleString('vi-VN')}
                               {v.submissionNotes ? ` · ${v.submissionNotes}` : ''}
                             </div>
@@ -436,22 +413,26 @@ export const PaperDetailPage: React.FC = () => {
                 )}
 
                 {activeTab === 'reviews' && (
-                  <div className="space-y-3">
+                  <div className="activity-list">
                     {paper.reviews.length === 0 ? (
                       <p className="text-sm text-slate-500">Chưa có phản biện nào cho bài báo này.</p>
                     ) : (
                       paper.reviews.map((rev) => (
-                        <div key={rev.assignmentId} className="p-4 rounded-xl border border-slate-200 space-y-2">
-                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <div key={rev.assignmentId} className="activity-row activity-row--stack">
+                          <div className="flex items-center justify-between gap-2 flex-wrap w-full">
                             <span className="font-semibold text-sm text-slate-900">
                               {rev.reviewerDisplayName}
                             </span>
                             <div className="flex items-center gap-2">
                               {rev.score !== null && rev.score !== undefined && (
-                                <span className="badge badge-blue">Điểm: {rev.score}/10</span>
+                                <span className="badge badge-blue">
+                                  <span className="badge-dot" aria-hidden="true" />
+                                  Điểm: {rev.score}/10
+                                </span>
                               )}
                               {rev.recommendation && (
                                 <span className="badge badge-purple">
+                                  <span className="badge-dot" aria-hidden="true" />
                                   {DECISION_LABELS[rev.recommendation]}
                                 </span>
                               )}
@@ -471,7 +452,7 @@ export const PaperDetailPage: React.FC = () => {
                             </p>
                           )}
                           {rev.confidentialCommentsToChair && (
-                            <p className="text-xs text-amber-900 bg-slate-50 p-2 rounded">
+                            <p className="text-xs text-amber-900 ai-summary-box">
                               <strong>Ghi chú mật gửi Ban tổ chức:</strong> {rev.confidentialCommentsToChair}
                             </p>
                           )}
@@ -482,14 +463,15 @@ export const PaperDetailPage: React.FC = () => {
                 )}
 
                 {activeTab === 'decisions' && (
-                  <div className="space-y-3">
+                  <div className="activity-list">
                     {paper.decisions.length === 0 ? (
                       <p className="text-sm text-slate-500">Chưa có quyết định học thuật nào.</p>
                     ) : (
                       paper.decisions.map((d) => (
-                        <div key={d.id} className="p-4 rounded-xl border border-slate-200 space-y-1.5">
-                          <div className="flex items-center justify-between">
+                        <div key={d.id} className="activity-row activity-row--stack">
+                          <div className="flex items-center justify-between w-full">
                             <span className="badge badge-green">
+                              <span className="badge-dot" aria-hidden="true" />
                               {DECISION_LABELS[d.decisionType]}
                             </span>
                             <span className="text-xs text-slate-500 tabular-nums">
@@ -507,151 +489,161 @@ export const PaperDetailPage: React.FC = () => {
                     )}
                   </div>
                 )}
-              </div>
-            </div>
           </div>
+        </article>
 
-          {/* Right column: AI + Manager Actions */}
-          <div className="space-y-5">
-            <div className="ai-panel">
-              <div className="ai-panel-header">
-                <Sparkles size={17} />
-                <span>Phân tích Tài liệu Ollama AI</span>
-              </div>
-              <div style={{ padding: '18px' }} className="space-y-4">
-                {paper.aiSummary ? (
-                  <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 space-y-2">
-                    <p className="text-sm text-slate-700 leading-relaxed">{paper.aiSummary}</p>
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => {
-                        navigator.clipboard.writeText(paper.aiSummary!)
-                        toast.success('Đã sao chép bản tóm tắt AI.')
-                      }}
-                    >
-                      <Copy size={13} />
-                      <span>Sao chép</span>
-                    </button>
-                  </div>
-                ) : (
-                  <p className="text-xs text-slate-500">
-                    Chưa có kết quả tóm tắt AI được lưu cho bài báo này.
-                  </p>
-                )}
-
-                {aiProgress && (
-                  <p className="text-xs font-semibold text-blue-600">{aiProgress}</p>
-                )}
-
-                <button
-                  type="button"
-                  disabled={isAnalyzing || !paper.documentId}
-                  onClick={handleRunAiAnalysis}
-                  className="btn btn-primary w-full"
-                >
-                  <Sparkles size={15} />
-                  <span>
-                    {isAnalyzing
-                      ? 'Đang phân tích bằng Ollama...'
-                      : paper.documentId
-                      ? 'Phân tích PDF bằng Ollama AI'
-                      : 'Chưa có tệp PDF để phân tích'}
-                  </span>
-                </button>
-              </div>
+        {/* Right Terracotta Trợ lý AI Marginalia */}
+        <aside className="swiss-ai-marginalia">
+          <div className="space-y-4">
+            <div className="swiss-ai-head">
+              <span className="swiss-ai-kicker">
+                <Sparkles size={14} aria-hidden="true" />
+                <span>TRỢ LÝ AI · GHI CHÚ LỀ TỰ ĐỘNG</span>
+              </span>
+              <span className="font-mono-code text-xs text-slate-500">AI Workspace</span>
             </div>
 
-            {isManager && (
-              <>
-                <form onSubmit={handleAssignReviewer} className="card space-y-3">
-                  <div className="card-header" style={{ marginBottom: '6px' }}>
-                    <h3 className="card-title">
-                      <UserPlus size={16} color="#2563EB" />
-                      <span>Phân công Phản biện</span>
-                    </h3>
-                  </div>
+            <div className="swiss-ai-note-card">
+              <div className="swiss-ai-note-title">TÓM TẮT ĐÓNG GÓP CHÍNH</div>
+              {paper.aiSummary ? (
+                <p className="text-sm leading-relaxed text-slate-800">{paper.aiSummary}</p>
+              ) : (
+                <p className="text-xs text-slate-500 leading-relaxed">
+                  Chưa có ghi chú tóm tắt từ Trợ lý AI cho bản thảo này. Nhấn nút bên dưới để phân tích tệp PDF.
+                </p>
+              )}
+            </div>
 
-                  <select
-                    required
-                    className="enterprise-select w-full p-2.5"
-                    value={selectedReviewerId}
-                    onChange={(e) => setSelectedReviewerId(e.target.value)}
-                  >
-                    <option value="">-- Chọn Phản biện viên --</option>
-                    {candidates.map((c) => (
-                      <option key={c.userId} value={c.userId}>
-                        {c.fullName} ({c.email}) – Đang chấm: {c.activeAssignmentsCount}
-                      </option>
-                    ))}
-                  </select>
-
-                  <input
-                    type="date"
-                    className="enterprise-input w-full p-2.5"
-                    value={assignDueDate}
-                    onChange={(e) => setAssignDueDate(e.target.value)}
-                  />
-
-                  <input
-                    type="text"
-                    className="enterprise-input w-full p-2.5"
-                    placeholder="Lời mời / ghi chú (tùy chọn)"
-                    value={assignNote}
-                    onChange={(e) => setAssignNote(e.target.value)}
-                  />
-
-                  <button type="submit" disabled={assigning} className="btn btn-primary w-full">
-                    <CheckCircle2 size={15} />
-                    <span>{assigning ? 'Đang phân công...' : 'Gửi phân công phản biện'}</span>
-                  </button>
-                </form>
-
-                <form onSubmit={handleMakeDecision} className="card space-y-3">
-                  <div className="card-header" style={{ marginBottom: '6px' }}>
-                    <h3 className="card-title">
-                      <Gavel size={16} color="#2563EB" />
-                      <span>Ra Quyết định Học thuật</span>
-                    </h3>
-                  </div>
-
-                  <select
-                    className="enterprise-select w-full p-2.5"
-                    value={decisionType}
-                    onChange={(e) => setDecisionType(Number(e.target.value) as DecisionTypeCode)}
-                  >
-                    {Object.entries(DECISION_LABELS).map(([val, label]) => (
-                      <option key={val} value={val}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-
-                  <textarea
-                    rows={3}
-                    className="enterprise-input w-full p-2.5"
-                    placeholder="Nhận xét gửi tác giả..."
-                    value={commentsToAuthor}
-                    onChange={(e) => setCommentsToAuthor(e.target.value)}
-                  />
-
-                  <input
-                    type="text"
-                    className="enterprise-input w-full p-2.5"
-                    placeholder="Ghi chú nội bộ..."
-                    value={internalNotes}
-                    onChange={(e) => setInternalNotes(e.target.value)}
-                  />
-
-                  <button type="submit" disabled={savingDecision} className="btn btn-primary w-full">
-                    {savingDecision ? 'Đang lưu...' : 'Xác nhận quyết định'}
-                  </button>
-                </form>
-              </>
+            {aiProgress && (
+              <p className="font-mono-code text-xs" style={{ color: 'var(--ai-accent)' }}>
+                {aiProgress}
+              </p>
             )}
           </div>
+
+          <div className="space-y-3">
+            {paper.aiSummary && (
+              <div className="flex items-center justify-end">
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => {
+                    navigator.clipboard.writeText(paper.aiSummary!)
+                    toast.success('Đã sao chép ghi chú từ Trợ lý AI.')
+                  }}
+                >
+                  <Copy size={13} />
+                  <span>Sao chép</span>
+                </button>
+              </div>
+            )}
+
+            <button
+              type="button"
+              disabled={isAnalyzing || !paper.documentId}
+              onClick={handleRunAiAnalysis}
+              className="btn btn-ai w-full"
+            >
+              <Sparkles size={15} />
+              <span>
+                {isAnalyzing
+                  ? 'Đang phân tích bằng Trợ lý AI...'
+                  : paper.documentId
+                    ? 'Phân tích lại PDF bằng Trợ lý AI'
+                    : 'Chưa có tệp PDF để phân tích'}
+              </span>
+            </button>
+          </div>
+        </aside>
+      </section>
+
+      {isManager && (
+        <div className="charts-grid-2">
+          <form onSubmit={handleAssignReviewer} className="card space-y-3">
+            <div className="card-header" style={{ marginBottom: '6px' }}>
+              <h3 className="card-title">
+                <UserPlus size={16} style={{ color: 'var(--primary)' }} />
+                <span>Phân công Phản biện</span>
+              </h3>
+            </div>
+
+            <select
+              required
+              className="enterprise-select w-full p-2.5"
+              value={selectedReviewerId}
+              onChange={(e) => setSelectedReviewerId(e.target.value)}
+            >
+              <option value="">-- Chọn Phản biện viên --</option>
+              {candidates.map((c) => (
+                <option key={c.userId} value={c.userId}>
+                  {c.fullName} ({c.email}) – Đang chấm: {c.activeAssignmentsCount}
+                </option>
+              ))}
+            </select>
+
+            <input
+              type="date"
+              className="enterprise-input w-full p-2.5"
+              value={assignDueDate}
+              onChange={(e) => setAssignDueDate(e.target.value)}
+            />
+
+            <input
+              type="text"
+              className="enterprise-input w-full p-2.5"
+              placeholder="Lời mời / ghi chú (tùy chọn)"
+              value={assignNote}
+              onChange={(e) => setAssignNote(e.target.value)}
+            />
+
+            <button type="submit" disabled={assigning} className="btn btn-primary w-full">
+              <CheckCircle2 size={15} />
+              <span>{assigning ? 'Đang phân công...' : 'Gửi phân công phản biện'}</span>
+            </button>
+          </form>
+
+          <form onSubmit={handleMakeDecision} className="card space-y-3">
+            <div className="card-header" style={{ marginBottom: '6px' }}>
+              <h3 className="card-title">
+                <Gavel size={16} style={{ color: 'var(--primary)' }} />
+                <span>Ra Quyết định Học thuật</span>
+              </h3>
+            </div>
+
+            <select
+              className="enterprise-select w-full p-2.5"
+              value={decisionType}
+              onChange={(e) => setDecisionType(Number(e.target.value) as DecisionTypeCode)}
+            >
+              {Object.entries(DECISION_LABELS).map(([val, label]) => (
+                <option key={val} value={val}>
+                  {label}
+                </option>
+              ))}
+            </select>
+
+            <textarea
+              rows={3}
+              className="enterprise-input w-full p-2.5"
+              placeholder="Nhận xét gửi tác giả..."
+              value={commentsToAuthor}
+              onChange={(e) => setCommentsToAuthor(e.target.value)}
+            />
+
+            <input
+              type="text"
+              className="enterprise-input w-full p-2.5"
+              placeholder="Ghi chú nội bộ..."
+              value={internalNotes}
+              onChange={(e) => setInternalNotes(e.target.value)}
+            />
+
+            <button type="submit" disabled={savingDecision} className="btn btn-primary w-full">
+              {savingDecision ? 'Đang lưu...' : 'Xác nhận quyết định'}
+            </button>
+          </form>
         </div>
-      </div>
+      )}
 
       {showVersionModal && (
         <div className="ui-dialog-overlay" onClick={() => !uploadingVersion && setShowVersionModal(false)}>
