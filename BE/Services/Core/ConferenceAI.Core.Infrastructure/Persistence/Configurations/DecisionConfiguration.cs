@@ -22,6 +22,13 @@ public class DecisionConfiguration : IEntityTypeConfiguration<Decision>
         builder.Property(x => x.InternalNotes)
             .HasMaxLength(4000);
 
+        builder.Property(x => x.IsPublished)
+            .IsRequired();
+
+        builder.Property(x => x.PublishedAt);
+
+        builder.Property(x => x.PublishedByUserId);
+
         builder.HasIndex(x => x.PaperId);
         builder.HasIndex(x => x.DecidedByUserId);
 

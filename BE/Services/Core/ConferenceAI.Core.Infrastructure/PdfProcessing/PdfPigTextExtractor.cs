@@ -1,6 +1,9 @@
 using ConferenceAI.ApplicationBase.Exceptions;
 using ConferenceAI.Core.Application.AIProcessing.Interfaces;
 using ConferenceAI.Core.Application.AIProcessing.Models;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using UglyToad.PdfPig;
 using UglyToad.PdfPig.Content;
 using UglyToad.PdfPig.DocumentLayoutAnalysis.PageSegmenter;
@@ -14,15 +17,23 @@ public sealed class PdfPigTextExtractor : IPdfTextExtractor
 {
     public const int DefaultMaxPages = 100;
     private const int MaxWordsForLayoutAnalysis = 10_000;
+    private const int MinTextCharsForImagePageBeforeOcr = 40;
 
     private readonly int _maxPages;
+    private readonly IPdfOcrService? _ocrService;
+    private readonly PdfOcrOptions _ocrOptions;
+    private readonly ILogger<PdfPigTextExtractor> _logger;
 
     public PdfPigTextExtractor()
         : this(DefaultMaxPages)
     {
     }
 
-    public PdfPigTextExtractor(int maxPages)
+    public PdfPigTextExtractor(
+        int maxPages,
+        IPdfOcrService? ocrService = null,
+        IOptions<PdfOcrOptions>? ocrOptions = null,
+        ILogger<PdfPigTextExtractor>? logger = null)
     {
         if (maxPages <= 0)
         {
@@ -32,41 +43,122 @@ public sealed class PdfPigTextExtractor : IPdfTextExtractor
         }
 
         _maxPages = maxPages;
+        _ocrService = ocrService;
+        _ocrOptions = ocrOptions?.Value ?? new PdfOcrOptions();
+        _logger = logger ?? NullLogger<PdfPigTextExtractor>.Instance;
     }
 
-    public Task<PdfExtractionResult> ExtractAsync(
+    public async Task<PdfExtractionResult> ExtractAsync(
         Stream pdfStream,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(pdfStream);
         cancellationToken.ThrowIfCancellationRequested();
 
+        MemoryStream? bufferedStream = null;
+        var workStream = pdfStream;
+
         try
         {
-            using var document = PdfDocument.Open(pdfStream);
-
-            if (document.NumberOfPages > _maxPages)
+            if (!pdfStream.CanSeek)
             {
-                throw new UserFriendlyException(
-                    $"PDF có {document.NumberOfPages} trang, vượt quá giới hạn tối đa {_maxPages} trang.",
-                    "PDF_TOO_MANY_PAGES",
-                    422);
+                bufferedStream = new MemoryStream();
+                await pdfStream.CopyToAsync(bufferedStream, cancellationToken);
+                bufferedStream.Position = 0;
+                workStream = bufferedStream;
+            }
+            else
+            {
+                workStream.Position = 0;
             }
 
-            var pages = new List<PdfPageText>();
+            int totalPages;
+            var pagesByNumber = new Dictionary<int, string>();
+            var ocrCandidatePages = new List<int>();
 
-            foreach (var page in document.GetPages())
+            using (var document = PdfDocument.Open(workStream))
             {
-                cancellationToken.ThrowIfCancellationRequested();
-
-                var text = ExtractPageText(page);
-                if (!string.IsNullOrWhiteSpace(text))
+                if (document.NumberOfPages > _maxPages)
                 {
-                    pages.Add(new PdfPageText(
-                        page.Number,
-                        text));
+                    throw new UserFriendlyException(
+                        $"PDF có {document.NumberOfPages} trang, vượt quá giới hạn tối đa {_maxPages} trang.",
+                        "PDF_TOO_MANY_PAGES",
+                        422);
+                }
+
+                totalPages = document.NumberOfPages;
+
+                foreach (var page in document.GetPages())
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+
+                    var text = ExtractPageText(page);
+                    if (!string.IsNullOrWhiteSpace(text))
+                    {
+                        pagesByNumber[page.Number] = text;
+                    }
+
+                    // Trang scan thường kèm số trang/watermark ngắn dạng text nên cần kiểm tra thêm ảnh nhúng.
+                    if (string.IsNullOrWhiteSpace(text) ||
+                        (text.Length < MinTextCharsForImagePageBeforeOcr && HasEmbeddedImages(page)))
+                    {
+                        ocrCandidatePages.Add(page.Number);
+                    }
                 }
             }
+
+            if (ocrCandidatePages.Count > 0 && _ocrService is not null && _ocrOptions.Enabled)
+            {
+                if (ocrCandidatePages.Count > _ocrOptions.MaxPages)
+                {
+                    if (pagesByNumber.Count == 0)
+                    {
+                        throw new UserFriendlyException(
+                            $"PDF scan có {ocrCandidatePages.Count} trang cần OCR, vượt giới hạn tối đa {_ocrOptions.MaxPages} trang.",
+                            "PDF_OCR_TOO_MANY_PAGES",
+                            422);
+                    }
+
+                    _logger.LogWarning(
+                        "Skipping OCR for {EmptyPageCount} candidate pages because it exceeds PdfOcr:MaxPages ({MaxPages}).",
+                        ocrCandidatePages.Count,
+                        _ocrOptions.MaxPages);
+                }
+                else
+                {
+                    try
+                    {
+                        workStream.Position = 0;
+                        var ocrPages = await _ocrService.ExtractPagesAsync(
+                            workStream,
+                            ocrCandidatePages,
+                            cancellationToken);
+
+                        foreach (var ocrPage in ocrPages)
+                        {
+                            var ocrText = ocrPage.Text?.Trim();
+                            if (!string.IsNullOrWhiteSpace(ocrText) &&
+                                (!pagesByNumber.TryGetValue(ocrPage.PageNumber, out var existingText) ||
+                                 ocrText.Length > existingText.Length))
+                            {
+                                pagesByNumber[ocrPage.PageNumber] = ocrText;
+                            }
+                        }
+                    }
+                    catch (UserFriendlyException ex)
+                        when (ex.ErrorCode == "OCR_UNAVAILABLE" && pagesByNumber.Count > 0)
+                    {
+                        _logger.LogWarning(
+                            "OCR tool unavailable; keeping {PageCount} text-extracted page(s).",
+                            pagesByNumber.Count);
+                    }
+                }
+            }
+
+            var pages = pagesByNumber
+                .OrderBy(pair => pair.Key)
+                .Select(pair => new PdfPageText(pair.Key, pair.Value))
+                .ToList();
 
             if (pages.Count == 0)
             {
@@ -76,10 +168,10 @@ public sealed class PdfPigTextExtractor : IPdfTextExtractor
                     422);
             }
 
-            return Task.FromResult(new PdfExtractionResult(
-                document.NumberOfPages,
+            return new PdfExtractionResult(
+                totalPages,
                 pages.Sum(page => page.Text.Length),
-                pages));
+                pages);
         }
         catch (UserFriendlyException)
         {
@@ -102,6 +194,25 @@ public sealed class PdfPigTextExtractor : IPdfTextExtractor
                     : "Không thể đọc file PDF. Tệp có thể bị hỏng hoặc không đúng định dạng PDF chuẩn.",
                 isEncrypted ? "PDF_ENCRYPTED" : "PDF_PARSE_FAILED",
                 422);
+        }
+        finally
+        {
+            if (bufferedStream is not null)
+            {
+                await bufferedStream.DisposeAsync();
+            }
+        }
+    }
+
+    private static bool HasEmbeddedImages(Page page)
+    {
+        try
+        {
+            return page.GetImages().Any();
+        }
+        catch
+        {
+            return false;
         }
     }
 

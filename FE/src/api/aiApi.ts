@@ -1,3 +1,4 @@
+import axios from 'axios'
 import { axiosClient } from './axiosClient'
 import type { ApiResponse } from '../types/apiResponse'
 
@@ -97,6 +98,45 @@ export const aiApi = {
     return job
   },
 
+  getLatestByDocument: async (
+    documentId: string,
+    signal?: AbortSignal,
+  ): Promise<AIProcessingJob | null> => {
+    const cleanId = normalizeDocumentId(documentId)
+    try {
+      const response = await axiosClient.get<ApiResponse<AIProcessingJob>>(
+        `/ai/jobs/document/${encodeURIComponent(cleanId)}`,
+        { signal },
+      )
+      return response.data?.data ?? null
+    } catch (error) {
+      if (axios.isAxiosError(error) && error.response?.status === 404) {
+        return null
+      }
+      throw error
+    }
+  },
+
+  getLatestByDocuments: async (
+    documentIds: string[],
+    signal?: AbortSignal,
+  ): Promise<Record<string, AIProcessingJob>> => {
+    const cleanIds = documentIds
+      .map(normalizeDocumentId)
+      .filter((id) => id.length > 0)
+
+    if (cleanIds.length === 0) {
+      return {}
+    }
+
+    const response = await axiosClient.post<ApiResponse<Record<string, AIProcessingJob>>>(
+      '/ai/jobs/latest',
+      { documentIds: cleanIds },
+      { signal },
+    )
+    return response.data?.data ?? {}
+  },
+
   waitForJob: async (jobId: string, options?: AnalyzeDocumentOptions): Promise<AIProcessingJob> => {
     const pollIntervalMs = options?.pollIntervalMs ?? 1500
     const timeoutMs = options?.timeoutMs ?? 180_000
@@ -115,7 +155,7 @@ export const aiApi = {
       }
 
       if (Date.now() >= deadline) {
-        throw new Error('Quá thời gian chờ kết quả phân tích từ Ollama local.')
+        throw new Error('Quá thời gian chờ kết quả phân tích từ Ollama.')
       }
 
       await delay(pollIntervalMs, options?.signal)

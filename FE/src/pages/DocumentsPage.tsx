@@ -1,5 +1,6 @@
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import {
+  AlertTriangle,
   Download,
   FileText,
   Sparkles,
@@ -10,8 +11,10 @@ import { documentsApi, type StoredDocument } from '../api/documentsApi'
 import {
   aiApi,
   type AIProcessingJob,
+  type AIProcessingJobStatus,
   type DocumentAnalysisResult,
 } from '../api/aiApi'
+import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../components/ui/ToastProvider'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { FieldError } from '../components/ui/FieldError'
@@ -24,14 +27,22 @@ interface UploadedItem extends StoredDocument {
   analysis?: DocumentAnalysisResult
 }
 
+const isActiveStatus = (status?: AIProcessingJobStatus): boolean =>
+  status === 0 || status === 1 || status === 'Queued' || status === 'Processing'
+
+const isFailedStatus = (status?: AIProcessingJobStatus): boolean =>
+  status === 3 || status === 'Failed'
+
 export const DocumentsPage: React.FC = () => {
+  const { user } = useAuth()
   const toast = useToast()
+  const abortRef = useRef<AbortController | null>(null)
 
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [fileError, setFileError] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
   const [items, setItems] = useState<UploadedItem[]>([])
-  const [analyzingId, setAnalyzingId] = useState<string | null>(null)
+  const [analyzingIds, setAnalyzingIds] = useState<Record<string, boolean>>({})
   const [deleteTarget, setDeleteTarget] = useState<UploadedItem | null>(null)
   const [deleting, setDeleting] = useState(false)
 
@@ -43,6 +54,100 @@ export const DocumentsPage: React.FC = () => {
       allowedMimeTypes: ['application/pdf'],
       maxBytes: BE_LIMITS.MAX_PDF_BYTES,
     })
+
+  const canDelete = (item: UploadedItem): boolean =>
+    user?.role === 'Administrator' ||
+    Boolean(user?.roles?.includes('Administrator')) ||
+    item.ownerId === user?.id
+
+  useEffect(() => {
+    const controller = new AbortController()
+    abortRef.current = controller
+
+    const resumePolling = (docId: string, jobId: string) => {
+      setAnalyzingIds((prev) => ({ ...prev, [docId]: true }))
+      aiApi
+        .waitForJob(jobId, {
+          signal: controller.signal,
+          onProgress: (job) => {
+            setItems((prev) =>
+              prev.map((x) => (x.id === docId ? { ...x, job } : x)),
+            )
+          },
+        })
+        .then((completed) => {
+          setItems((prev) =>
+            prev.map((x) =>
+              x.id === docId
+                ? { ...x, job: completed, analysis: completed.result ?? x.analysis }
+                : x,
+            ),
+          )
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) {
+            aiApi
+              .getJob(jobId, controller.signal)
+              .then((latest) => {
+                setItems((prev) =>
+                  prev.map((x) => (x.id === docId ? { ...x, job: latest } : x)),
+                )
+              })
+              .catch(() => {
+                // Bỏ qua lỗi mạng khi trang đóng hoặc backend tạm gián đoạn.
+              })
+          }
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) {
+            setAnalyzingIds((prev) => {
+              const next = { ...prev }
+              delete next[docId]
+              return next
+            })
+          }
+        })
+    }
+
+    documentsApi
+      .list(controller.signal)
+      .then(async (docs) => {
+        if (controller.signal.aborted) return
+        let latestJobs: Record<string, AIProcessingJob> = {}
+        try {
+          latestJobs = await aiApi.getLatestByDocuments(
+            docs.map((d) => d.id),
+            controller.signal,
+          )
+        } catch {
+          // Vẫn hiển thị danh sách tài liệu nếu truy vấn trạng thái AI tạm lỗi.
+        }
+        if (controller.signal.aborted) return
+
+        const enriched = docs.map((doc): UploadedItem => {
+          const latestJob = latestJobs[doc.id]
+          return {
+            ...doc,
+            job: latestJob,
+            analysis: latestJob?.result ?? undefined,
+          }
+        })
+        setItems(enriched)
+
+        for (const item of enriched) {
+          if (item.job && isActiveStatus(item.job.status)) {
+            resumePolling(item.id, item.job.id)
+          }
+        }
+      })
+      .catch(() => {
+        // Bỏ qua nếu request bị hủy hoặc backend chưa sẵn sàng.
+      })
+
+    return () => {
+      controller.abort()
+    }
+  }, [])
 
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -82,9 +187,11 @@ export const DocumentsPage: React.FC = () => {
   }
 
   const handleAnalyze = async (item: UploadedItem) => {
-    setAnalyzingId(item.id)
+    const signal = abortRef.current?.signal
+    setAnalyzingIds((prev) => ({ ...prev, [item.id]: true }))
     try {
       const result = await aiApi.analyzeDocument(item.id, {
+        signal,
         onProgress: (job) => {
           setItems((prev) =>
             prev.map((x) => (x.id === item.id ? { ...x, job } : x)),
@@ -96,9 +203,16 @@ export const DocumentsPage: React.FC = () => {
       )
       toast.success(`Đã hoàn tất phân tích AI cho ${item.originalFileName}.`)
     } catch (err) {
+      if (signal?.aborted) return
       toast.error(getApiErrorMessage(err))
     } finally {
-      setAnalyzingId(null)
+      if (!signal?.aborted) {
+        setAnalyzingIds((prev) => {
+          const next = { ...prev }
+          delete next[item.id]
+          return next
+        })
+      }
     }
   }
 
@@ -117,13 +231,27 @@ export const DocumentsPage: React.FC = () => {
     }
   }
 
+  const renderListSection = (title: string, values: string[]) => {
+    if (values.length === 0) return null
+    return (
+      <div>
+        <strong>{title}:</strong>
+        <ul className="mt-1 space-y-1 text-slate-700" style={{ paddingLeft: '18px' }}>
+          {values.map((val, i) => (
+            <li key={`${title}-${i}`}>{val}</li>
+          ))}
+        </ul>
+      </div>
+    )
+  }
+
   return (
     <div className="page-container">
       <div className="view-header-bar">
         <div>
-          <h1 className="view-title-main">Tài liệu PDF &amp; Phân tích AI Local</h1>
+          <h1 className="view-title-main">Tài liệu PDF &amp; Phân tích AI</h1>
           <p className="view-sub-text">
-            Tải lên tài liệu PDF cá nhân, trích xuất văn bản bằng PdfPig và phân tích cục bộ với Ollama AI
+            Tải lên tài liệu PDF (hỗ trợ OCR cho PDF scan), lưu trữ kết quả và phân tích bất đồng bộ với Ollama AI
           </p>
         </div>
       </div>
@@ -165,93 +293,109 @@ export const DocumentsPage: React.FC = () => {
       </form>
 
       {items.length === 0 ? (
+      {items.length === 0 ? (
         <EmptyContentCard
-          title="Chưa có tài liệu PDF nào trong phiên làm việc"
-          subtitle="Chọn một tệp PDF (.pdf tối đa 25MB) ở khung trên để tải lên và chạy phân tích AI cục bộ."
+          title="Chưa có tài liệu PDF nào"
+          subtitle="Chọn một tệp PDF (.pdf tối đa 25MB) ở khung trên để tải lên và chạy phân tích AI."
         />
       ) : (
         <div className="space-y-4">
-          {items.map((item) => (
-            <div key={item.id} className="card space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div style={{ minWidth: 0 }}>
-                  <div className="activity-row-title">{item.originalFileName}</div>
-                  <div className="activity-row-meta font-mono-code tabular-nums">
-                    ID: {item.id} · {(item.length / 1024).toFixed(1)} KB
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={() => handleDownload(item)}
-                  >
-                    <Download size={14} aria-hidden="true" />
-                    <span>Tải PDF</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    disabled={analyzingId === item.id}
-                    onClick={() => handleAnalyze(item)}
-                  >
-                    <Sparkles size={14} aria-hidden="true" />
-                    <span>
-                      {analyzingId === item.id
-                        ? `Đang phân tích (${item.job?.progress ?? 0}%)...`
-                        : 'Phân tích AI'}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm btn-danger-outline"
-                    onClick={() => setDeleteTarget(item)}
-                  >
-                    <Trash2 size={14} aria-hidden="true" />
-                    <span>Xóa</span>
-                  </button>
-                </div>
-              </div>
-
-              {item.job && analyzingId === item.id && (
-                <div className="progress-bar-container">
-                  <div className="progress-track">
-                    <div className="progress-fill" style={{ width: `${item.job.progress}%` }} />
-                  </div>
-                  <span className="progress-text">{item.job.message}</span>
-                </div>
-              )}
-
-              {item.analysis && (
-                <div className="doc-analysis-box space-y-3">
-                  <div className="flex flex-wrap gap-2">
-                    <span className="badge badge-blue">{item.analysis.documentType}</span>
-                    <span className="badge badge-gray">{item.analysis.language}</span>
-                    {item.analysis.topics.map((topic) => (
-                      <span key={topic} className="badge badge-purple">
-                        {topic}
-                      </span>
-                    ))}
-                  </div>
-                  <div>
-                    <strong>Tóm tắt:</strong>
-                    <p className="text-slate-700 mt-1">{item.analysis.summary}</p>
-                  </div>
-                  {item.analysis.keyPoints.length > 0 && (
-                    <div>
-                      <strong>Ý chính:</strong>
-                      <ul className="mt-1 space-y-1 text-slate-700" style={{ paddingLeft: '18px' }}>
-                        {item.analysis.keyPoints.map((kp, i) => (
-                          <li key={i}>{kp}</li>
-                        ))}
-                      </ul>
+          {items.map((item) => {
+            const isAnalyzing = Boolean(analyzingIds[item.id])
+            return (
+              <div key={item.id} className="card space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div style={{ minWidth: 0 }}>
+                    <div className="activity-row-title">{item.originalFileName}</div>
+                    <div className="activity-row-meta font-mono-code tabular-nums">
+                      ID: {item.id} · {(item.length / 1024).toFixed(1)} KB
                     </div>
-                  )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => handleDownload(item)}
+                    >
+                      <Download size={14} aria-hidden="true" />
+                      <span>Tải PDF</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      disabled={isAnalyzing}
+                      onClick={() => handleAnalyze(item)}
+                    >
+                      <Sparkles size={14} aria-hidden="true" />
+                      <span>
+                        {isAnalyzing
+                          ? `Đang phân tích (${item.job?.progress ?? 0}%)...`
+                          : 'Phân tích AI'}
+                      </span>
+                    </button>
+                    {canDelete(item) && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm btn-danger-outline"
+                        onClick={() => setDeleteTarget(item)}
+                      >
+                        <Trash2 size={14} aria-hidden="true" />
+                        <span>Xóa</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
-              )}
-            </div>
-          ))}
+
+                {item.job && isAnalyzing && (
+                  <div className="progress-bar-container">
+                    <div className="progress-track">
+                      <div className="progress-fill" style={{ width: `${item.job.progress}%` }} />
+                    </div>
+                    <span className="progress-text">{item.job.message}</span>
+                  </div>
+                )}
+
+                {item.job && !isAnalyzing && isFailedStatus(item.job.status) && (
+                  <div className="ai-error-box" role="alert">
+                    <AlertTriangle
+                      size={16}
+                      aria-hidden="true"
+                      style={{ color: 'var(--danger)', flexShrink: 0, marginTop: '2px' }}
+                    />
+                    <div>
+                      <div className="ai-error-title">
+                        Phân tích thất bại{item.job.errorCode ? ` (${item.job.errorCode})` : ''}
+                      </div>
+                      <p className="text-xs text-slate-700 mt-1">{item.job.message}</p>
+                    </div>
+                  </div>
+                )}
+
+                {item.analysis && (
+                  <div className="doc-analysis-box space-y-3">
+                    <div className="flex flex-wrap gap-2">
+                      <span className="badge badge-blue">{item.analysis.documentType}</span>
+                      <span className="badge badge-gray">{item.analysis.language}</span>
+                      {item.analysis.topics.map((topic) => (
+                        <span key={topic} className="badge badge-purple">
+                          {topic}
+                        </span>
+                      ))}
+                    </div>
+                    <div>
+                      <strong>Tóm tắt:</strong>
+                      <p className="text-slate-700 mt-1">{item.analysis.summary}</p>
+                    </div>
+                    {renderListSection('Ý chính', item.analysis.keyPoints)}
+                    {renderListSection('Quyết định', item.analysis.decisions)}
+                    {renderListSection('Hạng mục hành động', item.analysis.actionItems)}
+                    {renderListSection('Rủi ro / Lưu ý', item.analysis.risks)}
+                  </div>
+                )}
+              </div>
+            )
+          })}
         </div>
       )}
 

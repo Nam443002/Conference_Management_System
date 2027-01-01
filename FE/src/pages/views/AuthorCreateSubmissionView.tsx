@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
 import {
   FileText,
   UploadCloud,
@@ -8,6 +8,8 @@ import {
   ArrowLeft,
   FileCheck,
 } from 'lucide-react'
+import { documentsApi, type StoredDocument } from '../../api/documentsApi'
+import { getApiErrorMessage } from '../../types/apiResponse'
 import { useToast } from '../../components/ui/ToastProvider'
 
 interface AuthorCreateSubmissionViewProps {
@@ -29,10 +31,27 @@ export const AuthorCreateSubmissionView: React.FC<
     agreeEthics: true,
   })
 
-  const [uploadedFile, setUploadedFile] = useState<string | null>(
-    'Ban_thao_an_danh_v1.0.pdf (3.4 MB)'
-  )
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const [uploadedDoc, setUploadedDoc] = useState<StoredDocument | null>(null)
+  const [isUploading, setIsUploading] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
+
+  const handleFileSelected = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+
+    setIsUploading(true)
+    try {
+      const stored = await documentsApi.uploadPdf(file)
+      setUploadedDoc(stored)
+      toast.success(`Đã tải lên ${stored.originalFileName} thành công.`)
+    } catch (err) {
+      toast.error(getApiErrorMessage(err))
+    } finally {
+      setIsUploading(false)
+    }
+  }
 
   const handleSaveDraft = () => {
     toast.info('Chức năng hiện chưa khả dụng.')
@@ -210,26 +229,34 @@ export const AuthorCreateSubmissionView: React.FC<
               <label className="block font-semibold text-slate-700 mb-1">
                 Tải lên tệp bản thảo PDF (Full Paper PDF) *
               </label>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".pdf,application/pdf"
+                className="hidden"
+                onChange={handleFileSelected}
+              />
               <div
                 className="p-6 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-slate-50 transition-colors flex flex-col items-center justify-center text-center cursor-pointer"
-                onClick={() => {
-                  setUploadedFile('Ban_thao_VCAI_2026_an_danh.pdf (4.2 MB)')
-                  toast.info('Chức năng hiện chưa khả dụng.')
-                }}
+                onClick={() => !isUploading && fileInputRef.current?.click()}
               >
                 <div className="w-10 h-10 rounded-full bg-blue-50 text-[#1E40AF] flex items-center justify-center mb-2">
                   <UploadCloud size={20} />
                 </div>
                 <div className="font-semibold text-slate-800 text-xs">
-                  {uploadedFile || 'Kéo thả tệp PDF vào đây hoặc bấm để chọn tệp'}
+                  {isUploading
+                    ? 'Đang tải tệp PDF lên máy chủ...'
+                    : uploadedDoc
+                      ? `${uploadedDoc.originalFileName} (${(uploadedDoc.length / (1024 * 1024)).toFixed(2)} MB)`
+                      : 'Bấm để chọn tệp PDF bản thảo'}
                 </div>
                 <div className="text-[11px] text-slate-500 mt-1">
-                  Định dạng cho phép: .PDF • Dung lượng tối đa: 20 MB
+                  Định dạng cho phép: .PDF • Dung lượng tối đa: 25 MB
                 </div>
-                {uploadedFile && (
+                {uploadedDoc && (
                   <div className="mt-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-semibold">
                     <FileCheck size={13} />
-                    <span>Tệp đã sẵn sàng tải lên</span>
+                    <span>Đã lưu lên hệ thống • ID: {uploadedDoc.id}</span>
                   </div>
                 )}
               </div>

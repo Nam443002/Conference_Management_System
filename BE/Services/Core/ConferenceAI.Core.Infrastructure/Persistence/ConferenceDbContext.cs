@@ -1,6 +1,7 @@
 using ConferenceAI.Core.Application.Common.Interfaces;
 using ConferenceAI.Core.Domain.Audit;
 using ConferenceAI.Core.Domain.Conferences;
+using ConferenceAI.Core.Domain.Documents;
 using ConferenceAI.Core.Domain.Identity;
 using ConferenceAI.Core.Domain.Papers;
 using ConferenceAI.Core.Domain.Reviews;
@@ -43,6 +44,13 @@ public class ConferenceDbContext : DbContext, IConferenceDbContext
     public DbSet<PaperAuthor> PaperAuthors => Set<PaperAuthor>();
 
     public DbSet<PaperVersion> PaperVersions => Set<PaperVersion>();
+
+    public DbSet<PaperStatusHistory> PaperStatusHistories => Set<PaperStatusHistory>();
+
+    // Documents & AI Processing
+    public DbSet<StoredDocument> StoredDocuments => Set<StoredDocument>();
+
+    public DbSet<AIProcessingJob> AIProcessingJobs => Set<AIProcessingJob>();
 
     // Reviews & Decisions
     public DbSet<ReviewAssignment> ReviewAssignments => Set<ReviewAssignment>();

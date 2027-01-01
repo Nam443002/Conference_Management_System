@@ -96,6 +96,38 @@ public sealed class LocalFileStorageServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task SavePdfAsync_AllowsLeadingBytesBeforeSignatureWithin1024Bytes()
+    {
+        var ownerId = Guid.NewGuid();
+        var service = new LocalFileStorageService(_rootPath, 2048);
+        var content = new byte[128];
+        Array.Fill(content, (byte)' ');
+        "%PDF-1.7\nleading-whitespace"u8.CopyTo(content.AsSpan(32));
+
+        var stored = await service.SavePdfAsync(
+            new UploadedFileDto("padded.pdf", "application/pdf", content.Length, new MemoryStream(content)),
+            ownerId);
+
+        Assert.NotNull(await service.GetAsync(stored.Id, ownerId));
+    }
+
+    [Fact]
+    public async Task SavePdfAsync_RejectsSignatureAfter1024Bytes()
+    {
+        var service = new LocalFileStorageService(_rootPath, 2048);
+        var content = new byte[1100];
+        Array.Fill(content, (byte)' ');
+        "%PDF-1.7\ntoo-late"u8.CopyTo(content.AsSpan(1030));
+
+        var ex = await Assert.ThrowsAsync<UserFriendlyException>(() =>
+            service.SavePdfAsync(
+                new UploadedFileDto("late.pdf", "application/pdf", content.Length, new MemoryStream(content)),
+                Guid.NewGuid()));
+
+        Assert.Equal("PDF_SIGNATURE_INVALID", ex.ErrorCode);
+    }
+
+    [Fact]
     public async Task DeleteAsync_WhileReadStreamIsOpen_SucceedsAndHidesDocument()
     {
         var ownerId = Guid.NewGuid();
