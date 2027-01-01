@@ -8,13 +8,13 @@ import { ErrorStateBlock } from '../components/ui/ErrorStateBlock'
 import { TableSkeleton } from '../components/ui/LoadingSkeleton'
 import { FieldError } from '../components/ui/FieldError'
 import { EmptyContentCard } from '../components/EmptyContentCard'
+import { PaperAuthorsEditor } from '../components/PaperAuthorsEditor'
 import {
-  PaperAuthorsEditor,
   hasAuthorRowErrors,
   validateAuthorRows,
   type PaperAuthorDraft,
   type PaperAuthorRowError,
-} from '../components/PaperAuthorsEditor'
+} from '../utils/paperAuthorsHelper'
 import { conferencesApi, type ConferenceDto } from '../api/conferencesApi'
 import { documentsApi } from '../api/documentsApi'
 import {

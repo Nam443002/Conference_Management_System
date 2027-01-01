@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useState } from 'react'
 import { X } from 'lucide-react'
 import { FieldError } from './ui/FieldError'
 import type { ConferenceDto, CreateConferencePayload } from '../api/conferencesApi'
@@ -51,44 +51,44 @@ export const ConferenceFormModal: React.FC<ConferenceFormModalProps> = ({
   onClose,
   onSubmit,
 }) => {
-  const toast = useToast()
+  if (!isOpen) return null
 
-  const [title, setTitle] = useState('')
-  const [acronym, setAcronym] = useState('')
-  const [description, setDescription] = useState('')
-  const [theme, setTheme] = useState('')
-  const [location, setLocation] = useState('')
-  const [startDate, setStartDate] = useState('')
-  const [endDate, setEndDate] = useState('')
-  const [reviewCriteria, setReviewCriteria] = useState('')
+  return (
+    <ConferenceFormModalBody
+      key={`${mode}-${initialConference?.id ?? 'create'}`}
+      mode={mode}
+      initialConference={initialConference}
+      existingAcronyms={existingAcronyms}
+      onClose={onClose}
+      onSubmit={onSubmit}
+    />
+  )
+}
+
+const ConferenceFormModalBody: React.FC<Omit<ConferenceFormModalProps, 'isOpen'>> = ({
+  mode,
+  initialConference,
+  existingAcronyms = [],
+  onClose,
+  onSubmit,
+}) => {
+  const toast = useToast()
+  const seed = mode === 'edit' && initialConference ? initialConference : null
+
+  const [title, setTitle] = useState(() => seed?.title ?? '')
+  const [acronym, setAcronym] = useState(() => seed?.acronym ?? '')
+  const [description, setDescription] = useState(() => seed?.description ?? '')
+  const [theme, setTheme] = useState(() => seed?.theme ?? '')
+  const [location, setLocation] = useState(() => seed?.location ?? '')
+  const [startDate, setStartDate] = useState(() =>
+    seed ? toDatetimeLocalValue(seed.startDate) : '',
+  )
+  const [endDate, setEndDate] = useState(() =>
+    seed ? toDatetimeLocalValue(seed.endDate) : '',
+  )
+  const [reviewCriteria, setReviewCriteria] = useState(() => seed?.reviewCriteria ?? '')
   const [formErrors, setFormErrors] = useState<ConferenceFormErrors>({})
   const [submitting, setSubmitting] = useState(false)
-
-  useEffect(() => {
-    if (!isOpen) return
-    if (mode === 'edit' && initialConference) {
-      setTitle(initialConference.title)
-      setAcronym(initialConference.acronym)
-      setDescription(initialConference.description)
-      setTheme(initialConference.theme ?? '')
-      setLocation(initialConference.location ?? '')
-      setStartDate(toDatetimeLocalValue(initialConference.startDate))
-      setEndDate(toDatetimeLocalValue(initialConference.endDate))
-      setReviewCriteria(initialConference.reviewCriteria ?? '')
-    } else {
-      setTitle('')
-      setAcronym('')
-      setDescription('')
-      setTheme('')
-      setLocation('')
-      setStartDate('')
-      setEndDate('')
-      setReviewCriteria('')
-    }
-    setFormErrors({})
-  }, [initialConference, isOpen, mode])
-
-  if (!isOpen) return null
 
   const validateField = (
     field: keyof ConferenceFormErrors,

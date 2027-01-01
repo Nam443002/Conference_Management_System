@@ -26,13 +26,13 @@ import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../components/ui/ToastProvider'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { ConferenceFormModal } from '../components/ConferenceFormModal'
+import { PaperAuthorsEditor } from '../components/PaperAuthorsEditor'
 import {
-  PaperAuthorsEditor,
   hasAuthorRowErrors,
   validateAuthorRows,
   type PaperAuthorDraft,
   type PaperAuthorRowError,
-} from '../components/PaperAuthorsEditor'
+} from '../utils/paperAuthorsHelper'
 import { ErrorStateBlock } from '../components/ui/ErrorStateBlock'
 import { DetailSkeleton } from '../components/ui/LoadingSkeleton'
 import { FieldError } from '../components/ui/FieldError'
