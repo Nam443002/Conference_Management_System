@@ -81,6 +81,19 @@ public sealed class AIController : ApiControllerBase
         return Success(job);
     }
 
+    [HttpPost("latest")]
+    public async Task<IActionResult> GetLatestBatch(
+        GetLatestAIJobsRequest request,
+        CancellationToken cancellationToken)
+    {
+        var jobs = await _jobs.GetLatestByDocumentsAsync(
+            request.DocumentIds ?? [],
+            RequireOwnerId(),
+            cancellationToken);
+
+        return Success(jobs);
+    }
+
     private Guid RequireOwnerId() =>
         _currentUser.UserId
         ?? throw new UnauthorizedAccessException(
@@ -89,3 +102,6 @@ public sealed class AIController : ApiControllerBase
 
 public sealed record CreateAIProcessingJobRequest(
     string DocumentId);
+
+public sealed record GetLatestAIJobsRequest(
+    IReadOnlyList<string>? DocumentIds);

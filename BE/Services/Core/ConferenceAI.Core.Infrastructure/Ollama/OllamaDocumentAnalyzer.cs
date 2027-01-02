@@ -224,83 +224,122 @@ public sealed class OllamaDocumentAnalyzer : IDocumentAIAnalyzer
         string prompt,
         CancellationToken cancellationToken)
     {
-        try
-        {
-            using var response = await _httpClient.PostAsJsonAsync(
-                "api/generate",
-                new
-                {
-                    model = _options.Model,
-                    prompt,
-                    stream = false,
-                    format = AnalysisJsonSchema,
-                    options = new
-                    {
-                        temperature = 0,
-                        num_ctx = _options.NumCtx
-                    }
-                },
-                cancellationToken);
+        const int maxAttempts = 3;
 
-            if (!response.IsSuccessStatusCode)
+        for (var attempt = 1; attempt <= maxAttempts; attempt++)
+        {
+            try
             {
-                var error = await response.Content.ReadAsStringAsync(
+                using var response = await _httpClient.PostAsJsonAsync(
+                    "api/generate",
+                    new
+                    {
+                        model = _options.Model,
+                        prompt,
+                        stream = false,
+                        format = AnalysisJsonSchema,
+                        options = new
+                        {
+                            temperature = 0,
+                            num_ctx = _options.NumCtx
+                        }
+                    },
                     cancellationToken);
+
+                if (!response.IsSuccessStatusCode)
+                {
+                    if (attempt < maxAttempts && IsTransientStatusCode(response.StatusCode))
+                    {
+                        _logger.LogWarning(
+                            "Ollama returned transient HTTP {StatusCode} (attempt {Attempt}/{MaxAttempts}); retrying.",
+                            (int)response.StatusCode,
+                            attempt,
+                            maxAttempts);
+                        await Task.Delay(TimeSpan.FromMilliseconds(200 * attempt), cancellationToken);
+                        continue;
+                    }
+
+                    var error = await response.Content.ReadAsStringAsync(
+                        cancellationToken);
+                    throw new UserFriendlyException(
+                        $"Ollama trả lỗi {(int)response.StatusCode}: {Limit(error, 300)}",
+                        "OLLAMA_REQUEST_FAILED",
+                        503);
+                }
+
+                var envelope = await response.Content.ReadFromJsonAsync<OllamaResponse>(
+                    JsonOptions,
+                    cancellationToken);
+
+                if (string.IsNullOrWhiteSpace(envelope?.Response))
+                {
+                    throw new UserFriendlyException(
+                        "Ollama trả về nội dung rỗng.",
+                        "OLLAMA_EMPTY_RESPONSE",
+                        502);
+                }
+
+                var json = ExtractJsonObject(envelope.Response);
+                var result = JsonSerializer.Deserialize<DocumentAnalysisResult>(
+                    json,
+                    JsonOptions);
+
+                return Normalize(result);
+            }
+            catch (UserFriendlyException)
+            {
+                throw;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (OperationCanceledException)
+            {
                 throw new UserFriendlyException(
-                    $"Ollama trả lỗi {(int)response.StatusCode}: {Limit(error, 300)}",
-                    "OLLAMA_REQUEST_FAILED",
+                    "Quá thời gian chờ phản hồi từ Ollama.",
+                    "OLLAMA_TIMEOUT",
+                    504);
+            }
+            catch (HttpRequestException exception)
+            {
+                if (attempt < maxAttempts)
+                {
+                    _logger.LogWarning(
+                        exception,
+                        "Transient connection error calling Ollama (attempt {Attempt}/{MaxAttempts}); retrying.",
+                        attempt,
+                        maxAttempts);
+                    await Task.Delay(TimeSpan.FromMilliseconds(200 * attempt), cancellationToken);
+                    continue;
+                }
+
+                throw new UserFriendlyException(
+                    $"Không kết nối được Ollama: {exception.Message}",
+                    "OLLAMA_UNAVAILABLE",
                     503);
             }
-
-            var envelope = await response.Content.ReadFromJsonAsync<OllamaResponse>(
-                JsonOptions,
-                cancellationToken);
-
-            if (string.IsNullOrWhiteSpace(envelope?.Response))
+            catch (JsonException exception)
             {
                 throw new UserFriendlyException(
-                    "Ollama trả về nội dung rỗng.",
-                    "OLLAMA_EMPTY_RESPONSE",
+                    $"Ollama trả JSON không đúng schema: {exception.Message}",
+                    "OLLAMA_INVALID_JSON",
                     502);
             }
+        }
 
-            var json = ExtractJsonObject(envelope.Response);
-            var result = JsonSerializer.Deserialize<DocumentAnalysisResult>(
-                json,
-                JsonOptions);
-
-            return Normalize(result);
-        }
-        catch (UserFriendlyException)
-        {
-            throw;
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (OperationCanceledException)
-        {
-            throw new UserFriendlyException(
-                "Quá thời gian chờ phản hồi từ Ollama local.",
-                "OLLAMA_TIMEOUT",
-                504);
-        }
-        catch (HttpRequestException exception)
-        {
-            throw new UserFriendlyException(
-                $"Không kết nối được Ollama: {exception.Message}",
-                "OLLAMA_UNAVAILABLE",
-                503);
-        }
-        catch (JsonException exception)
-        {
-            throw new UserFriendlyException(
-                $"Ollama trả JSON không đúng schema: {exception.Message}",
-                "OLLAMA_INVALID_JSON",
-                502);
-        }
+        throw new UserFriendlyException(
+            "Không kết nối được Ollama.",
+            "OLLAMA_UNAVAILABLE",
+            503);
     }
+
+    private static bool IsTransientStatusCode(System.Net.HttpStatusCode statusCode) =>
+        statusCode is System.Net.HttpStatusCode.RequestTimeout
+            or System.Net.HttpStatusCode.TooManyRequests
+            or System.Net.HttpStatusCode.BadGateway
+            or System.Net.HttpStatusCode.ServiceUnavailable
+            or System.Net.HttpStatusCode.GatewayTimeout;
 
     private static DocumentAnalysisResult Normalize(
         DocumentAnalysisResult? result)

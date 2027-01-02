@@ -117,6 +117,26 @@ export const aiApi = {
     }
   },
 
+  getLatestByDocuments: async (
+    documentIds: string[],
+    signal?: AbortSignal,
+  ): Promise<Record<string, AIProcessingJob>> => {
+    const cleanIds = documentIds
+      .map(normalizeDocumentId)
+      .filter((id) => id.length > 0)
+
+    if (cleanIds.length === 0) {
+      return {}
+    }
+
+    const response = await axiosClient.post<ApiResponse<Record<string, AIProcessingJob>>>(
+      '/ai/jobs/latest',
+      { documentIds: cleanIds },
+      { signal },
+    )
+    return response.data?.data ?? {}
+  },
+
   waitForJob: async (jobId: string, options?: AnalyzeDocumentOptions): Promise<AIProcessingJob> => {
     const pollIntervalMs = options?.pollIntervalMs ?? 1500
     const timeoutMs = options?.timeoutMs ?? 180_000
@@ -170,15 +190,12 @@ export const aiApi = {
     return { summary: result.summary }
   },
 
-  classifyTopics: async (documentId: string): Promise<{ topic: string; confidence: number }[]> => {
+  classifyTopics: async (documentId: string): Promise<{ topic: string }[]> => {
     const cleanId = normalizeDocumentId(documentId)
     if (!DOCUMENT_ID_PATTERN.test(cleanId)) {
       throw new Error('Bài báo chưa có tệp PDF hợp lệ để phân loại bằng Trợ lý AI.')
     }
     const result = await aiApi.analyzeDocument(cleanId)
-    return result.topics.map((topic, index) => ({
-      topic,
-      confidence: Math.max(20, 90 - index * 15),
-    }))
+    return result.topics.map((topic) => ({ topic }))
   },
 }

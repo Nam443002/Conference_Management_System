@@ -76,7 +76,7 @@ export const SettingsPage: React.FC = () => {
         <div className="card space-y-3">
           <div className="card-header">
             <h2 className="card-title">
-              <Activity size={18} style={{ color: 'var(--primary)' }} />
+              <Activity size={18} className="icon-primary" aria-hidden="true" />
               <span>Trạng thái Backend API</span>
             </h2>
           </div>
@@ -86,7 +86,7 @@ export const SettingsPage: React.FC = () => {
         <div className="card space-y-3">
           <div className="card-header">
             <h2 className="card-title">
-              <Database size={18} style={{ color: 'var(--primary)' }} />
+              <Database size={18} className="icon-primary" aria-hidden="true" />
               <span>Trạng thái Cơ sở dữ liệu</span>
             </h2>
           </div>
@@ -97,37 +97,37 @@ export const SettingsPage: React.FC = () => {
       <div className="card space-y-3">
         <div className="card-header">
           <h2 className="card-title">
-            <Settings size={18} style={{ color: 'var(--primary)' }} />
+            <Settings size={18} className="icon-primary" aria-hidden="true" />
             <span>Quản trị cấu hình nghiệp vụ</span>
           </h2>
         </div>
-          <p className="text-sm text-slate-600 leading-relaxed">
-            Các tham số học thuật (tiêu chí phản biện, chủ đề, mốc thời hạn) được quản lý độc lập theo từng hội thảo.
-          </p>
-          <div className="flex flex-wrap gap-3 pt-2">
-            <Link to="/conferences" className="btn btn-primary btn-sm">
-              Quản lý Hội thảo
-            </Link>
-            <Link to="/users" className="btn btn-secondary btn-sm">
-              Quản lý Tài khoản
-            </Link>
-            <Link to="/audit-logs" className="btn btn-secondary btn-sm">
-              Nhật ký hệ thống
-            </Link>
-          </div>
-        </div>
-
-        <div className="card space-y-2">
-          <div className="card-header">
-            <h2 className="card-title">
-              <Shield size={18} style={{ color: 'var(--primary)' }} />
-              <span>Chính sách Bảo mật &amp; Phản biện</span>
-            </h2>
-          </div>
-          <p className="text-sm text-slate-600 leading-relaxed">
-            Hệ thống áp dụng xác thực phiên đăng nhập theo vai trò, bắt buộc chính sách mật khẩu mạnh và quy trình phản biện ẩn danh hai chiều (Double-blind) để bảo vệ tính khách quan và bảo mật dữ liệu nghiên cứu.
-          </p>
+        <p className="text-sm text-slate-600 leading-relaxed">
+          Các tham số học thuật (tiêu chí phản biện, chủ đề, mốc thời hạn) được quản lý độc lập theo từng hội thảo.
+        </p>
+        <div className="flex flex-wrap gap-3 pt-2">
+          <Link to="/conferences" className="btn btn-primary btn-sm">
+            Quản lý Hội thảo
+          </Link>
+          <Link to="/users" className="btn btn-secondary btn-sm">
+            Quản lý Tài khoản
+          </Link>
+          <Link to="/audit-logs" className="btn btn-secondary btn-sm">
+            Nhật ký hệ thống
+          </Link>
         </div>
       </div>
+
+      <div className="card space-y-2">
+        <div className="card-header">
+          <h2 className="card-title">
+            <Shield size={18} className="icon-primary" aria-hidden="true" />
+            <span>Chính sách Bảo mật &amp; Phản biện</span>
+          </h2>
+        </div>
+        <p className="text-sm text-slate-600 leading-relaxed">
+          Hệ thống áp dụng xác thực phiên đăng nhập theo vai trò, bắt buộc chính sách mật khẩu mạnh và quy trình phản biện ẩn danh hai chiều (Double-blind) để bảo vệ tính khách quan và bảo mật dữ liệu nghiên cứu.
+        </p>
+      </div>
+    </div>
   )
 }

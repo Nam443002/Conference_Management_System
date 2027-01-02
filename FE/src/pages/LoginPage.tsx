@@ -1,20 +1,37 @@
 import React, { useRef, useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import {
+  AlertCircle,
   Lock,
   Mail,
   ArrowRight,
-  Eye,
-  EyeOff,
+  ShieldCheck,
+  UserCheck,
+  GraduationCap,
+  Info,
   Moon,
   Sun,
 } from 'lucide-react'
 import { BrandLogo } from '../components/BrandLogo'
+import { PasswordInput } from '../components/ui/PasswordInput'
+import { FieldError } from '../components/ui/FieldError'
 import { authApi } from '../api/authApi'
 import { useAuth } from '../contexts/AuthContext'
 import { useTheme } from '../context/ThemeContext'
 import { getApiErrorMessage } from '../types/apiResponse'
+import {
+  focusFirstErrorField,
+  hasAnyError,
+  mapServerValidationErrors,
+  validateEmail,
+  validateRequired,
+} from '../utils/validation'
 import type { UserRole } from '../types/auth'
+
+type LoginFieldErrors = {
+  email?: string | null
+  password?: string | null
+}
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate()
@@ -22,23 +39,46 @@ export const LoginPage: React.FC = () => {
   const { theme, toggleTheme } = useTheme()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [showPassword, setShowPassword] = useState(false)
+  const [fieldErrors, setFieldErrors] = useState<LoginFieldErrors>({})
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [needsVerification, setNeedsVerification] = useState(false)
   const [devNotice, setDevNotice] = useState<string | null>(null)
   const passwordInputRef = useRef<HTMLInputElement>(null)
 
+  const validateLoginField = (field: keyof LoginFieldErrors, value: string): string | null => {
+    if (field === 'email') return validateEmail(value)
+    return validateRequired(value, 'mật khẩu')
+  }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    setLoading(true)
     setError(null)
     setNeedsVerification(false)
+
+    const nextErrors: LoginFieldErrors = {
+      email: validateLoginField('email', email),
+      password: validateLoginField('password', password),
+    }
+    setFieldErrors(nextErrors)
+    if (hasAnyError(nextErrors)) {
+      focusFirstErrorField(nextErrors, [
+        { field: 'email', id: 'email-input' },
+        { field: 'password', id: 'password-input' },
+      ])
+      return
+    }
+
+    setLoading(true)
     try {
-      const response = await authApi.login({ email, password })
+      const response = await authApi.login({ email: email.trim(), password })
       login(response.user, response.accessToken)
       navigate('/')
     } catch (err) {
+      const serverFieldErrors = mapServerValidationErrors(err)
+      if (Object.keys(serverFieldErrors).length > 0) {
+        setFieldErrors((prev) => ({ ...prev, ...serverFieldErrors }))
+      }
       const message = getApiErrorMessage(err)
       setError(message)
       if (message.toLowerCase().includes('chưa xác minh email')) {
@@ -51,15 +91,16 @@ export const LoginPage: React.FC = () => {
 
   const handleQuickLogin = (selectedRole: UserRole) => {
     setError(null)
+    setFieldErrors((prev) => ({ ...prev, email: null }))
     setNeedsVerification(false)
     const defaultEmail =
       selectedRole === 'Administrator'
         ? 'admin@conference.ai'
         : selectedRole === 'Organizer'
-          ? 'organizer@conference.ai'
-          : selectedRole === 'Reviewer'
-            ? 'reviewer@conference.ai'
-            : 'author@conference.ai'
+        ? 'organizer@conference.ai'
+        : selectedRole === 'Reviewer'
+        ? 'reviewer@conference.ai'
+        : 'author@conference.ai'
 
     setEmail(defaultEmail)
     setPassword('')
@@ -80,7 +121,7 @@ export const LoginPage: React.FC = () => {
           </div>
 
           <div className="auth-panel-footer">
-            <span>ISBN-SYS · V1.0 ENTERPRISE</span>
+            <span>ISBN-SYS · V1.0</span>
             <span>HÀ NỘI · 2026</span>
           </div>
         </section>
@@ -88,21 +129,21 @@ export const LoginPage: React.FC = () => {
         {/* Right Form Panel */}
         <div className="auth-form-panel">
           <div className="auth-card">
+            {/* Brand Header */}
             <div className="auth-brand-header" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '12px' }}>
               <div>
                 <div className="auth-logo-row">
                   <div className="auth-logo-badge" aria-hidden="true">
-                    <BrandLogo size={18} />
+                    <BrandLogo size={22} />
                   </div>
                   <div>
-                    <h1 className="auth-app-name">Đăng nhập hệ thống</h1>
-                    <p className="auth-app-tagline" style={{ marginTop: '2px' }}>
-                      Cổng truy cập học thuật ConferenceAI
-                    </p>
+                    <h1 className="auth-app-name">Đăng nhập ConferenceAI</h1>
                   </div>
                 </div>
+                <p className="auth-app-tagline">
+                  Hệ thống quản lý hội thảo và nộp bài nghiên cứu khoa học
+                </p>
               </div>
-
               <button
                 type="button"
                 className="header-theme-btn"
@@ -116,121 +157,156 @@ export const LoginPage: React.FC = () => {
 
             {error && (
               <div className="auth-alert-error" role="alert">
-                <div>{error}</div>
-                {needsVerification && email && (
-                  <div style={{ marginTop: '6px' }}>
-                    <Link
-                      to={`/verify-email?email=${encodeURIComponent(email)}`}
-                      className="auth-link-bold"
-                    >
-                      Xác minh email ngay →
-                    </Link>
-                  </div>
-                )}
+                <AlertCircle size={16} aria-hidden="true" style={{ flexShrink: 0, marginTop: '2px' }} />
+                <div>
+                  <div>{error}</div>
+                  {needsVerification && email && (
+                    <div className="mt-1">
+                      <Link
+                        to={`/verify-email?email=${encodeURIComponent(email)}`}
+                        className="auth-link-bold"
+                      >
+                        Xác minh email ngay →
+                      </Link>
+                    </div>
+                  )}
+                </div>
               </div>
             )}
 
             {devNotice && (
-              <div className="auth-dev-notice" role="status">
-                {devNotice}
+              <div className="auth-info-banner" role="status">
+                <Info size={16} className="icon-primary" aria-hidden="true" style={{ marginTop: '1px' }} />
+                <span>{devNotice}</span>
               </div>
             )}
 
-            <form onSubmit={handleSubmit} className="auth-form-body">
+            <form onSubmit={handleSubmit} noValidate className="auth-form-body">
+              {/* Email */}
               <div className="auth-form-group">
-                <label className="auth-form-label swiss-field-label" htmlFor="email-input">
-                  EMAIL HỌC THUẬT
+                <label className="auth-form-label" htmlFor="email-input">
+                  Email học thuật
                 </label>
                 <div className="auth-input-wrapper">
-                  <span className="auth-field-icon" aria-hidden="true">
-                    <Mail size={15} />
-                  </span>
+                  <Mail size={16} className="auth-field-icon" aria-hidden="true" />
                   <input
                     id="email-input"
                     type="email"
-                    autoComplete="email"
                     required
+                    autoComplete="email"
+                    aria-invalid={Boolean(fieldErrors.email)}
+                    aria-describedby={fieldErrors.email ? 'login-email-error' : undefined}
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value
+                      setEmail(val)
+                      if (fieldErrors.email) {
+                        setFieldErrors((prev) => ({
+                          ...prev,
+                          email: validateLoginField('email', val),
+                        }))
+                      }
+                    }}
+                    onBlur={() =>
+                      setFieldErrors((prev) => ({
+                        ...prev,
+                        email: validateLoginField('email', email),
+                      }))
+                    }
                     placeholder="name@conference.ai"
-                    className="auth-text-input"
+                    className={`auth-text-input ${fieldErrors.email ? 'input-invalid' : ''}`.trim()}
                   />
                 </div>
+                <FieldError id="login-email-error" error={fieldErrors.email} />
               </div>
 
+              {/* Password */}
               <div className="auth-form-group">
                 <div className="auth-label-between">
-                  <label className="auth-form-label swiss-field-label" htmlFor="password-input">
-                    MẬT KHẨU
+                  <label className="auth-form-label" htmlFor="password-input">
+                    Mật khẩu
                   </label>
                   <Link to="/forgot-password" className="auth-link-subtle">
                     Quên mật khẩu?
                   </Link>
                 </div>
-                <div className="auth-input-wrapper">
-                  <span className="auth-field-icon" aria-hidden="true">
-                    <Lock size={15} />
-                  </span>
-                  <input
-                    ref={passwordInputRef}
-                    id="password-input"
-                    type={showPassword ? 'text' : 'password'}
-                    autoComplete="current-password"
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
-                    className="auth-text-input auth-text-input--with-toggle"
-                  />
-                  <button
-                    type="button"
-                    className="auth-pass-toggle"
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-                  >
-                    {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
-                  </button>
-                </div>
+                <PasswordInput
+                  ref={passwordInputRef}
+                  id="password-input"
+                  required
+                  autoComplete="current-password"
+                  aria-invalid={Boolean(fieldErrors.password)}
+                  aria-describedby={fieldErrors.password ? 'login-password-error' : undefined}
+                  value={password}
+                  onChange={(e) => {
+                    const val = e.target.value
+                    setPassword(val)
+                    if (fieldErrors.password) {
+                      setFieldErrors((prev) => ({
+                        ...prev,
+                        password: validateLoginField('password', val),
+                      }))
+                    }
+                  }}
+                  onBlur={() =>
+                    setFieldErrors((prev) => ({
+                      ...prev,
+                      password: validateLoginField('password', password),
+                    }))
+                  }
+                  className={`auth-text-input ${fieldErrors.password ? 'input-invalid' : ''}`.trim()}
+                  leftIcon={<Lock size={16} className="auth-field-icon" aria-hidden="true" />}
+                />
+                <FieldError id="login-password-error" error={fieldErrors.password} />
               </div>
 
+              {/* Submit button */}
               <button type="submit" disabled={loading} className="auth-btn-primary">
                 <span>{loading ? 'Đang xác thực...' : 'Đăng nhập vào hệ thống'}</span>
-                <ArrowRight size={15} />
+                <ArrowRight size={16} aria-hidden="true" />
               </button>
             </form>
 
+            {/* Quick Dev Seeded Account Email Filler (DEV only, no hardcoded secret) */}
             {import.meta.env.DEV && (
               <div className="auth-quick-section">
-                <p className="auth-quick-label swiss-field-label">ĐIỀN NHANH VAI TRÒ TRẢI NGHIỆM</p>
+                <p className="auth-quick-label">Điền nhanh email mẫu (Dev):</p>
                 <div className="auth-quick-row">
                   <button
                     type="button"
                     onClick={() => handleQuickLogin('Administrator')}
-                    className={`auth-quick-btn ${email === 'admin@conference.ai' ? 'is-selected' : ''}`}
+                    className="auth-quick-btn admin"
                     disabled={loading}
+                    title="Điền email Quản trị hệ thống (admin@conference.ai)"
                   >
+                    <ShieldCheck size={14} aria-hidden="true" />
                     <span>Admin</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => handleQuickLogin('Organizer')}
-                    className={`auth-quick-btn ${email === 'organizer@conference.ai' ? 'is-selected' : ''}`}
+                    className="auth-quick-btn organizer"
                     disabled={loading}
+                    title="Điền email Ban tổ chức (organizer@conference.ai)"
                   >
+                    <UserCheck size={14} aria-hidden="true" />
                     <span>BTC</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => handleQuickLogin('Author')}
-                    className={`auth-quick-btn ${email === 'author@conference.ai' ? 'is-selected' : ''}`}
+                    className="auth-quick-btn author"
                     disabled={loading}
+                    title="Điền email Người dùng (author@conference.ai)"
                   >
-                    <span>Tác giả / PB</span>
+                    <GraduationCap size={14} aria-hidden="true" />
+                    <span>Người dùng</span>
                   </button>
                 </div>
               </div>
             )}
 
+            {/* Register link */}
             <div className="auth-bottom-switch">
               <span>Chưa có tài khoản? </span>
               <Link to="/register" className="auth-link-bold">

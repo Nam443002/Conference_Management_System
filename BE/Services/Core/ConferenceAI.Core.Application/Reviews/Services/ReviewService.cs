@@ -1,6 +1,7 @@
 using ConferenceAI.ApplicationBase.Exceptions;
 using ConferenceAI.Constants.AuditLog;
 using ConferenceAI.Constants.Authorization;
+using ConferenceAI.Constants.Conferences;
 using ConferenceAI.Constants.Papers;
 using ConferenceAI.Constants.Reviews;
 using ConferenceAI.Core.Application.Audit.Services;
@@ -32,6 +33,7 @@ public sealed class ReviewService : IReviewService
     }
 
     public async Task<IReadOnlyList<ReviewerCandidateDto>> GetReviewerCandidatesAsync(
+        Guid? paperId = null,
         CancellationToken ct = default)
     {
         var reviewers = await _db.Users
@@ -41,6 +43,47 @@ public sealed class ReviewService : IReviewService
                         u.UserRoles.Any(ur => ur.Role.Name == RoleNames.Reviewer))
             .OrderBy(u => u.FullName)
             .ToListAsync(ct);
+
+        Guid? paperSubmitterId = null;
+        var authorEmails = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var authorOrganizations = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        if (paperId.HasValue)
+        {
+            var paper = await _db.Papers
+                .Include(p => p.Authors)
+                .FirstOrDefaultAsync(p => p.Id == paperId.Value, ct);
+
+            if (paper != null)
+            {
+                paperSubmitterId = paper.SubmittedByUserId;
+                foreach (var author in paper.Authors)
+                {
+                    if (!string.IsNullOrWhiteSpace(author.Email))
+                        authorEmails.Add(author.Email.Trim());
+
+                    if (!string.IsNullOrWhiteSpace(author.Organization) &&
+                        !string.Equals(author.Organization.Trim(), "Chưa cập nhật", StringComparison.OrdinalIgnoreCase))
+                    {
+                        authorOrganizations.Add(author.Organization.Trim());
+                    }
+                }
+
+                var submitter = await _db.Users
+                    .Where(u => u.Id == paper.SubmittedByUserId)
+                    .Select(u => new { u.Email, u.Organization })
+                    .FirstOrDefaultAsync(ct);
+
+                if (submitter != null)
+                {
+                    if (!string.IsNullOrWhiteSpace(submitter.Email))
+                        authorEmails.Add(submitter.Email.Trim());
+
+                    if (!string.IsNullOrWhiteSpace(submitter.Organization))
+                        authorOrganizations.Add(submitter.Organization.Trim());
+                }
+            }
+        }
 
         var reviewerIds = reviewers.Select(r => r.Id).ToList();
 
@@ -62,6 +105,29 @@ public sealed class ReviewService : IReviewService
                     .Select(a => a.Review!.Score)
                     .ToList();
 
+                var hasConflict = false;
+                string? conflictReason = null;
+
+                if (paperSubmitterId.HasValue)
+                {
+                    if (r.Id == paperSubmitterId.Value)
+                    {
+                        hasConflict = true;
+                        conflictReason = "Tác giả nộp bài";
+                    }
+                    else if (authorEmails.Contains(r.Email.Trim()))
+                    {
+                        hasConflict = true;
+                        conflictReason = "Đồng tác giả bài báo";
+                    }
+                    else if (!string.IsNullOrWhiteSpace(r.Organization) &&
+                             authorOrganizations.Contains(r.Organization.Trim()))
+                    {
+                        hasConflict = true;
+                        conflictReason = $"Trùng đơn vị công tác ({r.Organization.Trim()})";
+                    }
+                }
+
                 return new ReviewerCandidateDto
                 {
                     UserId = r.Id,
@@ -73,7 +139,9 @@ public sealed class ReviewService : IReviewService
                     ActiveAssignmentsCount = userAssignments.Count(a =>
                         a.Status is ReviewAssignmentStatus.Assigned or ReviewAssignmentStatus.Accepted),
                     CompletedReviewsCount = completed.Count,
-                    AverageScoreGiven = scores.Count > 0 ? Math.Round(scores.Average(), 2) : null
+                    AverageScoreGiven = scores.Count > 0 ? Math.Round(scores.Average(), 2) : null,
+                    HasConflictOfInterest = hasConflict,
+                    ConflictReason = conflictReason
                 };
             })
             .ToList()
@@ -136,8 +204,30 @@ public sealed class ReviewService : IReviewService
         if (!isAdmin && paper.Conference.CreatedBy != currentUserId)
             throw new UserFriendlyException("Bạn không có quyền phân công phản biện cho hội thảo này.", "FORBIDDEN", 403);
 
+        if (paper.Conference.Status is ConferenceStatus.Draft or ConferenceStatus.Completed or ConferenceStatus.Archived)
+        {
+            throw new UserFriendlyException(
+                "Không thể phân công phản biện khi hội thảo đang ở trạng thái Bản nháp, Hoàn tất hoặc Lưu trữ.",
+                "CONFERENCE_NOT_REVIEWABLE",
+                400);
+        }
+
+        if (paper.Status is PaperStatus.Accepted or PaperStatus.Rejected or PaperStatus.Withdrawn)
+        {
+            throw new UserFriendlyException(
+                "Không thể phân công phản biện cho bài báo đã có kết quả cuối cùng hoặc đã rút.",
+                "PAPER_LOCKED",
+                400);
+        }
+
         if (paper.SubmittedByUserId == dto.ReviewerId)
-            throw new UserFriendlyException("Không thể phân công tác giả tự phản biện bài báo của chính mình.", "COI_DETECTED", 400);
+        if (paper.SubmittedByUserId == dto.ReviewerId)
+        {
+            throw new UserFriendlyException(
+                "Không thể phân công tác giả tự phản biện bài báo của chính mình.",
+                "COI_SELF_REVIEW",
+                400);
+        }
 
         var reviewer = await _db.Users
             .Include(u => u.UserRoles)
@@ -151,19 +241,43 @@ public sealed class ReviewService : IReviewService
             throw new UserFriendlyException("Người dùng này không có vai trò Reviewer đang hoạt động.");
         }
 
-        // UC-07: Kiểm tra xung đột lợi ích (COI) với danh sách đồng tác giả theo email.
-        var hasCoAuthorConflict = paper.Authors.Any(a =>
+        if (paper.Authors.Any(a =>
             !string.IsNullOrWhiteSpace(a.Email) &&
-            a.Email.Trim().Equals(reviewer.Email.Trim(), StringComparison.OrdinalIgnoreCase));
-
-        if (hasCoAuthorConflict)
+            string.Equals(a.Email.Trim(), reviewer.Email.Trim(), StringComparison.OrdinalIgnoreCase)))
         {
             throw new UserFriendlyException(
-                "Phát hiện xung đột lợi ích (COI): email người phản biện trùng với tác giả/đồng tác giả của bài báo.",
-                "COI_DETECTED",
+                "Không thể phân công đồng tác giả của bài báo làm người phản biện (Xung đột lợi ích - COI).",
+                "COI_CO_AUTHOR",
                 400);
         }
 
+        if (!dto.ConfirmOrganizationConflict && !string.IsNullOrWhiteSpace(reviewer.Organization))
+        {
+            var reviewerOrg = reviewer.Organization.Trim();
+            var sameAuthorOrg = paper.Authors.Any(a =>
+                !string.IsNullOrWhiteSpace(a.Organization) &&
+                !string.Equals(a.Organization.Trim(), "Chưa cập nhật", StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(a.Organization.Trim(), reviewerOrg, StringComparison.OrdinalIgnoreCase));
+
+            if (!sameAuthorOrg)
+            {
+                var submitterOrg = await _db.Users
+                    .Where(u => u.Id == paper.SubmittedByUserId)
+                    .Select(u => u.Organization)
+                    .FirstOrDefaultAsync(ct);
+
+                sameAuthorOrg = !string.IsNullOrWhiteSpace(submitterOrg) &&
+                                string.Equals(submitterOrg.Trim(), reviewerOrg, StringComparison.OrdinalIgnoreCase);
+            }
+
+            if (sameAuthorOrg)
+            {
+                throw new UserFriendlyException(
+                    $"Cảnh báo xung đột lợi ích (COI): Phản biện viên cùng đơn vị công tác với tác giả ({reviewerOrg}).",
+                    "COI_SAME_ORGANIZATION",
+                    400);
+            }
+        }
         var exists = await _db.ReviewAssignments
             .AnyAsync(ra => ra.PaperId == dto.PaperId && ra.ReviewerId == dto.ReviewerId, ct);
 
@@ -334,6 +448,8 @@ public sealed class ReviewService : IReviewService
                 400);
         }
 
+        EnsureAssignmentReviewEditable(assignment);
+
         if (dto.Score < 0 || dto.Score > 10)
             throw new UserFriendlyException("Điểm đánh giá phải nằm trong khoảng từ 0 đến 10.");
 
@@ -411,6 +527,8 @@ public sealed class ReviewService : IReviewService
                 400);
         }
 
+        EnsureAssignmentReviewEditable(assignment);
+
         if (dto.Score < 0 || dto.Score > 10)
             throw new UserFriendlyException("Điểm đánh giá phải nằm trong khoảng từ 0 đến 10.");
 
@@ -478,10 +596,54 @@ public sealed class ReviewService : IReviewService
         return MapToDto(updated, reviewer);
     }
 
+    private static void EnsureAssignmentReviewEditable(ReviewAssignment assignment)
+    {
+        if (assignment.Paper.Conference.Status is ConferenceStatus.Completed or ConferenceStatus.Archived)
+        {
+            throw new UserFriendlyException(
+                "Hội thảo đã hoàn tất hoặc lưu trữ, không thể nộp hay chỉnh sửa phiếu phản biện.",
+                "CONFERENCE_CLOSED",
+                400);
+        }
+
+        if (assignment.Paper.Status is PaperStatus.Accepted or PaperStatus.Rejected or PaperStatus.Withdrawn ||
+            assignment.Paper.Decisions.Count > 0)
+        {
+            throw new UserFriendlyException(
+                "Bài báo đã có quyết định cuối cùng hoặc đã rút, không thể nộp hay chỉnh sửa phiếu phản biện.",
+                "REVIEW_LOCKED_BY_DECISION",
+                400);
+        }
+
+        var nowUtc = DateTime.UtcNow;
+        if (assignment.DueDate < nowUtc)
+        {
+            throw new UserFriendlyException(
+                "Đã quá hạn nộp phiếu phản biện được giao cho bạn.",
+                "REVIEW_DUE_DATE_PASSED",
+                400);
+        }
+
+        var reviewDeadlines = assignment.Paper.Conference.Deadlines
+            .Where(d => d.Type == DeadlineType.ReviewDeadline)
+            .ToList();
+
+        if (reviewDeadlines.Count > 0 && reviewDeadlines.Max(d => d.DueDate) < nowUtc)
+        {
+            throw new UserFriendlyException(
+                "Đã quá hạn phản biện chung của hội thảo.",
+                "REVIEW_DEADLINE_PASSED",
+                400);
+        }
+    }
+
     private IQueryable<ReviewAssignment> BuildAssignmentIncludeQuery() =>
         _db.ReviewAssignments
             .Include(ra => ra.Paper)
                 .ThenInclude(p => p.Conference)
+                    .ThenInclude(c => c.Deadlines)
+            .Include(ra => ra.Paper)
+                .ThenInclude(p => p.Decisions)
             .Include(ra => ra.Review)
                 .ThenInclude(r => r!.CriteriaScores)
                     .ThenInclude(cs => cs.ReviewCriterion);
