@@ -9,14 +9,15 @@ import {
   UserCheck,
   GraduationCap,
   Info,
-  Sparkles,
-  CheckCircle2,
+  Moon,
+  Sun,
 } from 'lucide-react'
 import { BrandLogo } from '../components/BrandLogo'
 import { PasswordInput } from '../components/ui/PasswordInput'
 import { FieldError } from '../components/ui/FieldError'
 import { authApi } from '../api/authApi'
 import { useAuth } from '../contexts/AuthContext'
+import { useTheme } from '../context/ThemeContext'
 import { getApiErrorMessage } from '../types/apiResponse'
 import {
   focusFirstErrorField,
@@ -35,6 +36,7 @@ type LoginFieldErrors = {
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate()
   const { login } = useAuth()
+  const { theme, toggleTheme } = useTheme()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [fieldErrors, setFieldErrors] = useState<LoginFieldErrors>({})
@@ -108,56 +110,19 @@ export const LoginPage: React.FC = () => {
 
   return (
     <div className="auth-wrapper auth-wrapper--login">
-      {/* Decorative Enterprise SaaS & AI Background Layers */}
-      <div className="auth-login-bg" aria-hidden="true">
-        <span className="auth-bg-glow auth-bg-glow--blue" />
-        <span className="auth-bg-glow auth-bg-glow--violet" />
-        <span className="auth-bg-glow auth-bg-glow--navy" />
-        <span className="auth-bg-shape auth-bg-shape--ring-tr" />
-        <span className="auth-bg-shape auth-bg-shape--ring-bl" />
-        <span className="auth-bg-shape auth-bg-shape--tile" />
-      </div>
-
       <div className="auth-split-shell">
-        {/* Left Branding Panel */}
+        {/* Left Swiss Graph-Grid Editorial Panel */}
         <section className="auth-brand-panel" aria-label="Giới thiệu ConferenceAI">
           <div className="auth-panel-top">
-            <div className="auth-panel-pill">
-              <Sparkles size={14} aria-hidden="true" />
-              <span>Academic Conference Platform</span>
-            </div>
+            <div className="swiss-login-edition">CONFERENCEAI · ACADEMIC PRESS EDITION</div>
             <h2 className="auth-panel-title">
-              Nền tảng quản lý hội thảo khoa học chuẩn Enterprise
+              Nền tảng quản lý hội thảo khoa học
             </h2>
-            <p className="auth-panel-desc">
-              Điều phối quy trình nộp bài, phản biện giấu tên và hỗ trợ phân tích tài liệu nghiên cứu bằng AI trên một không gian thống nhất.
-            </p>
-
-            <div className="auth-highlights-list">
-              <div className="auth-highlight-item">
-                <div className="auth-highlight-icon" aria-hidden="true">
-                  <CheckCircle2 size={14} />
-                </div>
-                <span>Quy trình phản biện khoa học Double-blind minh bạch và bảo mật.</span>
-              </div>
-              <div className="auth-highlight-item">
-                <div className="auth-highlight-icon" aria-hidden="true">
-                  <CheckCircle2 size={14} />
-                </div>
-                <span>Trợ lý AI Ollama local hỗ trợ tóm tắt và trích xuất nội dung PDF.</span>
-              </div>
-              <div className="auth-highlight-item">
-                <div className="auth-highlight-icon" aria-hidden="true">
-                  <CheckCircle2 size={14} />
-                </div>
-                <span>Không gian làm việc chuyên biệt cho Quản trị viên, Ban tổ chức, Phản biện viên và Tác giả.</span>
-              </div>
-            </div>
           </div>
 
           <div className="auth-panel-footer">
-            <span>ConferenceAI · Academic SaaS</span>
-            <span>Bảo mật &amp; Phân quyền JWT</span>
+            <span>ISBN-SYS · V1.0</span>
+            <span>HÀ NỘI · 2026</span>
           </div>
         </section>
 
@@ -165,18 +130,29 @@ export const LoginPage: React.FC = () => {
         <div className="auth-form-panel">
           <div className="auth-card">
             {/* Brand Header */}
-            <div className="auth-brand-header">
-              <div className="auth-logo-row">
-                <div className="auth-logo-badge" aria-hidden="true">
-                  <BrandLogo size={22} />
+            <div className="auth-brand-header" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '12px' }}>
+              <div>
+                <div className="auth-logo-row">
+                  <div className="auth-logo-badge" aria-hidden="true">
+                    <BrandLogo size={22} />
+                  </div>
+                  <div>
+                    <h1 className="auth-app-name">Đăng nhập ConferenceAI</h1>
+                  </div>
                 </div>
-                <div>
-                  <h1 className="auth-app-name">Đăng nhập ConferenceAI</h1>
-                </div>
+                <p className="auth-app-tagline">
+                  Hệ thống quản lý hội thảo và nộp bài nghiên cứu khoa học
+                </p>
               </div>
-              <p className="auth-app-tagline">
-                Hệ thống quản lý hội thảo và nộp bài nghiên cứu khoa học
-              </p>
+              <button
+                type="button"
+                className="header-theme-btn"
+                onClick={toggleTheme}
+                title={theme === 'dark' ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'}
+                aria-label={theme === 'dark' ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'}
+              >
+                {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+              </button>
             </div>
 
             {error && (

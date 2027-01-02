@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AlertTriangle, Plus, Search, UploadCloud, X } from 'lucide-react'
-import { TopHeader } from '../layouts/TopHeader'
 import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../components/ui/ToastProvider'
 import { ErrorStateBlock } from '../components/ui/ErrorStateBlock'
@@ -274,10 +273,7 @@ export const SubmissionsPage: React.FC = () => {
   }
 
   return (
-    <>
-      <TopHeader showSearch={false} breadcrumb={['Không gian làm việc', 'Bài nộp khoa học']} />
-
-      <div className="page-container">
+    <div className="page-container">
         <div className="view-header-bar">
           <div>
             <h1 className="view-title-main">Danh sách Bài nộp Khoa học</h1>
@@ -722,6 +718,5 @@ export const SubmissionsPage: React.FC = () => {
           </div>
         )}
       </div>
-    </>
   )
 }

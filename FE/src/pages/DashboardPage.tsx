@@ -8,7 +8,6 @@ import {
   Filter,
   Users,
 } from 'lucide-react'
-import { TopHeader } from '../layouts/TopHeader'
 import { DonutChart } from '../components/charts/DonutChart'
 import { ErrorStateBlock } from '../components/ui/ErrorStateBlock'
 import { DashboardSkeleton } from '../components/ui/LoadingSkeleton'
@@ -108,15 +107,7 @@ export const DashboardPage: React.FC = () => {
   }
 
   if (loading) {
-    return (
-      <>
-        <TopHeader
-          title="Tổng quan Hệ thống ConferenceAI"
-          subtitle="Đang tải số liệu thực tế từ hệ thống..."
-        />
-        <DashboardSkeleton />
-      </>
-    )
+    return <DashboardSkeleton />
   }
 
   const totalPapers = papers.length
@@ -139,7 +130,7 @@ export const DashboardPage: React.FC = () => {
           {
             name: `Mới nộp (${submittedCount})`,
             percentage: Math.round((submittedCount / totalPapers) * 100),
-            color: '#2563EB',
+            color: '#1B4332',
           },
           {
             name: `Đang phản biện (${underReviewCount})`,
@@ -149,34 +140,22 @@ export const DashboardPage: React.FC = () => {
           {
             name: `Cần chỉnh sửa (${revisionCount})`,
             percentage: Math.round((revisionCount / totalPapers) * 100),
-            color: '#8B5CF6',
+            color: '#B4532A',
           },
           {
             name: `Chấp nhận (${acceptedCount})`,
             percentage: Math.round((acceptedCount / totalPapers) * 100),
-            color: '#16A34A',
+            color: '#10B981',
           },
           {
             name: `Từ chối (${rejectedCount})`,
             percentage: Math.round((rejectedCount / totalPapers) * 100),
-            color: '#DC2626',
+            color: '#E11D48',
           },
         ].filter((s) => s.percentage > 0)
 
   return (
-    <>
-      <TopHeader
-        title="Tổng quan Hệ thống ConferenceAI"
-        subtitle={
-          isManager
-            ? 'Thống kê thực tế hội thảo, tài khoản, bài nộp và tiến độ phản biện'
-            : isReviewer
-              ? 'Theo dõi hội thảo đang mở, bài nộp của bạn và các bài được phân công phản biện'
-              : 'Theo dõi hội thảo đang mở và danh sách bài báo của bạn'
-        }
-      />
-
-      <div className="page-container">
+    <div className="page-container">
         {isManager && summary ? (
           <div className="stat-grid-4">
             <div className="stat-card">
@@ -473,6 +452,5 @@ export const DashboardPage: React.FC = () => {
           )}
         </div>
       </div>
-    </>
   )
 }

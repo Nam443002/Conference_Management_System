@@ -1,9 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Activity, Database, RefreshCw, Settings, Shield } from 'lucide-react'
-import { TopHeader } from '../layouts/TopHeader'
-import { getHealth } from '../api/healthApi'
-import { axiosClient } from '../api/axiosClient'
+import { getDatabaseHealth, getHealth } from '../api/healthApi'
 
 export const SettingsPage: React.FC = () => {
   const [apiHealth, setApiHealth] = useState<string>('Đang kiểm tra...')
@@ -17,7 +15,7 @@ export const SettingsPage: React.FC = () => {
 
     const [apiRes, dbRes] = await Promise.allSettled([
       getHealth(),
-      axiosClient.get<{ success: boolean; data?: { database: string } }>('/health/database'),
+      getDatabaseHealth(),
     ])
 
     if (apiRes.status === 'fulfilled') {
@@ -32,8 +30,8 @@ export const SettingsPage: React.FC = () => {
 
     if (dbRes.status === 'fulfilled') {
       setDbHealth(
-        dbRes.value.data?.success
-          ? `Đã kết nối (${dbRes.value.data.data?.database ?? 'PostgreSQL'})`
+        dbRes.value.success
+          ? `Đã kết nối (${dbRes.value.data?.database ?? 'PostgreSQL'})`
           : 'Lỗi kết nối cơ sở dữ liệu',
       )
     } else {
@@ -54,89 +52,82 @@ export const SettingsPage: React.FC = () => {
   }, [checkConnections])
 
   return (
-    <>
-      <TopHeader
-        title="Cài đặt Hệ thống"
-        subtitle="Giám sát trạng thái vận hành, quản trị cấu hình nghiệp vụ và chính sách bảo mật"
-        showSearch={false}
-      />
-
-      <div className="page-container">
-        <div className="view-header-bar">
-          <div>
-            <h1 className="view-title-main">Giám sát &amp; Cấu hình Hệ thống</h1>
-            <p className="view-sub-text">
-              Theo dõi tình trạng kết nối dịch vụ lõi và truy cập nhanh các phân hệ quản trị
-            </p>
-          </div>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            disabled={checking}
-            onClick={() => void checkConnections()}
-          >
-            <RefreshCw size={15} className={checking ? 'spin' : undefined} />
-            <span>{checking ? 'Đang kiểm tra...' : 'Kiểm tra lại kết nối'}</span>
-          </button>
+    <div className="page-container">
+      <div className="swiss-page-masthead">
+        <div>
+          <div className="swiss-kicker">QUẢN TRỊ HỆ THỐNG · CÀI ĐẶT</div>
+          <h1 className="swiss-h1">Giám sát &amp; Cấu hình Hệ thống</h1>
+          <p className="view-sub-text">
+            Theo dõi tình trạng kết nối dịch vụ lõi và truy cập nhanh các phân hệ quản trị
+          </p>
         </div>
+        <button
+          type="button"
+          className="btn btn-secondary"
+          disabled={checking}
+          onClick={() => void checkConnections()}
+        >
+          <RefreshCw size={15} className={checking ? 'spin' : undefined} />
+          <span>{checking ? 'Đang kiểm tra...' : 'Kiểm tra lại kết nối'}</span>
+        </button>
+      </div>
 
-        <div className="charts-grid-2">
-          <div className="card space-y-3">
-            <div className="card-header">
-              <h2 className="card-title">
-                <Activity size={18} className="icon-primary" aria-hidden="true" />
-                <span>Trạng thái Backend API</span>
-              </h2>
-            </div>
-            <p className="text-sm text-slate-700">{apiHealth}</p>
+      <div className="charts-grid-2">
+        <div className="card space-y-3">
+          <div className="card-header">
+            <h2 className="card-title">
+              <Activity size={18} className="icon-primary" aria-hidden="true" />
+              <span>Trạng thái Backend API</span>
+            </h2>
           </div>
-
-          <div className="card space-y-3">
-            <div className="card-header">
-              <h2 className="card-title">
-                <Database size={18} className="icon-primary" aria-hidden="true" />
-                <span>Trạng thái Cơ sở dữ liệu</span>
-              </h2>
-            </div>
-            <p className="text-sm text-slate-700">{dbHealth}</p>
-          </div>
+          <p className="text-sm text-slate-700">{apiHealth}</p>
         </div>
 
         <div className="card space-y-3">
           <div className="card-header">
             <h2 className="card-title">
-              <Settings size={18} className="icon-primary" aria-hidden="true" />
-              <span>Quản trị cấu hình nghiệp vụ</span>
+              <Database size={18} className="icon-primary" aria-hidden="true" />
+              <span>Trạng thái Cơ sở dữ liệu</span>
             </h2>
           </div>
-          <p className="text-sm text-slate-600 leading-relaxed">
-            Các tham số học thuật (tiêu chí phản biện, chủ đề, mốc thời hạn) được quản lý độc lập theo từng hội thảo.
-          </p>
-          <div className="flex flex-wrap gap-3 pt-2">
-            <Link to="/conferences" className="btn btn-primary btn-sm">
-              Quản lý Hội thảo
-            </Link>
-            <Link to="/users" className="btn btn-secondary btn-sm">
-              Quản lý Tài khoản
-            </Link>
-            <Link to="/audit-logs" className="btn btn-secondary btn-sm">
-              Nhật ký hệ thống
-            </Link>
-          </div>
-        </div>
-
-        <div className="card space-y-2">
-          <div className="card-header">
-            <h2 className="card-title">
-              <Shield size={18} className="icon-primary" aria-hidden="true" />
-              <span>Chính sách Bảo mật &amp; Phản biện</span>
-            </h2>
-          </div>
-          <p className="text-sm text-slate-600 leading-relaxed">
-            Hệ thống áp dụng xác thực phiên đăng nhập theo vai trò, bắt buộc chính sách mật khẩu mạnh và quy trình phản biện ẩn danh hai chiều (Double-blind) để bảo vệ tính khách quan và bảo mật dữ liệu nghiên cứu.
-          </p>
+          <p className="text-sm text-slate-700">{dbHealth}</p>
         </div>
       </div>
-    </>
+
+      <div className="card space-y-3">
+        <div className="card-header">
+          <h2 className="card-title">
+            <Settings size={18} className="icon-primary" aria-hidden="true" />
+            <span>Quản trị cấu hình nghiệp vụ</span>
+          </h2>
+        </div>
+        <p className="text-sm text-slate-600 leading-relaxed">
+          Các tham số học thuật (tiêu chí phản biện, chủ đề, mốc thời hạn) được quản lý độc lập theo từng hội thảo.
+        </p>
+        <div className="flex flex-wrap gap-3 pt-2">
+          <Link to="/conferences" className="btn btn-primary btn-sm">
+            Quản lý Hội thảo
+          </Link>
+          <Link to="/users" className="btn btn-secondary btn-sm">
+            Quản lý Tài khoản
+          </Link>
+          <Link to="/audit-logs" className="btn btn-secondary btn-sm">
+            Nhật ký hệ thống
+          </Link>
+        </div>
+      </div>
+
+      <div className="card space-y-2">
+        <div className="card-header">
+          <h2 className="card-title">
+            <Shield size={18} className="icon-primary" aria-hidden="true" />
+            <span>Chính sách Bảo mật &amp; Phản biện</span>
+          </h2>
+        </div>
+        <p className="text-sm text-slate-600 leading-relaxed">
+          Hệ thống áp dụng xác thực phiên đăng nhập theo vai trò, bắt buộc chính sách mật khẩu mạnh và quy trình phản biện ẩn danh hai chiều (Double-blind) để bảo vệ tính khách quan và bảo mật dữ liệu nghiên cứu.
+        </p>
+      </div>
+    </div>
   )
 }

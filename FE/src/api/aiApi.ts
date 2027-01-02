@@ -155,7 +155,7 @@ export const aiApi = {
       }
 
       if (Date.now() >= deadline) {
-        throw new Error('Quá thời gian chờ kết quả phân tích từ Ollama.')
+        throw new Error('Quá thời gian chờ kết quả phân tích từ Trợ lý AI.')
       }
 
       await delay(pollIntervalMs, options?.signal)
@@ -184,7 +184,7 @@ export const aiApi = {
   summarizePaper: async (documentId: string): Promise<{ summary: string }> => {
     const cleanId = normalizeDocumentId(documentId)
     if (!DOCUMENT_ID_PATTERN.test(cleanId)) {
-      throw new Error('Bài báo chưa có tệp PDF hợp lệ để phân tích bằng Ollama AI.')
+      throw new Error('Bài báo chưa có tệp PDF hợp lệ để phân tích bằng Trợ lý AI.')
     }
     const result = await aiApi.analyzeDocument(cleanId)
     return { summary: result.summary }
@@ -193,7 +193,7 @@ export const aiApi = {
   classifyTopics: async (documentId: string): Promise<{ topic: string }[]> => {
     const cleanId = normalizeDocumentId(documentId)
     if (!DOCUMENT_ID_PATTERN.test(cleanId)) {
-      throw new Error('Bài báo chưa có tệp PDF hợp lệ để phân loại bằng Ollama AI.')
+      throw new Error('Bài báo chưa có tệp PDF hợp lệ để phân loại bằng Trợ lý AI.')
     }
     const result = await aiApi.analyzeDocument(cleanId)
     return result.topics.map((topic) => ({ topic }))

@@ -249,9 +249,9 @@ export const DocumentsPage: React.FC = () => {
     <div className="page-container">
       <div className="view-header-bar">
         <div>
-          <h1 className="view-title-main">Tài liệu PDF &amp; Phân tích AI</h1>
+          <h1 className="view-title-main">Tài liệu PDF &amp; Trợ lý AI</h1>
           <p className="view-sub-text">
-            Tải lên tài liệu PDF (hỗ trợ OCR cho PDF scan), lưu trữ kết quả và phân tích bất đồng bộ với Ollama AI
+            Tải lên tài liệu PDF (hỗ trợ OCR cho PDF scan), lưu trữ kết quả và phân tích bất đồng bộ với Trợ lý AI
           </p>
         </div>
       </div>

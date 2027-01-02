@@ -257,7 +257,7 @@ export const PaperDetailPage: React.FC = () => {
 
   const handleRunAiAnalysis = async () => {
     if (!paper.documentId) {
-      toast.warning('Bài báo chưa đính kèm tệp PDF để phân tích bằng Ollama AI.')
+      toast.warning('Bài báo chưa đính kèm tệp PDF để phân tích bằng Trợ lý AI.')
       return
     }
     setIsAnalyzing(true)
@@ -274,10 +274,10 @@ export const PaperDetailPage: React.FC = () => {
         })
         setPaper(updated)
         setTemporaryAiPreview(null)
-        toast.success('Đã hoàn tất phân tích tài liệu bằng Ollama AI và lưu kết quả.')
+        toast.success('Đã hoàn tất phân tích tài liệu bằng Trợ lý AI và lưu kết quả.')
       } else {
         setTemporaryAiPreview(result)
-        toast.success('Đã hoàn tất phân tích xem nhanh bằng Ollama AI.')
+        toast.success('Đã hoàn tất phân tích xem nhanh bằng Trợ lý AI.')
       }
     } catch (err) {
       const msg = getApiErrorMessage(err)
@@ -799,7 +799,7 @@ export const PaperDetailPage: React.FC = () => {
             <div className="ai-panel">
               <div className="ai-panel-header">
                 <Sparkles size={17} aria-hidden="true" />
-                <span>Phân tích Tài liệu Ollama AI</span>
+                <span>Trợ lý AI · Phân tích Tài liệu</span>
               </div>
               <div className="paper-ai-body space-y-4">
                 {effectiveAiAnalysis ? (
@@ -894,7 +894,7 @@ export const PaperDetailPage: React.FC = () => {
                       style={{ color: 'var(--danger)', flexShrink: 0, marginTop: '2px' }}
                     />
                     <div style={{ minWidth: 0 }}>
-                      <div className="ai-error-title">Không thể chạy phân tích Ollama AI</div>
+                      <div className="ai-error-title">Không thể chạy phân tích Trợ lý AI</div>
                       <p className="text-xs text-slate-700 mt-1">{aiError}</p>
                       <p className="ai-error-note">
                         Không ảnh hưởng đến quy trình nộp bài và phản biện thủ công.
@@ -911,16 +911,16 @@ export const PaperDetailPage: React.FC = () => {
                   type="button"
                   disabled={isAnalyzing || !paper.documentId}
                   onClick={handleRunAiAnalysis}
-                  className="btn btn-primary w-full"
+                  className="btn btn-ai w-full"
                 >
                   <Sparkles size={15} aria-hidden="true" />
                   <span>
                     {isAnalyzing
-                      ? 'Đang phân tích bằng Ollama...'
+                      ? 'Đang phân tích bằng Trợ lý AI...'
                       : !paper.documentId
                         ? 'Chưa có tệp PDF để phân tích'
                         : canSaveAiAnalysis
-                          ? 'Phân tích PDF bằng Ollama AI'
+                          ? 'Phân tích PDF bằng Trợ lý AI'
                           : 'Tóm tắt nhanh PDF (Xem thử AI)'}
                   </span>
                 </button>

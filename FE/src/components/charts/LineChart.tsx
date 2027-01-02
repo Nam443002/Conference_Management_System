@@ -2,8 +2,8 @@ import React from 'react'
 
 export interface LineDataPoint {
   label: string
-  val1: number
-  val2: number
+  val1: number // e.g. Submitted
+  val2: number // e.g. Reviewed
 }
 
 interface LineChartProps {
@@ -18,19 +18,11 @@ interface LineChartProps {
 export const LineChart: React.FC<LineChartProps> = ({
   data,
   label1 = 'Bài báo đã nộp',
-  color1 = '#3B82F6',
+  color1 = 'var(--primary)',
   label2 = 'Bài báo đã phản biện xong',
-  color2 = '#10B981',
+  color2 = 'var(--ai-accent)',
   height = 200,
 }) => {
-  if (data.length === 0) {
-    return (
-      <div className="chart-empty-state" style={{ minHeight: `${height}px` }}>
-        Chưa có dữ liệu theo thời gian
-      </div>
-    )
-  }
-
   const width = 500
   const paddingLeft = 40
   const paddingRight = 20
@@ -40,60 +32,73 @@ export const LineChart: React.FC<LineChartProps> = ({
   const chartWidth = width - paddingLeft - paddingRight
   const chartHeight = height - paddingTop - paddingBottom
 
-  const rawMax = Math.max(...data.flatMap((d) => [d.val1, d.val2]), 10)
-  const step = Math.max(2, Math.ceil(rawMax / 5))
-  const maxY = step * 5
-  const yTicks = [0, step, step * 2, step * 3, step * 4, maxY]
+  const rawMax = Math.max(...data.flatMap((d) => [d.val1, d.val2]), 1)
+  const step =
+    rawMax <= 10
+      ? 2
+      : rawMax <= 25
+        ? 5
+        : rawMax <= 50
+          ? 10
+          : rawMax <= 100
+            ? 20
+            : Math.ceil(rawMax / 5 / 10) * 10
+  const maxY = Math.max(step * 5, 10)
+  const denom = Math.max(data.length - 1, 1)
 
-  const getX = (index: number) =>
-    data.length <= 1
-      ? paddingLeft + chartWidth / 2
-      : paddingLeft + (index / (data.length - 1)) * chartWidth
+  const points1 = data.map((d, i) => {
+    const x = paddingLeft + (i / denom) * chartWidth
+    const y = paddingTop + chartHeight - (d.val1 / maxY) * chartHeight
+    return { x, y, val: d.val1 }
+  })
 
-  const points1 = data.map((d, i) => ({
-    x: getX(i),
-    y: paddingTop + chartHeight - (d.val1 / maxY) * chartHeight,
-    val: d.val1,
-  }))
-
-  const points2 = data.map((d, i) => ({
-    x: getX(i),
-    y: paddingTop + chartHeight - (d.val2 / maxY) * chartHeight,
-    val: d.val2,
-  }))
+  const points2 = data.map((d, i) => {
+    const x = paddingLeft + (i / denom) * chartWidth
+    const y = paddingTop + chartHeight - (d.val2 / maxY) * chartHeight
+    return { x, y, val: d.val2 }
+  })
 
   const path1 = points1.reduce(
     (acc, p, i) => (i === 0 ? `M ${p.x} ${p.y}` : `${acc} L ${p.x} ${p.y}`),
-    '',
+    ''
   )
   const path2 = points2.reduce(
     (acc, p, i) => (i === 0 ? `M ${p.x} ${p.y}` : `${acc} L ${p.x} ${p.y}`),
-    '',
+    ''
   )
 
+  const yTicks = [0, 1, 2, 3, 4, 5].map((n) => n * step)
+
   return (
-    <div className="chart-line-root">
-      <div className="chart-line-legend">
-        <div className="chart-line-legend-item">
-          <span
-            className="chart-line-swatch"
-            style={{ backgroundColor: color1 }}
-            aria-hidden="true"
-          />
-          <span>{label1}</span>
+    <div style={{ width: '100%' }}>
+      {/* Legend */}
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'flex-end',
+          gap: '16px',
+          marginBottom: '12px',
+          fontSize: '12px',
+          flexWrap: 'wrap',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <span style={{ width: '12px', height: '3px', backgroundColor: color1, borderRadius: '1px' }} />
+          <span style={{ color: 'var(--text-secondary)' }}>{label1}</span>
         </div>
-        <div className="chart-line-legend-item">
-          <span
-            className="chart-line-swatch"
-            style={{ backgroundColor: color2 }}
-            aria-hidden="true"
-          />
-          <span>{label2}</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <span style={{ width: '12px', height: '3px', backgroundColor: color2, borderRadius: '1px' }} />
+          <span style={{ color: 'var(--text-secondary)' }}>{label2}</span>
         </div>
       </div>
 
-      <div className="chart-line-canvas-wrap">
-        <svg viewBox={`0 0 ${width} ${height}`} className="chart-line-svg">
+      {/* SVG Canvas */}
+      <div style={{ width: '100%', overflowX: 'auto' }}>
+        <svg
+          viewBox={`0 0 ${width} ${height}`}
+          style={{ width: '100%', height: 'auto', display: 'block' }}
+        >
+          {/* Y Axis Gridlines */}
           {yTicks.map((tick) => {
             const y = paddingTop + chartHeight - (tick / maxY) * chartHeight
             return (
@@ -103,14 +108,15 @@ export const LineChart: React.FC<LineChartProps> = ({
                   y1={y}
                   x2={width - paddingRight}
                   y2={y}
-                  className="chart-line-grid"
+                  stroke="var(--border-light)"
                   strokeWidth="1"
                 />
                 <text
                   x={paddingLeft - 8}
                   y={y + 4}
-                  className="chart-line-tick tabular-nums"
+                  fill="var(--text-muted)"
                   fontSize="10"
+                  fontFamily="var(--font-mono)"
                   textAnchor="end"
                 >
                   {tick}
@@ -119,44 +125,35 @@ export const LineChart: React.FC<LineChartProps> = ({
             )
           })}
 
-          <path d={path1} fill="none" stroke={color1} strokeWidth="2.5" strokeLinecap="round" />
-          <path d={path2} fill="none" stroke={color2} strokeWidth="2.5" strokeLinecap="round" />
+          {/* Lines */}
+          <path d={path1} fill="none" stroke={color1} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+          <path d={path2} fill="none" stroke={color2} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
 
+          {/* Dots */}
           {points1.map((p, i) => (
-            <circle
-              key={`p1-${i}`}
-              cx={p.x}
-              cy={p.y}
-              r="3.5"
-              className="chart-line-point"
-              stroke={color1}
-              strokeWidth="2"
-            />
+            <circle key={`p1-${i}`} cx={p.x} cy={p.y} r="3.5" fill="var(--bg-surface)" stroke={color1} strokeWidth="2" />
           ))}
           {points2.map((p, i) => (
-            <circle
-              key={`p2-${i}`}
-              cx={p.x}
-              cy={p.y}
-              r="3.5"
-              className="chart-line-point"
-              stroke={color2}
-              strokeWidth="2"
-            />
+            <circle key={`p2-${i}`} cx={p.x} cy={p.y} r="3.5" fill="var(--bg-surface)" stroke={color2} strokeWidth="2" />
           ))}
 
-          {data.map((d, i) => (
-            <text
-              key={i}
-              x={getX(i)}
-              y={height - 8}
-              className="chart-line-xlabel"
-              fontSize="11"
-              textAnchor="middle"
-            >
-              {d.label}
-            </text>
-          ))}
+          {/* X Labels */}
+          {data.map((d, i) => {
+            const x = paddingLeft + (i / denom) * chartWidth
+            return (
+              <text
+                key={i}
+                x={x}
+                y={height - 8}
+                fill="var(--text-muted)"
+                fontSize="11"
+                fontFamily="var(--font-mono)"
+                textAnchor="middle"
+              >
+                {d.label}
+              </text>
+            )
+          })}
         </svg>
       </div>
     </div>

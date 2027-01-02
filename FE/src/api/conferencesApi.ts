@@ -59,8 +59,21 @@ export interface CreateTopicPayload {
   status?: TopicStatusValue
 }
 
+export interface UpdateTopicPayload {
+  name: string
+  description?: string
+  status?: TopicStatusValue
+}
+
 export interface CreateDeadlinePayload {
   type: DeadlineTypeValue
+  name: string
+  dueDate: string
+  description?: string
+}
+
+export interface UpdateDeadlinePayload {
+  type?: DeadlineTypeValue
   name: string
   dueDate: string
   description?: string
@@ -131,10 +144,28 @@ export const conferencesApi = {
     return unwrapApiResponse(response.data)
   },
 
+  changeStatus: async (
+    id: string,
+    status: ConferenceStatusValue,
+  ): Promise<ConferenceDto> => {
+    const response = await axiosClient.post<ApiResponse<ConferenceDto>>(
+      `/conferences/${id}/status`,
+      { status },
+    )
+    return unwrapApiResponse(response.data)
+  },
+
   updateReviewCriteria: async (id: string, reviewCriteria: string): Promise<ConferenceDto> => {
     const response = await axiosClient.put<ApiResponse<ConferenceDto>>(
       `/conferences/${id}/review-criteria`,
       { reviewCriteria },
+    )
+    return unwrapApiResponse(response.data)
+  },
+
+  getTopics: async (conferenceId: string): Promise<TopicDto[]> => {
+    const response = await axiosClient.get<ApiResponse<TopicDto[]>>(
+      `/conferences/${conferenceId}/topics`,
     )
     return unwrapApiResponse(response.data)
   },
@@ -146,6 +177,30 @@ export const conferencesApi = {
     const response = await axiosClient.post<ApiResponse<TopicDto>>(
       `/conferences/${conferenceId}/topics`,
       payload,
+    )
+    return unwrapApiResponse(response.data)
+  },
+
+  updateTopic: async (
+    conferenceId: string,
+    topicId: string,
+    payload: UpdateTopicPayload,
+  ): Promise<TopicDto> => {
+    const response = await axiosClient.put<ApiResponse<TopicDto>>(
+      `/conferences/${conferenceId}/topics/${topicId}`,
+      payload,
+    )
+    return unwrapApiResponse(response.data)
+  },
+
+  changeTopicStatus: async (
+    conferenceId: string,
+    topicId: string,
+    status: TopicStatusValue,
+  ): Promise<TopicDto> => {
+    const response = await axiosClient.patch<ApiResponse<TopicDto>>(
+      `/conferences/${conferenceId}/topics/${topicId}/status`,
+      { status },
     )
     return unwrapApiResponse(response.data)
   },
@@ -170,12 +225,31 @@ export const conferencesApi = {
     }
   },
 
+  getDeadlines: async (conferenceId: string): Promise<DeadlineDto[]> => {
+    const response = await axiosClient.get<ApiResponse<DeadlineDto[]>>(
+      `/conferences/${conferenceId}/deadlines`,
+    )
+    return unwrapApiResponse(response.data)
+  },
+
   createDeadline: async (
     conferenceId: string,
     payload: CreateDeadlinePayload,
   ): Promise<DeadlineDto> => {
     const response = await axiosClient.post<ApiResponse<DeadlineDto>>(
       `/conferences/${conferenceId}/deadlines`,
+      payload,
+    )
+    return unwrapApiResponse(response.data)
+  },
+
+  updateDeadline: async (
+    conferenceId: string,
+    deadlineId: string,
+    payload: UpdateDeadlinePayload,
+  ): Promise<DeadlineDto> => {
+    const response = await axiosClient.put<ApiResponse<DeadlineDto>>(
+      `/conferences/${conferenceId}/deadlines/${deadlineId}`,
       payload,
     )
     return unwrapApiResponse(response.data)

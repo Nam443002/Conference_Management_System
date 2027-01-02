@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState } from 'react'
 
 export interface DonutSegment {
   name: string
@@ -21,9 +21,10 @@ export const DonutChart: React.FC<DonutChartProps> = ({
   centerNumber,
   centerLabel,
   size = 200,
-  strokeWidth = 28,
+  strokeWidth = 24,
   showLegend = true,
 }) => {
+  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null)
   const radius = (size - strokeWidth) / 2
   const circumference = 2 * Math.PI * radius
 
@@ -35,22 +36,30 @@ export const DonutChart: React.FC<DonutChartProps> = ({
     }
   })
 
+  const activeSegment = hoveredIndex !== null ? segments[hoveredIndex] : null
+
   return (
-    <div className="chart-donut-root">
-      <div className="chart-donut-ring" style={{ width: size, height: size }}>
-        <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-label={centerLabel}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: '28px', flexWrap: 'wrap' }}>
+      <div style={{ position: 'relative', width: size, height: size, flexShrink: 0 }}>
+        <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+          {/* Background circle */}
           <circle
             cx={size / 2}
             cy={size / 2}
             r={radius}
             fill="none"
-            className="chart-donut-track"
+            stroke="var(--bg-subtle)"
             strokeWidth={strokeWidth}
           />
 
+          {/* Slices */}
           {calculatedSegments.map((segment, idx) => {
-            const strokeDasharray = `${(segment.percentage / 100) * circumference} ${circumference}`
+            const rawLen = (segment.percentage / 100) * circumference
+            const dashLen = segments.length > 1 ? Math.max(0, rawLen - 4) : rawLen
+            const strokeDasharray = `${dashLen} ${circumference}`
             const strokeDashoffset = -((segment.offset / 100) * circumference)
+            const isHovered = hoveredIndex === idx
+            const isDimmed = hoveredIndex !== null && !isHovered
 
             return (
               <circle
@@ -60,41 +69,107 @@ export const DonutChart: React.FC<DonutChartProps> = ({
                 r={radius}
                 fill="none"
                 stroke={segment.color}
-                strokeWidth={strokeWidth}
+                strokeWidth={isHovered ? strokeWidth + 4 : strokeWidth}
                 strokeDasharray={strokeDasharray}
                 strokeDashoffset={strokeDashoffset}
                 strokeLinecap="butt"
-                className="chart-donut-slice"
+                onMouseEnter={() => setHoveredIndex(idx)}
+                onMouseLeave={() => setHoveredIndex(null)}
+                style={{
+                  transform: 'rotate(-90deg)',
+                  transformOrigin: '50% 50%',
+                  cursor: 'pointer',
+                  opacity: isDimmed ? 0.38 : 1,
+                  transition: 'stroke-dasharray 0.45s ease, stroke-width 0.16s ease, opacity 0.16s ease',
+                }}
               />
             )
           })}
         </svg>
 
-        <div className="chart-donut-center">
-          <span className="chart-donut-number tabular-nums">{centerNumber}</span>
-          <span className="chart-donut-label">{centerLabel}</span>
+        {/* Center label */}
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            pointerEvents: 'none',
+            padding: '0 18px',
+            textAlign: 'center',
+          }}
+        >
+          <span
+            className="tabular-nums"
+            style={{
+              fontSize: '26px',
+              fontWeight: 800,
+              color: 'var(--text-main)',
+              lineHeight: 1.05,
+              fontFamily: 'var(--font-heading)',
+            }}
+          >
+            {activeSegment ? `${activeSegment.percentage}%` : centerNumber}
+          </span>
+          <span
+            style={{
+              fontSize: '11px',
+              fontWeight: 600,
+              color: 'var(--text-muted)',
+              letterSpacing: '0.4px',
+              marginTop: '4px',
+              textTransform: 'uppercase',
+            }}
+          >
+            {activeSegment ? activeSegment.name : centerLabel}
+          </span>
         </div>
       </div>
 
       {showLegend && (
-        <div className="chart-donut-legend">
-          {segments.length === 0 ? (
-            <div className="chart-empty-inline">Chưa có phân bổ dữ liệu</div>
-          ) : (
-            segments.map((seg, i) => (
-              <div key={i} className="chart-donut-legend-row">
-                <div className="chart-donut-legend-label">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', flex: 1, minWidth: '180px' }}>
+          {segments.map((seg, i) => {
+            const isHovered = hoveredIndex === i
+            return (
+              <div
+                key={i}
+                onMouseEnter={() => setHoveredIndex(i)}
+                onMouseLeave={() => setHoveredIndex(null)}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '12px',
+                  fontSize: '13px',
+                  padding: '6px 10px',
+                  borderRadius: '8px',
+                  cursor: 'pointer',
+                  backgroundColor: isHovered ? 'var(--bg-subtle)' : 'transparent',
+                  transition: 'background-color 0.14s ease',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
                   <span
-                    className="chart-donut-swatch"
-                    style={{ backgroundColor: seg.color }}
-                    aria-hidden="true"
+                    style={{
+                      width: '9px',
+                      height: '9px',
+                      borderRadius: '9999px',
+                      backgroundColor: seg.color,
+                      flexShrink: 0,
+                    }}
                   />
-                  <span>{seg.name}</span>
+                  <span style={{ color: 'var(--text-secondary)', fontWeight: isHovered ? 600 : 500 }}>
+                    {seg.name}
+                  </span>
                 </div>
-                <span className="chart-donut-percent tabular-nums">{seg.percentage}%</span>
+                <span className="tabular-nums" style={{ fontWeight: 700, color: 'var(--text-main)' }}>
+                  {seg.percentage}%
+                </span>
               </div>
-            ))
-          )}
+            )
+          })}
         </div>
       )}
     </div>

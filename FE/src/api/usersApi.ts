@@ -1,6 +1,7 @@
 import { axiosClient } from './axiosClient'
 import { unwrapApiResponse, type ApiResponse } from '../types/apiResponse'
 import type { BackendUserProfileDto } from '../types/auth'
+import type { DashboardSummaryDto } from './conferencesApi'
 
 export type ManagedUserDto = BackendUserProfileDto
 
@@ -12,6 +13,13 @@ export const usersApi = {
 
   getById: async (id: string): Promise<ManagedUserDto> => {
     const response = await axiosClient.get<ApiResponse<ManagedUserDto>>(`/users/${id}`)
+    return unwrapApiResponse(response.data)
+  },
+
+  getDashboardSummary: async (): Promise<DashboardSummaryDto> => {
+    const response = await axiosClient.get<ApiResponse<DashboardSummaryDto>>(
+      '/users/dashboard-summary',
+    )
     return unwrapApiResponse(response.data)
   },
 

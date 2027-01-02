@@ -671,7 +671,7 @@ export const ProfilePage: React.FC = () => {
                 >
                   <div className="profile-theme-preview profile-theme-preview--light" aria-hidden="true">
                     <div className="profile-theme-preview-bar">
-                      <span className="profile-theme-preview-dot" style={{ backgroundColor: '#2563EB' }} />
+                      <span className="profile-theme-preview-dot" style={{ backgroundColor: '#1B4332' }} />
                       <span className="profile-theme-preview-line" style={{ backgroundColor: '#CBD5E1' }} />
                     </div>
                     <div className="profile-theme-preview-card">
@@ -701,7 +701,7 @@ export const ProfilePage: React.FC = () => {
                 >
                   <div className="profile-theme-preview profile-theme-preview--dark" aria-hidden="true">
                     <div className="profile-theme-preview-bar">
-                      <span className="profile-theme-preview-dot" style={{ backgroundColor: '#3B82F6' }} />
+                      <span className="profile-theme-preview-dot" style={{ backgroundColor: '#5CC494' }} />
                       <span className="profile-theme-preview-line" style={{ backgroundColor: '#334155' }} />
                     </div>
                     <div className="profile-theme-preview-card">

@@ -15,34 +15,63 @@ export const HorizontalBarChart: React.FC<HorizontalBarChartProps> = ({
   data,
   barColor = 'var(--primary)',
 }) => {
-  if (data.length === 0) {
-    return <div className="chart-empty-state">Chưa có dữ liệu thống kê</div>
-  }
-
   const maxValue = Math.max(...data.map((d) => d.value), 10)
 
   return (
-    <div className="chart-hbar-list">
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', width: '100%' }}>
       {data.map((item, idx) => {
-        const widthPercent = Math.min(100, Math.max(0, (item.value / maxValue) * 100))
+        const widthPercent = (item.value / maxValue) * 100
 
         return (
-          <div key={idx} className="chart-hbar-row">
-            <span className="chart-hbar-label" title={item.label}>
+          <div
+            key={idx}
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'minmax(120px, 165px) 1fr 36px',
+              alignItems: 'center',
+              gap: '14px',
+              fontSize: '13px',
+            }}
+          >
+            <span
+              title={item.label}
+              style={{
+                color: 'var(--text-secondary)',
+                fontWeight: 500,
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }}
+            >
               {item.label}
             </span>
 
-            <div className="chart-hbar-track">
+            <div
+              style={{
+                width: '100%',
+                height: '10px',
+                backgroundColor: 'var(--bg-subtle)',
+                borderRadius: '2px',
+                overflow: 'hidden',
+              }}
+            >
               <div
-                className="chart-hbar-fill"
                 style={{
                   width: `${widthPercent}%`,
+                  height: '100%',
                   backgroundColor: item.color || barColor,
+                  borderRadius: '2px',
+                  transition: 'width 0.5s ease',
                 }}
               />
             </div>
 
-            <span className="chart-hbar-value tabular-nums">{item.value}</span>
+            <span
+              className="tabular-nums"
+              style={{ fontWeight: 600, color: 'var(--text-main)', textAlign: 'right', fontFamily: 'var(--font-mono)', fontSize: '12px' }}
+            >
+              {item.value}
+            </span>
           </div>
         )
       })}

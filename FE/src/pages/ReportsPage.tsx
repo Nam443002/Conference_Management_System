@@ -98,12 +98,12 @@ export const ReportsPage: React.FC = () => {
           {
             name: `Chấp nhận (${report.acceptanceStats.accepted})`,
             percentage: report.acceptanceStats.acceptedPercent,
-            color: '#16A34A',
+            color: '#10B981',
           },
           {
             name: `Từ chối (${report.acceptanceStats.rejected})`,
             percentage: report.acceptanceStats.rejectedPercent,
-            color: '#DC2626',
+            color: '#E11D48',
           },
           {
             name: `Đang xét / Khác (${report.acceptanceStats.pending})`,
